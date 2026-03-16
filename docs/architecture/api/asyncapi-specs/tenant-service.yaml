@@ -1,0 +1,248 @@
+asyncapi: "2.6.0"
+# Generated: 2026-03-16T10:20:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9
+# [traces-to: tenant-service]
+
+info:
+  title: Tenant Service — NATS Contract
+  version: "1.0.0"
+  description: |
+    AsyncAPI 2.6 spec for tenant-service NATS subjects.
+    Covers: tenant registration, database provisioning, migration coordination,
+    seed data injection, connection pool management, tenant suspension.
+    Uses shared control-plane PostgreSQL (the ONLY exception to database-per-tenant rule).
+    ALL inter-service communication uses NATS only (no HTTP, no gRPC).
+
+servers:
+  nats-cluster:
+    url: "nats://nats.platform.svc.cluster.local:4222"
+    protocol: nats
+    description: NATS JetStream cluster (internal only)
+    security:
+      - natsCredentials: []
+
+defaultContentType: application/json
+
+channels:
+  # ─── REQUEST-REPLY: SERVED BY TENANT-SERVICE ─────────────────────────────────
+
+  "tenant.resolve":
+    description: |
+      Resolve a tenant slug/subdomain to its database connection info (host, port,
+      db_name, credentials). Called by API Gateway BEFORE tenant context is established
+      (on initial JWT validation or login). NOT prefixed with tenant_id.
+      Response cached in API Gateway memory (refresh on cache miss or rotation event).
+    subscribe:
+      operationId: handleTenantResolve
+      message: { $ref: "#/components/messages/TenantResolveRequest" }
+    publish:
+      operationId: replyTenantResolve
+      message: { $ref: "#/components/messages/TenantResolveReply" }
+
+  "tenant.{tenant_id}.tenant.status":
+    description: |
+      Get current status of a tenant (provisioning, active, suspended).
+      Called by API Gateway to check tenant health.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleTenantStatus
+      message: { $ref: "#/components/messages/TenantStatusRequest" }
+    publish:
+      operationId: replyTenantStatus
+      message: { $ref: "#/components/messages/TenantStatusReply" }
+
+  # ─── EVENTS PUBLISHED BY TENANT-SERVICE ──────────────────────────────────────
+
+  "tenant.{tenant_id}.tenant.registered":
+    description: |
+      Published when tenant registration is recorded in the control-plane database.
+      Database creation has NOT yet started. Status = 'provisioning'.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishTenantRegistered
+      message: { $ref: "#/components/messages/TenantRegisteredEvent" }
+
+  "tenant.{tenant_id}.tenant.provisioned":
+    description: |
+      Published when tenant database is created, all migrations applied, and
+      connection pool registered. ALL backend services subscribe to this to seed
+      their initial data. This is the primary lifecycle event that enables
+      tenant data to flow through the system. Status = 'active'.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishTenantProvisioned
+      message: { $ref: "#/components/messages/TenantProvisionedEvent" }
+
+  "tenant.{tenant_id}.tenant.suspended":
+    description: |
+      Published when a tenant is suspended. API Gateway caches this and rejects
+      all requests with 403 until the tenant is re-activated.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishTenantSuspended
+      message: { $ref: "#/components/messages/TenantSuspendedEvent" }
+
+  "tenant.{tenant_id}.tenant.migration.completed":
+    description: |
+      Published when a migration is applied to this tenant's database.
+      Useful for monitoring coordinated migration rollouts.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishTenantMigrationCompleted
+      message: { $ref: "#/components/messages/TenantMigrationCompletedEvent" }
+
+components:
+  parameters:
+    TenantId:
+      description: Tenant UUID
+      schema: { type: string, format: uuid }
+
+  securitySchemes:
+    natsCredentials:
+      type: userPassword
+
+  messageTraits:
+    NatsHeaders:
+      headers:
+        type: object
+        required: [X-Correlation-ID, X-Source-Service]
+        properties:
+          X-Tenant-ID: { type: string, format: uuid, description: "Not required on tenant.resolve" }
+          X-Correlation-ID: { type: string, format: uuid }
+          X-Source-Service: { type: string }
+
+  messages:
+    TenantResolveRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        description: |
+          Provide ONE of: tenant_id, slug, or subdomain to resolve connection info.
+        properties:
+          tenant_id: { type: string, format: uuid, nullable: true }
+          slug: { type: string, nullable: true, description: "URL-safe tenant identifier" }
+          subdomain: { type: string, nullable: true }
+
+    TenantResolveReply:
+      payload:
+        type: object
+        properties:
+          tenant_id: { type: string, format: uuid }
+          status: { type: string, enum: [provisioning, active, suspended] }
+          db_host: { type: string }
+          db_port: { type: integer }
+          db_name: { type: string }
+          db_credentials_ref: { type: string, description: "Secret reference (not the credential itself)" }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    TenantStatusRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        description: No payload required — tenant_id from X-Tenant-ID header
+
+    TenantStatusReply:
+      payload:
+        type: object
+        properties:
+          tenant_id: { type: string, format: uuid }
+          status: { type: string, enum: [provisioning, active, suspended] }
+          migration_version: { type: string }
+          provisioned_at: { type: string, format: date-time, nullable: true }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    TenantRegisteredEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "tenant-service" }
+          type: { type: string, const: "tenant.{tenant_id}.tenant.registered" }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [tenant_id, name]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              name: { type: string }
+              created_by: { type: string, format: uuid }
+
+    TenantProvisionedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "tenant-service" }
+          type: { type: string, const: "tenant.{tenant_id}.tenant.provisioned" }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [tenant_id, db_name, migration_version]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              db_name: { type: string }
+              migration_version: { type: string }
+              provisioned_at: { type: string, format: date-time }
+
+    TenantSuspendedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "tenant-service" }
+          type: { type: string, const: "tenant.{tenant_id}.tenant.suspended" }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [tenant_id, reason]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              reason: { type: string }
+              suspended_by: { type: string, format: uuid }
+
+    TenantMigrationCompletedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "tenant-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [tenant_id, migration_version]
+            properties:
+              tenant_id: { type: string, format: uuid }
+              migration_version: { type: string }
+              applied_at: { type: string, format: date-time }
+
+  schemas:
+    ErrorPayload:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }

@@ -1,0 +1,138 @@
+{
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Write",
+      "Edit",
+      "Bash",
+      "Glob",
+      "Grep"
+    ]
+  },
+  "hooks": {
+    "SubagentStop": [
+      {
+        "matcher": "guardrail-validator",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/guardrail-runner.sh && echo 'All guardrails passed' || echo 'GUARDRAIL FAILURES — check docs/detailed-design/reviews/guardrail-script-report.md'"
+          }
+        ]
+      },
+      {
+        "matcher": "code-generator",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/implementation/compile-check.sh && echo 'Compilation check passed' || echo 'COMPILATION FAILURE — generated code does not compile'"
+          }
+        ]
+      },
+      {
+        "matcher": "test-generator",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/implementation/test-check.sh && echo 'Test check passed' || echo 'TEST FAILURE — generated tests do not pass'"
+          }
+        ]
+      },
+      {
+        "matcher": "unit-test-agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/testing/unit-test-gate.sh && echo 'Unit test gate passed' || echo 'UNIT TEST GATE FAILURE — unit tests do not pass'"
+          }
+        ]
+      },
+      {
+        "matcher": "integration-test-agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/testing/integration-test-gate.sh && echo 'Integration test gate passed' || echo 'INTEGRATION TEST GATE FAILURE — integration tests do not pass'"
+          }
+        ]
+      },
+      {
+        "matcher": "contract-test-agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/testing/contract-test-gate.sh && echo 'Contract test gate passed' || echo 'CONTRACT TEST GATE FAILURE — contract tests do not pass'"
+          }
+        ]
+      },
+      {
+        "matcher": "testing-lead",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/feedback/evolution-runner.sh && echo 'Feedback pipeline complete' || echo 'FEEDBACK PIPELINE — check docs/feedback/evolution-pipeline-report.md'"
+          }
+        ]
+      },
+      {
+        "matcher": "frontend-lead",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/guardrails/frontend/frontend-guardrail-runner.sh && echo 'Frontend guardrails passed' || echo 'FRONTEND GUARDRAILS FAILED — check output above'"
+          }
+        ]
+      },
+      {
+        "matcher": "frontend-code-reviewer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd src/frontend && npx tsc --noEmit 2>&1 | tail -20 || echo 'TypeScript check — review errors above'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$TOOL_INPUT\" | grep -q 'detailed-design/.*\\.go'; then bash scripts/guardrails/naming-conventions.sh 2>/dev/null || echo 'Naming convention issues detected'; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$TOOL_INPUT\" | grep -q 'src/.*\\.go'; then command -v goimports >/dev/null 2>&1 && goimports -w $(echo \"$TOOL_INPUT\" | grep -oP 'src/[^\"]+\\.go') 2>/dev/null; command -v gofumpt >/dev/null 2>&1 && gofumpt -w $(echo \"$TOOL_INPUT\" | grep -oP 'src/[^\"]+\\.go') 2>/dev/null; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$TOOL_INPUT\" | grep -q 'src/.*_test\\.go'; then cd src 2>/dev/null && go vet ./... 2>/dev/null || echo 'go vet: test compilation issues detected'; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if echo \"$CLAUDE_FILE_PATH\" | grep -qE 'src/frontend/.*[.](ts|tsx)$'; then npx prettier --write \"$CLAUDE_FILE_PATH\" 2>/dev/null || true; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

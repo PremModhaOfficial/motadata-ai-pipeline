@@ -1,0 +1,356 @@
+asyncapi: "2.6.0"
+# Generated: 2026-03-16T10:20:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9
+# [traces-to: access-control-service]
+
+info:
+  title: Access Control Service — NATS Contract
+  version: "1.0.0"
+  description: |
+    AsyncAPI 2.6 spec for access-control-service NATS subjects.
+    Covers: ABAC permission resolution, permission check, role CRUD, seed role
+    management, entity-action catalog, permission cache invalidation.
+    ALL inter-service communication uses NATS only (no HTTP, no gRPC).
+
+servers:
+  nats-cluster:
+    url: "nats://nats.platform.svc.cluster.local:4222"
+    protocol: nats
+    description: NATS JetStream cluster (internal only)
+    security:
+      - natsCredentials: []
+
+defaultContentType: application/json
+
+channels:
+  # ─── REQUEST-REPLY: SERVED BY ACCESS-CONTROL-SERVICE ────────────────────────
+
+  "tenant.{tenant_id}.access.resolve":
+    description: |
+      Resolve a user's full effective permission set (union of direct roles +
+      group-inherited roles, broadest scope wins). Called by API Gateway before
+      OPA policy evaluation. Result cached in NATS KV store.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleAccessResolve
+      message: { $ref: "#/components/messages/ResolvePermissionsRequest" }
+    publish:
+      operationId: replyAccessResolve
+      message: { $ref: "#/components/messages/ResolvePermissionsReply" }
+
+  "tenant.{tenant_id}.access.check":
+    description: |
+      Check a single permission (entity + action + scope context) for a user.
+      Called by API Gateway for per-resource access decisions.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleAccessCheck
+      message: { $ref: "#/components/messages/CheckPermissionRequest" }
+    publish:
+      operationId: replyAccessCheck
+      message: { $ref: "#/components/messages/CheckPermissionReply" }
+
+  "tenant.{tenant_id}.access.roles.list":
+    description: |
+      List all roles (id + name + is_seed + status) for a tenant.
+      Called by API Gateway for role directory and role-picker UI.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleAccessRolesList
+      message: { $ref: "#/components/messages/RolesListRequest" }
+    publish:
+      operationId: replyAccessRolesList
+      message: { $ref: "#/components/messages/RolesListReply" }
+
+  # ─── REQUEST-REPLY: CALLED BY ACCESS-CONTROL-SERVICE ────────────────────────
+  # (defined in identity-service.yaml and org-structure-service.yaml)
+  # - tenant.{tid}.identity.user.roles    — called to get user's direct role IDs
+  # - tenant.{tid}.identity.user.groups   — called to get user's group IDs
+  # - tenant.{tid}.identity.group.roles   — called to get roles for each group
+  # - tenant.{tid}.org.department.subtree — called to get dept subtree for ABAC
+
+  # ─── EVENTS PUBLISHED BY ACCESS-CONTROL-SERVICE ─────────────────────────────
+
+  "tenant.{tenant_id}.access.role.created":
+    description: Published when a new role is created.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishRoleCreated
+      message: { $ref: "#/components/messages/RoleLifecycleEvent" }
+
+  "tenant.{tenant_id}.access.role.updated":
+    description: Published when a role's name, description, or permissions change.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishRoleUpdated
+      message: { $ref: "#/components/messages/RoleLifecycleEvent" }
+
+  "tenant.{tenant_id}.access.role.deactivated":
+    description: Published when a role is deactivated.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishRoleDeactivated
+      message: { $ref: "#/components/messages/RoleLifecycleEvent" }
+
+  "tenant.{tenant_id}.access.permission.changed":
+    description: |
+      Published when permissions on a role change (add or remove).
+      Triggers permission cache invalidation for all users assigned to the role.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishPermissionChanged
+      message: { $ref: "#/components/messages/PermissionChangedEvent" }
+
+  # ─── EVENTS CONSUMED BY ACCESS-CONTROL-SERVICE ───────────────────────────────
+
+  "tenant.{tenant_id}.identity.user.deactivated":
+    description: |
+      Consumed to invalidate permission cache for the deactivated user.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeUserDeactivated
+      message: { $ref: "#/components/messages/UserDeactivatedEvent" }
+
+  "tenant.{tenant_id}.identity.user.role.assigned":
+    description: Consumed to invalidate permission cache for the user.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeUserRoleAssigned
+      message: { $ref: "#/components/messages/UserRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.user.role.removed":
+    description: Consumed to invalidate permission cache for the user.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeUserRoleRemoved
+      message: { $ref: "#/components/messages/UserRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.group.role.assigned":
+    description: Consumed to invalidate cache for all group members.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeGroupRoleAssigned
+      message: { $ref: "#/components/messages/GroupRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.group.role.removed":
+    description: Consumed to invalidate cache for all group members.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeGroupRoleRemoved
+      message: { $ref: "#/components/messages/GroupRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.tenant.provisioned":
+    description: Consumed to seed default roles (Admin, Agent, End-User) and permissions.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeTenantProvisioned
+      message: { $ref: "#/components/messages/TenantProvisionedEvent" }
+
+components:
+  parameters:
+    TenantId:
+      description: Tenant UUID
+      schema: { type: string, format: uuid }
+
+  securitySchemes:
+    natsCredentials:
+      type: userPassword
+      description: NATS NKey credentials
+
+  messageTraits:
+    NatsHeaders:
+      headers:
+        type: object
+        required: [X-Tenant-ID, X-Correlation-ID, X-Source-Service]
+        properties:
+          X-Tenant-ID: { type: string, format: uuid }
+          X-Correlation-ID: { type: string, format: uuid }
+          X-User-ID: { type: string, format: uuid }
+          X-Source-Service: { type: string }
+
+  messages:
+    ResolvePermissionsRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id]
+        properties:
+          user_id: { type: string, format: uuid }
+          force_refresh: { type: boolean, default: false, description: "Bypass cache" }
+
+    ResolvePermissionsReply:
+      payload:
+        type: object
+        properties:
+          permissions:
+            type: array
+            items: { $ref: "#/components/schemas/ResolvedPermission" }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    CheckPermissionRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id, entity, action]
+        properties:
+          user_id: { type: string, format: uuid }
+          entity: { type: string, description: "e.g. incident, asset, user" }
+          action: { type: string, description: "e.g. view, create, update, delete" }
+          context:
+            type: object
+            description: Optional context for scope evaluation
+            properties:
+              resource_owner_id: { type: string, format: uuid }
+              resource_group_ids:
+                type: array
+                items: { type: string, format: uuid }
+              resource_department_id: { type: string, format: uuid }
+
+    CheckPermissionReply:
+      payload:
+        type: object
+        required: [allowed]
+        properties:
+          allowed: { type: boolean }
+          resolved_scope: { type: string, enum: [me, my_group, my_department, all] }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    RolesListRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          include_inactive: { type: boolean, default: false }
+
+    RolesListReply:
+      payload:
+        type: object
+        properties:
+          roles:
+            type: array
+            items: { $ref: "#/components/schemas/RoleSummary" }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    RoleLifecycleEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "access-control-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [role_id, name, is_seed]
+            properties:
+              role_id: { type: string, format: uuid }
+              name: { type: string }
+              is_seed: { type: boolean }
+              changed_by: { type: string, format: uuid }
+
+    PermissionChangedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "access-control-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [role_id, change_type]
+            properties:
+              role_id: { type: string, format: uuid }
+              change_type: { type: string, enum: [added, removed, replaced] }
+              entity: { type: string }
+              action: { type: string }
+              scope: { type: string, enum: [me, my_group, my_department, all] }
+              changed_by: { type: string, format: uuid }
+
+    UserDeactivatedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+
+    UserRoleAssignmentEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+              role_id: { type: string, format: uuid }
+
+    GroupRoleAssignmentEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              group_id: { type: string, format: uuid }
+              role_id: { type: string, format: uuid }
+
+    TenantProvisionedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            required: [tenant_id]
+            properties:
+              tenant_id: { type: string, format: uuid }
+
+  schemas:
+    ResolvedPermission:
+      type: object
+      required: [entity, action, scope]
+      properties:
+        entity: { type: string }
+        action: { type: string }
+        scope: { type: string, enum: [me, my_group, my_department, all] }
+
+    RoleSummary:
+      type: object
+      required: [id, name, is_seed, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        is_seed: { type: boolean }
+        status: { type: string, enum: [active, deactivated] }
+
+    ErrorPayload:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }

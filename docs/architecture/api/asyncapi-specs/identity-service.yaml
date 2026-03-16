@@ -1,0 +1,495 @@
+asyncapi: "2.6.0"
+# Generated: 2026-03-16T10:20:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9
+# [traces-to: identity-service]
+
+info:
+  title: Identity Service — NATS Contract
+  version: "1.0.0"
+  description: |
+    AsyncAPI 2.6 spec for identity-service NATS subjects.
+    Covers: user lifecycle, authentication, session management,
+    password reset, group management, role assignment.
+    ALL inter-service communication uses NATS only (no HTTP, no gRPC).
+
+servers:
+  nats-cluster:
+    url: "nats://nats.platform.svc.cluster.local:4222"
+    protocol: nats
+    description: NATS JetStream cluster (internal only, not externally exposed)
+    security:
+      - natsCredentials: []
+
+defaultContentType: application/json
+
+channels:
+  # ─── REQUEST-REPLY: SERVED BY IDENTITY-SERVICE ──────────────────────────────
+
+  "tenant.{tenant_id}.identity.user.authenticate":
+    description: Authenticate credentials. Called by API Gateway on login. Returns session + user.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleUserAuthenticate
+      message: { $ref: "#/components/messages/AuthenticateRequest" }
+    publish:
+      operationId: replyUserAuthenticate
+      message: { $ref: "#/components/messages/AuthenticateReply" }
+
+  "tenant.{tenant_id}.identity.user.validate-session":
+    description: Validate an active session token. Called by API Gateway per-request. Cached (TTL 5min).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleValidateSession
+      message: { $ref: "#/components/messages/ValidateSessionRequest" }
+    publish:
+      operationId: replyValidateSession
+      message: { $ref: "#/components/messages/ValidateSessionReply" }
+
+  "tenant.{tenant_id}.identity.user.get":
+    description: Get user by ID. Called by access-ctrl-svc and org-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleUserGet
+      message: { $ref: "#/components/messages/UserGetRequest" }
+    publish:
+      operationId: replyUserGet
+      message: { $ref: "#/components/messages/UserGetReply" }
+
+  "tenant.{tenant_id}.identity.user.roles":
+    description: Get direct role IDs for a user. Called by access-control-service.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleUserRoles
+      message: { $ref: "#/components/messages/UserRolesRequest" }
+    publish:
+      operationId: replyUserRoles
+      message: { $ref: "#/components/messages/UserRolesReply" }
+
+  "tenant.{tenant_id}.identity.user.groups":
+    description: Get group IDs a user belongs to. Called by access-control-service.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleUserGroups
+      message: { $ref: "#/components/messages/UserGroupsRequest" }
+    publish:
+      operationId: replyUserGroups
+      message: { $ref: "#/components/messages/UserGroupsReply" }
+
+  "tenant.{tenant_id}.identity.group.roles":
+    description: Get role IDs assigned to a group. Called by access-control-service.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleGroupRoles
+      message: { $ref: "#/components/messages/GroupRolesRequest" }
+    publish:
+      operationId: replyGroupRoles
+      message: { $ref: "#/components/messages/GroupRolesReply" }
+
+  # ─── EVENTS PUBLISHED BY IDENTITY-SERVICE ────────────────────────────────────
+
+  "tenant.{tenant_id}.identity.user.created":
+    description: Published on user creation. Consumed by notification-svc (welcome email).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserCreated
+      message: { $ref: "#/components/messages/UserCreatedEvent" }
+
+  "tenant.{tenant_id}.identity.user.updated":
+    description: Published on user profile update.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserUpdated
+      message: { $ref: "#/components/messages/UserUpdatedEvent" }
+
+  "tenant.{tenant_id}.identity.user.deactivated":
+    description: Published on user deactivation. Consumed by access-ctrl-svc (cache invalidation).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserDeactivated
+      message: { $ref: "#/components/messages/UserDeactivatedEvent" }
+
+  "tenant.{tenant_id}.identity.user.password-reset.requested":
+    description: Published on password reset request. Consumed by notification-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishPasswordResetRequested
+      message: { $ref: "#/components/messages/PasswordResetRequestedEvent" }
+
+  "tenant.{tenant_id}.identity.session.force-logout":
+    description: Published on session force-invalidation. Consumed by access-ctrl-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishSessionForceLogout
+      message: { $ref: "#/components/messages/SessionForceLogoutEvent" }
+
+  "tenant.{tenant_id}.identity.user.role.assigned":
+    description: Published when a role is assigned to a user. Consumed by access-ctrl-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserRoleAssigned
+      message: { $ref: "#/components/messages/UserRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.user.role.removed":
+    description: Published when a role is removed from a user. Consumed by access-ctrl-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserRoleRemoved
+      message: { $ref: "#/components/messages/UserRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.group.role.assigned":
+    description: Published when a role is assigned to a group. Consumed by access-ctrl-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishGroupRoleAssigned
+      message: { $ref: "#/components/messages/GroupRoleAssignmentEvent" }
+
+  "tenant.{tenant_id}.identity.group.role.removed":
+    description: Published when a role is removed from a group. Consumed by access-ctrl-svc.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishGroupRoleRemoved
+      message: { $ref: "#/components/messages/GroupRoleAssignmentEvent" }
+
+  # ─── EVENTS CONSUMED BY IDENTITY-SERVICE ─────────────────────────────────────
+
+  "tenant.{tenant_id}.tenant.provisioned":
+    description: |
+      Consumed by identity-service to seed initial data (no-op if already seeded).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeTenantProvisioned
+      message: { $ref: "#/components/messages/TenantProvisionedEvent" }
+
+components:
+  parameters:
+    TenantId:
+      description: Tenant UUID extracted from JWT by API Gateway
+      schema:
+        type: string
+        format: uuid
+
+  securitySchemes:
+    natsCredentials:
+      type: userPassword
+      description: NATS NKey credentials for service-to-service auth
+
+  messageTraits:
+    NatsHeaders:
+      headers:
+        type: object
+        required: [X-Tenant-ID, X-Correlation-ID, X-Source-Service]
+        properties:
+          X-Tenant-ID:
+            type: string
+            format: uuid
+          X-Correlation-ID:
+            type: string
+            format: uuid
+          X-User-ID:
+            type: string
+            format: uuid
+          X-Source-Service:
+            type: string
+
+  messages:
+    AuthenticateRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [email, password]
+        properties:
+          email: { type: string, format: email }
+          password: { type: string, minLength: 8 }
+          ip_address: { type: string }
+          user_agent: { type: string }
+
+    AuthenticateReply:
+      payload:
+        oneOf:
+          - type: object
+            required: [session_id, user]
+            properties:
+              session_id: { type: string, format: uuid }
+              user: { $ref: "#/components/schemas/UserSummary" }
+          - $ref: "#/components/schemas/ErrorPayload"
+
+    ValidateSessionRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [session_id, token_hash]
+        properties:
+          session_id: { type: string, format: uuid }
+          token_hash: { type: string }
+
+    ValidateSessionReply:
+      payload:
+        type: object
+        required: [valid]
+        properties:
+          valid: { type: boolean }
+          user_id: { type: string, format: uuid }
+          status: { type: string, enum: [active, deactivated] }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    UserGetRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id]
+        properties:
+          user_id: { type: string, format: uuid }
+
+    UserGetReply:
+      payload:
+        oneOf:
+          - $ref: "#/components/schemas/UserDetail"
+          - $ref: "#/components/schemas/ErrorPayload"
+
+    UserRolesRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id]
+        properties:
+          user_id: { type: string, format: uuid }
+
+    UserRolesReply:
+      payload:
+        type: object
+        properties:
+          role_ids: { type: array, items: { type: string, format: uuid } }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    UserGroupsRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id]
+        properties:
+          user_id: { type: string, format: uuid }
+
+    UserGroupsReply:
+      payload:
+        type: object
+        properties:
+          group_ids: { type: array, items: { type: string, format: uuid } }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    GroupRolesRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [group_id]
+        properties:
+          group_id: { type: string, format: uuid }
+
+    GroupRolesReply:
+      payload:
+        type: object
+        properties:
+          role_ids: { type: array, items: { type: string, format: uuid } }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    UserCreatedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string, const: "tenant.{tenant_id}.identity.user.created" }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id, email, first_name, last_name]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string, format: email }
+              first_name: { type: string }
+              last_name: { type: string }
+              created_by: { type: string, format: uuid }
+
+    UserUpdatedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+              updated_fields: { type: array, items: { type: string } }
+
+    UserDeactivatedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id, deactivated_by]
+            properties:
+              user_id: { type: string, format: uuid }
+              deactivated_by: { type: string, format: uuid }
+
+    PasswordResetRequestedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id, email, reset_token, expires_at]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string, format: email }
+              reset_token: { type: string, description: "Unhashed token for email link" }
+              expires_at: { type: string, format: date-time }
+
+    SessionForceLogoutEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id, session_ids]
+            properties:
+              user_id: { type: string, format: uuid }
+              session_ids: { type: array, items: { type: string, format: uuid } }
+              reason: { type: string, enum: [logout, admin_force, deactivation] }
+
+    UserRoleAssignmentEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id, role_id]
+            properties:
+              user_id: { type: string, format: uuid }
+              role_id: { type: string, format: uuid }
+              assigned_by: { type: string, format: uuid }
+
+    GroupRoleAssignmentEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "identity-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [group_id, role_id]
+            properties:
+              group_id: { type: string, format: uuid }
+              role_id: { type: string, format: uuid }
+              assigned_by: { type: string, format: uuid }
+
+    TenantProvisionedEvent:
+      payload:
+        type: object
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "tenant-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [tenant_id]
+            properties:
+              tenant_id: { type: string, format: uuid }
+
+  schemas:
+    UserSummary:
+      type: object
+      required: [id, email, first_name, last_name, status]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        first_name: { type: string }
+        last_name: { type: string }
+        status: { type: string, enum: [active, deactivated] }
+        last_login_at: { type: string, format: date-time, nullable: true }
+
+    UserDetail:
+      allOf:
+        - $ref: "#/components/schemas/UserSummary"
+        - type: object
+          properties:
+            phone: { type: string, nullable: true }
+            avatar_url: { type: string, nullable: true }
+            location_id: { type: string, format: uuid, nullable: true }
+            department_id: { type: string, format: uuid, nullable: true }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            created_by: { type: string, format: uuid, nullable: true }
+
+    ErrorPayload:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }

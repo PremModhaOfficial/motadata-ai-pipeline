@@ -1,0 +1,291 @@
+openapi: 3.1.0
+info:
+  title: Account Service API
+  version: 1.0.0
+  description: |
+    Account identity/branding/locale, portal config and announcements.
+    [traces-to: account-service]
+
+servers:
+  - url: /api/v1
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        data: {}
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ErrorObject:
+      type: object
+      nullable: true
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+        request_id:
+          type: string
+          format: uuid
+
+    Meta:
+      type: object
+      nullable: true
+      properties:
+        page:
+          $ref: '#/components/schemas/PageMeta'
+
+    PageMeta:
+      type: object
+      properties:
+        cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+        total:
+          type: integer
+          nullable: true
+
+    AccountSettings:
+      type: object
+      properties:
+        account_name:
+          type: string
+        logo_url:
+          type: string
+          nullable: true
+        primary_color:
+          type: string
+          description: "Hex color (e.g., #2563EB)"
+        timezone:
+          type: string
+          description: "IANA timezone (e.g., America/New_York)"
+        date_format:
+          type: string
+          description: "e.g., YYYY-MM-DD"
+        updated_at:
+          type: string
+          format: date-time
+
+    UpdateAccountSettings:
+      type: object
+      properties:
+        account_name:
+          type: string
+          maxLength: 200
+        primary_color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+        timezone:
+          type: string
+          maxLength: 50
+        date_format:
+          type: string
+          maxLength: 20
+
+    Branding:
+      type: object
+      description: Public branding data (used by portal and email templates)
+      properties:
+        account_name:
+          type: string
+        logo_url:
+          type: string
+          nullable: true
+        primary_color:
+          type: string
+        timezone:
+          type: string
+        date_format:
+          type: string
+
+    PortalConfig:
+      type: object
+      properties:
+        announcement_content:
+          type: string
+          nullable: true
+        announcement_enabled:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+
+    UpdatePortalConfig:
+      type: object
+      properties:
+        announcement_content:
+          type: string
+          nullable: true
+        announcement_enabled:
+          type: boolean
+
+paths:
+  /account/settings:
+    get:
+      operationId: getAccountSettings
+      summary: Get account settings
+      responses:
+        '200':
+          description: Account settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AccountSettings'
+    put:
+      operationId: updateAccountSettings
+      summary: Update account settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountSettings'
+      responses:
+        '200':
+          description: Settings updated
+
+  /account/logo:
+    post:
+      operationId: uploadLogo
+      summary: Upload account logo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Logo image file (PNG, JPG, SVG; max 2MB)
+      responses:
+        '200':
+          description: Logo uploaded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          logo_url:
+                            type: string
+        '400':
+          description: Invalid file type or size
+
+  /account/branding:
+    get:
+      operationId: getBranding
+      summary: Get public branding data (no auth required for portal)
+      security: []
+      responses:
+        '200':
+          description: Branding data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Branding'
+
+  /portal/config:
+    get:
+      operationId: getPortalConfig
+      summary: Get portal configuration
+      responses:
+        '200':
+          description: Portal configuration
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PortalConfig'
+    put:
+      operationId: updatePortalConfig
+      summary: Update portal configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePortalConfig'
+      responses:
+        '200':
+          description: Portal config updated
+
+  /portal/announcements:
+    get:
+      operationId: getAnnouncements
+      summary: Get active announcements (portal-facing, no admin auth needed)
+      security: []
+      responses:
+        '200':
+          description: Active announcements
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          content:
+                            type: string
+                            nullable: true
+                          enabled:
+                            type: boolean
+    put:
+      operationId: updateAnnouncements
+      summary: Update announcement content and visibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePortalConfig'
+      responses:
+        '200':
+          description: Announcement updated

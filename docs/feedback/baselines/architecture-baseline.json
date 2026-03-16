@@ -1,0 +1,166 @@
+{
+  "run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+  "phase": "architecture",
+  "established_at": "2026-03-11T16:00:00Z",
+  "run_count": 1,
+  "agent_baselines": {
+    "system-decomposer": {
+      "quality_score": 0.88,
+      "duration_seconds": 540,
+      "output_files_count": 4,
+      "output_lines_total": 1033,
+      "review_findings_total": 3,
+      "retries": 0
+    },
+    "database-architect": {
+      "quality_score": 0.89,
+      "duration_seconds": 600,
+      "output_files_count": 10,
+      "output_lines_total": 1634,
+      "review_findings_total": 4,
+      "retries": 0
+    },
+    "api-designer": {
+      "quality_score": 0.65,
+      "duration_seconds": 600,
+      "output_files_count": 13,
+      "output_lines_total": 4007,
+      "review_findings_total": 12,
+      "retries": 0
+    },
+    "infrastructure-architect": {
+      "quality_score": 0.65,
+      "duration_seconds": 600,
+      "output_files_count": 7,
+      "output_lines_total": 1579,
+      "review_findings_total": 14,
+      "retries": 0
+    },
+    "pattern-advisor": {
+      "quality_score": 0.76,
+      "duration_seconds": 540,
+      "output_files_count": 7,
+      "output_lines_total": 1397,
+      "review_findings_total": 8,
+      "retries": 0
+    },
+    "simulated-cto": {
+      "quality_score": 1.0,
+      "duration_seconds": 300,
+      "output_files_count": 1,
+      "output_lines_total": 217,
+      "review_findings_total": 0,
+      "retries": 0
+    },
+    "simulated-security-architect": {
+      "quality_score": 1.0,
+      "duration_seconds": 420,
+      "output_files_count": 2,
+      "output_lines_total": 499,
+      "review_findings_total": 0,
+      "retries": 0
+    },
+    "simulated-sre": {
+      "quality_score": 1.0,
+      "duration_seconds": 60,
+      "output_files_count": 2,
+      "output_lines_total": 568,
+      "review_findings_total": 0,
+      "retries": 0
+    },
+    "simulated-tech-lead": {
+      "quality_score": 1.0,
+      "duration_seconds": 300,
+      "output_files_count": 1,
+      "output_lines_total": 369,
+      "review_findings_total": 0,
+      "retries": 0
+    },
+    "simulated-product-owner": {
+      "quality_score": 1.0,
+      "duration_seconds": 60,
+      "output_files_count": 1,
+      "output_lines_total": 315,
+      "review_findings_total": 0,
+      "retries": 0
+    }
+  },
+  "phase_baselines": {
+    "total_agents": 10,
+    "mean_quality_score": 0.883,
+    "median_quality_score": 0.945,
+    "min_quality_score": 0.65,
+    "max_quality_score": 1.0,
+    "std_dev_quality_score": 0.14,
+    "total_review_findings": 41,
+    "critical_findings": 3,
+    "high_findings": 15,
+    "medium_findings": 20,
+    "low_findings": 3,
+    "total_decision_entries": 93,
+    "total_lifecycle_entries": 20,
+    "total_output_files": 48,
+    "total_output_lines": 11618,
+    "total_duration_seconds": 9960,
+    "agent_work_seconds": 4020,
+    "orchestration_overhead_seconds": 5940,
+    "conflicts": 0,
+    "retries": 0,
+    "failures": 0,
+    "assumption_flags_unresolved": 3
+  },
+  "root_cause_baselines": {
+    "total_findings_traced": 25,
+    "prompt_gap_count": 14,
+    "prompt_gap_pct": 56.0,
+    "scope_gap_count": 7,
+    "scope_gap_pct": 28.0,
+    "coordination_gap_count": 5,
+    "coordination_gap_pct": 20.0,
+    "input_gap_count": 1,
+    "input_gap_pct": 4.0,
+    "skill_gap_count": 1,
+    "skill_gap_pct": 4.0,
+    "process_gap_count": 0,
+    "process_gap_pct": 0.0,
+    "easily_preventable_count": 17,
+    "easily_preventable_pct": 68.0,
+    "moderately_preventable_count": 8,
+    "moderately_preventable_pct": 32.0,
+    "difficult_preventable_count": 0,
+    "difficult_preventable_pct": 0.0
+  },
+  "review_verdicts": {
+    "simulated-cto": "APPROVED WITH CONDITIONS",
+    "simulated-security-architect": "CONDITIONAL PASS",
+    "simulated-sre": "CONDITIONAL PASS",
+    "simulated-tech-lead": "CONDITIONAL APPROVE",
+    "simulated-product-owner": "CONDITIONAL APPROVAL"
+  },
+  "systemic_patterns": [
+    {
+      "name": "Over-Engineering for Prototype Scale",
+      "findings_count": 11,
+      "reviewers_flagged": 4,
+      "severity": "HIGH"
+    },
+    {
+      "name": "Missing Operational Readiness Outputs",
+      "findings_count": 6,
+      "reviewers_flagged": 3,
+      "severity": "HIGH"
+    },
+    {
+      "name": "Security Enforcement Gaps at Boundaries",
+      "findings_count": 4,
+      "reviewers_flagged": 3,
+      "severity": "HIGH"
+    },
+    {
+      "name": "Coordination Gaps Between Wave 2 Agents",
+      "findings_count": 5,
+      "reviewers_flagged": 3,
+      "severity": "MEDIUM"
+    }
+  ]
+}

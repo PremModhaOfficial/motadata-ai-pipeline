@@ -1,0 +1,279 @@
+asyncapi: "2.6.0"
+# Generated: 2026-03-16T10:20:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9
+# [traces-to: notification-service]
+
+info:
+  title: Notification Service — NATS Contract
+  version: "1.0.0"
+  description: |
+    AsyncAPI 2.6 spec for notification-service NATS subjects.
+    Covers: SMTP configuration, email template management, notification pipeline
+    (event-driven delivery), delivery tracking.
+    ALL inter-service communication uses NATS only (no HTTP, no gRPC).
+
+servers:
+  nats-cluster:
+    url: "nats://nats.platform.svc.cluster.local:4222"
+    protocol: nats
+    description: NATS JetStream cluster (internal only)
+    security:
+      - natsCredentials: []
+
+defaultContentType: application/json
+
+channels:
+  # ─── REQUEST-REPLY: SERVED BY NOTIFICATION-SERVICE ──────────────────────────
+
+  "tenant.{tenant_id}.notification.send":
+    description: |
+      Explicit notification send request. Downstream modules provide an event_type
+      and runtime data. notification-service resolves the template, binds data,
+      renders, and sends. Suppressed silently if template is disabled (INV-9).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleNotificationSend
+      message: { $ref: "#/components/messages/NotificationSendRequest" }
+    publish:
+      operationId: replyNotificationSend
+      message: { $ref: "#/components/messages/NotificationSendReply" }
+
+  "tenant.{tenant_id}.notification.templates.list":
+    description: |
+      List email templates. Called by API Gateway for template management UI.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleTemplatesList
+      message: { $ref: "#/components/messages/TemplatesListRequest" }
+    publish:
+      operationId: replyTemplatesList
+      message: { $ref: "#/components/messages/TemplatesListReply" }
+
+  # ─── REQUEST-REPLY: CALLED BY NOTIFICATION-SERVICE ───────────────────────────
+  # (defined in account-service.yaml)
+  # - tenant.{tid}.account.branding.get — fetch branding for template rendering
+
+  # ─── EVENTS PUBLISHED BY NOTIFICATION-SERVICE ────────────────────────────────
+
+  "tenant.{tenant_id}.notification.email.sent":
+    description: |
+      Published after a successful email delivery. For audit trail.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishEmailSent
+      message: { $ref: "#/components/messages/EmailDeliveryEvent" }
+
+  "tenant.{tenant_id}.notification.email.failed":
+    description: |
+      Published after all retry attempts for a notification fail.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishEmailFailed
+      message: { $ref: "#/components/messages/EmailDeliveryEvent" }
+
+  # ─── EVENTS CONSUMED BY NOTIFICATION-SERVICE ─────────────────────────────────
+
+  "tenant.{tenant_id}.identity.user.created":
+    description: |
+      Consumed to send welcome email to the new user.
+      Template: event_type = 'user.created', category = 'account'.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeUserCreated
+      message: { $ref: "#/components/messages/UserCreatedEvent" }
+
+  "tenant.{tenant_id}.identity.user.password-reset.requested":
+    description: |
+      Consumed to send password reset email.
+      Template: event_type = 'user.password_reset', category = 'account'.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumePasswordResetRequested
+      message: { $ref: "#/components/messages/PasswordResetRequestedEvent" }
+
+  "tenant.{tenant_id}.account.branding.updated":
+    description: |
+      Consumed to refresh the branding cache used in template rendering.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeBrandingUpdated
+      message: { $ref: "#/components/messages/BrandingUpdatedEvent" }
+
+  "tenant.{tenant_id}.tenant.provisioned":
+    description: |
+      Consumed to seed default email templates (welcome, password reset).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeTenantProvisioned
+      message: { $ref: "#/components/messages/TenantProvisionedEvent" }
+
+components:
+  parameters:
+    TenantId:
+      description: Tenant UUID
+      schema: { type: string, format: uuid }
+
+  securitySchemes:
+    natsCredentials:
+      type: userPassword
+
+  messageTraits:
+    NatsHeaders:
+      headers:
+        type: object
+        required: [X-Tenant-ID, X-Correlation-ID, X-Source-Service]
+        properties:
+          X-Tenant-ID: { type: string, format: uuid }
+          X-Correlation-ID: { type: string, format: uuid }
+          X-User-ID: { type: string, format: uuid }
+          X-Source-Service: { type: string }
+
+  messages:
+    NotificationSendRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [event_type, recipient_email, data]
+        properties:
+          event_type:
+            type: string
+            description: "Matches EmailTemplate.event_type (e.g. 'incident.sla_breach')"
+          recipient_email: { type: string, format: email }
+          data:
+            type: object
+            description: "Runtime merge field data. Keys match template {{entity.field}} placeholders."
+            additionalProperties: true
+
+    NotificationSendReply:
+      payload:
+        type: object
+        properties:
+          queued: { type: boolean }
+          suppressed: { type: boolean, description: "True if template is disabled" }
+          delivery_record_id: { type: string, format: uuid, nullable: true }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    TemplatesListRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          category:
+            type: string
+            enum: [account, incident, asset]
+            nullable: true
+          include_disabled: { type: boolean, default: false }
+          limit: { type: integer, default: 20, maximum: 100 }
+          cursor: { type: string, nullable: true }
+
+    TemplatesListReply:
+      payload:
+        type: object
+        properties:
+          templates:
+            type: array
+            items: { $ref: "#/components/schemas/EmailTemplateSummary" }
+          next_cursor: { type: string, nullable: true }
+          total: { type: integer }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    EmailDeliveryEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "notification-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [delivery_record_id, event_type, recipient_email, status]
+            properties:
+              delivery_record_id: { type: string, format: uuid }
+              event_type: { type: string }
+              recipient_email: { type: string, format: email }
+              status: { type: string, enum: [sent, failed] }
+              error_message: { type: string, nullable: true }
+              retry_count: { type: integer }
+              sent_at: { type: string, format: date-time, nullable: true }
+
+    UserCreatedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            required: [user_id, email, first_name, last_name]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string, format: email }
+              first_name: { type: string }
+              last_name: { type: string }
+
+    PasswordResetRequestedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            required: [user_id, email, reset_token, expires_at]
+            properties:
+              user_id: { type: string, format: uuid }
+              email: { type: string, format: email }
+              reset_token: { type: string }
+              expires_at: { type: string, format: date-time }
+
+    BrandingUpdatedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              account_name: { type: string }
+              primary_color: { type: string }
+              logo_url: { type: string, nullable: true }
+
+    TenantProvisionedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            required: [tenant_id]
+            properties:
+              tenant_id: { type: string, format: uuid }
+
+  schemas:
+    EmailTemplateSummary:
+      type: object
+      required: [id, name, event_type, category, is_enabled]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        event_type: { type: string }
+        category: { type: string, enum: [account, incident, asset] }
+        subject: { type: string }
+        is_enabled: { type: boolean }
+        updated_at: { type: string, format: date-time }
+
+    ErrorPayload:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }

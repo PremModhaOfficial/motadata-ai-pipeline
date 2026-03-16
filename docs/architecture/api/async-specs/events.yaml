@@ -1,0 +1,803 @@
+asyncapi: 2.6.0
+info:
+  title: ITSM Platform Events
+  version: 1.0.0
+  description: |
+    AsyncAPI specification for all NATS JetStream domain events.
+    Subject pattern: tenant.{tenant_id}.<domain>.<entity>.<event>
+    [traces-to: all services]
+
+servers:
+  nats:
+    url: nats://nats.itsm.svc.cluster.local:4222
+    protocol: nats
+    description: NATS JetStream cluster (internal)
+
+defaultContentType: application/json
+
+channels:
+  tenant.{tenant_id}.user.created:
+    description: Published when a new user is created
+    parameters:
+      tenant_id:
+        description: Tenant UUID
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishUserCreated
+      message:
+        $ref: '#/components/messages/UserCreatedEvent'
+    subscribe:
+      operationId: onUserCreated
+      message:
+        $ref: '#/components/messages/UserCreatedEvent'
+
+  tenant.{tenant_id}.user.updated:
+    description: Published when user profile is updated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishUserUpdated
+      message:
+        $ref: '#/components/messages/UserUpdatedEvent'
+
+  tenant.{tenant_id}.user.deactivated:
+    description: Published when a user is deactivated (soft-deleted)
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishUserDeactivated
+      message:
+        $ref: '#/components/messages/UserDeactivatedEvent'
+    subscribe:
+      operationId: onUserDeactivated
+      message:
+        $ref: '#/components/messages/UserDeactivatedEvent'
+
+  tenant.{tenant_id}.user.authenticated:
+    description: Published on successful authentication
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishUserAuthenticated
+      message:
+        $ref: '#/components/messages/UserAuthenticatedEvent'
+
+  tenant.{tenant_id}.user.session.invalidated:
+    description: Published when sessions are invalidated (logout or forced)
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishSessionInvalidated
+      message:
+        $ref: '#/components/messages/SessionInvalidatedEvent'
+
+  tenant.{tenant_id}.user.password.reset.requested:
+    description: Published when a password reset is requested
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishPasswordResetRequested
+      message:
+        $ref: '#/components/messages/PasswordResetRequestedEvent'
+    subscribe:
+      operationId: onPasswordResetRequested
+      message:
+        $ref: '#/components/messages/PasswordResetRequestedEvent'
+
+  tenant.{tenant_id}.user.password.reset.completed:
+    description: Published when a password reset is completed
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishPasswordResetCompleted
+      message:
+        $ref: '#/components/messages/PasswordResetCompletedEvent'
+
+  tenant.{tenant_id}.group.created:
+    description: Published when a group is created
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishGroupCreated
+      message:
+        $ref: '#/components/messages/GroupCreatedEvent'
+
+  tenant.{tenant_id}.group.updated:
+    description: Published when a group is updated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishGroupUpdated
+      message:
+        $ref: '#/components/messages/GroupUpdatedEvent'
+
+  tenant.{tenant_id}.group.deleted:
+    description: Published when a group is deleted
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishGroupDeleted
+      message:
+        $ref: '#/components/messages/GroupDeletedEvent'
+
+  tenant.{tenant_id}.group.role.assigned:
+    description: Published when a role is assigned to a group
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishGroupRoleAssigned
+      message:
+        $ref: '#/components/messages/GroupRoleAssignedEvent'
+    subscribe:
+      operationId: onGroupRoleAssigned
+      message:
+        $ref: '#/components/messages/GroupRoleAssignedEvent'
+
+  tenant.{tenant_id}.group.role.removed:
+    description: Published when a role is removed from a group
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishGroupRoleRemoved
+      message:
+        $ref: '#/components/messages/GroupRoleRemovedEvent'
+    subscribe:
+      operationId: onGroupRoleRemoved
+      message:
+        $ref: '#/components/messages/GroupRoleRemovedEvent'
+
+  tenant.{tenant_id}.role.created:
+    description: Published when a role is created
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishRoleCreated
+      message:
+        $ref: '#/components/messages/RoleCreatedEvent'
+
+  tenant.{tenant_id}.role.updated:
+    description: Published when a role is updated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishRoleUpdated
+      message:
+        $ref: '#/components/messages/RoleUpdatedEvent'
+
+  tenant.{tenant_id}.role.deactivated:
+    description: Published when a role is deactivated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishRoleDeactivated
+      message:
+        $ref: '#/components/messages/RoleDeactivatedEvent'
+
+  tenant.{tenant_id}.permission.changed:
+    description: Published when permissions are changed on a role
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishPermissionChanged
+      message:
+        $ref: '#/components/messages/PermissionChangedEvent'
+
+  tenant.{tenant_id}.account.branding.updated:
+    description: Published when account branding is updated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishBrandingUpdated
+      message:
+        $ref: '#/components/messages/BrandingUpdatedEvent'
+    subscribe:
+      operationId: onBrandingUpdated
+      message:
+        $ref: '#/components/messages/BrandingUpdatedEvent'
+
+  tenant.{tenant_id}.account.locale.updated:
+    description: Published when account locale settings are updated
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishLocaleUpdated
+      message:
+        $ref: '#/components/messages/LocaleUpdatedEvent'
+
+  tenant.{tenant_id}.notification.sent:
+    description: Published when a notification is successfully sent
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishNotificationSent
+      message:
+        $ref: '#/components/messages/NotificationSentEvent'
+
+  tenant.{tenant_id}.notification.failed:
+    description: Published when a notification fails to send
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishNotificationFailed
+      message:
+        $ref: '#/components/messages/NotificationFailedEvent'
+
+  tenant.{tenant_id}.notification.suppressed:
+    description: Published when a notification is suppressed (template disabled)
+    parameters:
+      tenant_id:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: publishNotificationSuppressed
+      message:
+        $ref: '#/components/messages/NotificationSuppressedEvent'
+
+components:
+  messages:
+    UserCreatedEvent:
+      name: UserCreatedEvent
+      title: User Created
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          Nats-Msg-Id:
+            type: string
+            description: Idempotency key (user_id)
+          tenant_id:
+            type: string
+            format: uuid
+      payload:
+        $ref: '#/components/schemas/UserCreatedPayload'
+
+    UserUpdatedEvent:
+      name: UserUpdatedEvent
+      title: User Updated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/UserUpdatedPayload'
+
+    UserDeactivatedEvent:
+      name: UserDeactivatedEvent
+      title: User Deactivated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/UserDeactivatedPayload'
+
+    UserAuthenticatedEvent:
+      name: UserAuthenticatedEvent
+      title: User Authenticated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/UserAuthenticatedPayload'
+
+    SessionInvalidatedEvent:
+      name: SessionInvalidatedEvent
+      title: Session Invalidated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/SessionInvalidatedPayload'
+
+    PasswordResetRequestedEvent:
+      name: PasswordResetRequestedEvent
+      title: Password Reset Requested
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/PasswordResetRequestedPayload'
+
+    PasswordResetCompletedEvent:
+      name: PasswordResetCompletedEvent
+      title: Password Reset Completed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/PasswordResetCompletedPayload'
+
+    GroupCreatedEvent:
+      name: GroupCreatedEvent
+      title: Group Created
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/GroupEventPayload'
+
+    GroupUpdatedEvent:
+      name: GroupUpdatedEvent
+      title: Group Updated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/GroupEventPayload'
+
+    GroupDeletedEvent:
+      name: GroupDeletedEvent
+      title: Group Deleted
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/GroupDeletedPayload'
+
+    GroupRoleAssignedEvent:
+      name: GroupRoleAssignedEvent
+      title: Group Role Assigned
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/GroupRolePayload'
+
+    GroupRoleRemovedEvent:
+      name: GroupRoleRemovedEvent
+      title: Group Role Removed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/GroupRolePayload'
+
+    RoleCreatedEvent:
+      name: RoleCreatedEvent
+      title: Role Created
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoleEventPayload'
+
+    RoleUpdatedEvent:
+      name: RoleUpdatedEvent
+      title: Role Updated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoleEventPayload'
+
+    RoleDeactivatedEvent:
+      name: RoleDeactivatedEvent
+      title: Role Deactivated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RoleDeactivatedPayload'
+
+    PermissionChangedEvent:
+      name: PermissionChangedEvent
+      title: Permission Changed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/PermissionChangedPayload'
+
+    BrandingUpdatedEvent:
+      name: BrandingUpdatedEvent
+      title: Branding Updated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/BrandingUpdatedPayload'
+
+    LocaleUpdatedEvent:
+      name: LocaleUpdatedEvent
+      title: Locale Updated
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/LocaleUpdatedPayload'
+
+    NotificationSentEvent:
+      name: NotificationSentEvent
+      title: Notification Sent
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/NotificationOutcomePayload'
+
+    NotificationFailedEvent:
+      name: NotificationFailedEvent
+      title: Notification Failed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/NotificationOutcomePayload'
+
+    NotificationSuppressedEvent:
+      name: NotificationSuppressedEvent
+      title: Notification Suppressed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/NotificationOutcomePayload'
+
+  schemas:
+    UserCreatedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, email, first_name, last_name, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+        last_name:
+          type: string
+        role_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
+    UserUpdatedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        changed_fields:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    UserDeactivatedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        deactivated_by:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
+    UserAuthenticatedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        ip_address:
+          type: string
+        user_agent:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    SessionInvalidatedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, reason, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        session_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [logout, forced, expired]
+        timestamp:
+          type: string
+          format: date-time
+
+    PasswordResetRequestedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, email, reset_link, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        reset_link:
+          type: string
+          format: uri
+        first_name:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    PasswordResetCompletedPayload:
+      type: object
+      required: [event_id, tenant_id, user_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
+    GroupEventPayload:
+      type: object
+      required: [event_id, tenant_id, group_id, name, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        group_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    GroupDeletedPayload:
+      type: object
+      required: [event_id, tenant_id, group_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        group_id:
+          type: string
+          format: uuid
+        member_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Users that were in this group (for cache invalidation)
+        timestamp:
+          type: string
+          format: date-time
+
+    GroupRolePayload:
+      type: object
+      required: [event_id, tenant_id, group_id, role_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        group_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        member_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Affected users for cache invalidation
+        timestamp:
+          type: string
+          format: date-time
+
+    RoleEventPayload:
+      type: object
+      required: [event_id, tenant_id, role_id, name, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        is_seed:
+          type: boolean
+        timestamp:
+          type: string
+          format: date-time
+
+    RoleDeactivatedPayload:
+      type: object
+      required: [event_id, tenant_id, role_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
+    PermissionChangedPayload:
+      type: object
+      required: [event_id, tenant_id, role_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
+    BrandingUpdatedPayload:
+      type: object
+      required: [event_id, tenant_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        account_name:
+          type: string
+        logo_url:
+          type: string
+          nullable: true
+        primary_color:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    LocaleUpdatedPayload:
+      type: object
+      required: [event_id, tenant_id, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+        date_format:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    NotificationOutcomePayload:
+      type: object
+      required: [event_id, tenant_id, delivery_id, template_id, recipient_email, status, timestamp]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        delivery_id:
+          type: string
+          format: uuid
+        template_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          description: The original triggering event type
+        recipient_email:
+          type: string
+          format: email
+        status:
+          type: string
+          enum: [sent, failed, suppressed]
+        error_message:
+          type: string
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time

@@ -1,0 +1,530 @@
+openapi: 3.1.0
+info:
+  title: Org Structure Service API
+  version: 1.0.0
+  description: |
+    Hierarchical locations and departments, user org assignment, subtree queries for ABAC scope.
+    [traces-to: org-structure-service]
+
+servers:
+  - url: /api/v1
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        data: {}
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+        meta:
+          $ref: '#/components/schemas/Meta'
+
+    ErrorObject:
+      type: object
+      nullable: true
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              reason:
+                type: string
+        request_id:
+          type: string
+          format: uuid
+
+    Meta:
+      type: object
+      nullable: true
+      properties:
+        page:
+          $ref: '#/components/schemas/PageMeta'
+
+    PageMeta:
+      type: object
+      properties:
+        cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+        total:
+          type: integer
+          nullable: true
+
+    CreateLocationRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    UpdateLocationRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    Location:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+        path:
+          type: string
+          description: Materialized path (e.g., "/HQ/Region/Site")
+        depth:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LocationTree:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocationTree'
+
+    CreateDepartmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    UpdateDepartmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    Department:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+        path:
+          type: string
+        depth:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DepartmentTree:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/DepartmentTree'
+
+    OrgAssignment:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    SetOrgAssignment:
+      type: object
+      properties:
+        location_id:
+          type: string
+          format: uuid
+          nullable: true
+        department_id:
+          type: string
+          format: uuid
+          nullable: true
+
+paths:
+  /locations:
+    get:
+      operationId: listLocations
+      summary: List locations (flat list or tree)
+      parameters:
+        - name: format
+          in: query
+          description: "flat (paginated list) or tree (full hierarchy)"
+          schema:
+            type: string
+            enum: [flat, tree]
+            default: flat
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Location list or tree
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - type: array
+                            items:
+                              $ref: '#/components/schemas/Location'
+                          - type: array
+                            items:
+                              $ref: '#/components/schemas/LocationTree'
+    post:
+      operationId: createLocation
+      summary: Create a new location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLocationRequest'
+      responses:
+        '201':
+          description: Location created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Location'
+
+  /locations/{locationId}:
+    get:
+      operationId: getLocation
+      summary: Get location details
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Location details
+        '404':
+          description: Location not found
+    put:
+      operationId: updateLocation
+      summary: Update location
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLocationRequest'
+      responses:
+        '200':
+          description: Location updated
+    delete:
+      operationId: deleteLocation
+      summary: Delete location (blocked if users assigned)
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Location deleted
+        '409':
+          description: Cannot delete - users are assigned to this location
+
+  /locations/{locationId}/children:
+    get:
+      operationId: getLocationChildren
+      summary: Get direct children of a location
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Child locations
+
+  /departments:
+    get:
+      operationId: listDepartments
+      summary: List departments (flat list or tree)
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [flat, tree]
+            default: flat
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Department list or tree
+    post:
+      operationId: createDepartment
+      summary: Create a new department
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDepartmentRequest'
+      responses:
+        '201':
+          description: Department created
+
+  /departments/{departmentId}:
+    get:
+      operationId: getDepartment
+      summary: Get department details
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Department details
+        '404':
+          description: Department not found
+    put:
+      operationId: updateDepartment
+      summary: Update department
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDepartmentRequest'
+      responses:
+        '200':
+          description: Department updated
+    delete:
+      operationId: deleteDepartment
+      summary: Delete department (blocked if users assigned)
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Department deleted
+        '409':
+          description: Cannot delete - users are assigned to this department
+
+  /departments/{departmentId}/children:
+    get:
+      operationId: getDepartmentChildren
+      summary: Get direct children of a department
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Child departments
+
+  /departments/{departmentId}/subtree:
+    get:
+      operationId: getDepartmentSubtree
+      summary: Get full subtree (all descendants) of a department
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: All department IDs in the subtree
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
+
+  /users/{userId}/org-assignment:
+    get:
+      operationId: getUserOrgAssignment
+      summary: Get user's primary location and department
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Org assignment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OrgAssignment'
+    put:
+      operationId: setUserOrgAssignment
+      summary: Set user's primary location and department
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetOrgAssignment'
+      responses:
+        '200':
+          description: Org assignment updated
+        '404':
+          description: User, location, or department not found

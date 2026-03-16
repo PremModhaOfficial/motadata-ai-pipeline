@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package itsm.accesscontrol.v1;
+
+option go_package = "github.com/motadata/itsm/proto/accesscontrol/v1;accesscontrolv1";
+
+// AccessControlService provides internal gRPC APIs for permission resolution and checks.
+// Called by: all services that need to enforce access control.
+// [traces-to: access-control-service]
+service AccessControlService {
+  // ResolvePermissions returns the full effective permission set for a user.
+  // Unions direct roles + group-inherited roles. Broadest scope wins per entity-action pair.
+  rpc ResolvePermissions(ResolvePermissionsRequest) returns (ResolvePermissionsResponse);
+
+  // CheckPermission checks whether a user can perform a specific action on an entity.
+  // Returns a boolean decision with optional context about why access was granted/denied.
+  rpc CheckPermission(CheckPermissionRequest) returns (CheckPermissionResponse);
+}
+
+message ResolvePermissionsRequest {
+  string user_id = 1;    // UUID
+  string tenant_id = 2;  // UUID
+}
+
+message ResolvePermissionsResponse {
+  repeated EffectivePermission permissions = 1;
+}
+
+message EffectivePermission {
+  string entity = 1;   // e.g., "incident", "asset", "user"
+  string action = 2;   // e.g., "view", "create", "edit", "delete"
+  string scope = 3;    // "me", "my_group", "my_department", "all"
+}
+
+message CheckPermissionRequest {
+  string user_id = 1;    // UUID
+  string tenant_id = 2;  // UUID
+  string entity = 3;     // e.g., "incident"
+  string action = 4;     // e.g., "view"
+  ResourceContext resource_context = 5;  // Context of the specific resource being accessed
+}
+
+// ResourceContext provides the ownership/scope context of the resource being accessed.
+// Used to evaluate scope-based permissions (e.g., "is this incident assigned to me?").
+message ResourceContext {
+  string assigned_user_id = 1;       // UUID - who the resource is assigned to
+  string assigned_group_id = 2;      // UUID - which group the resource is assigned to
+  string assigned_department_id = 3; // UUID - which department owns the resource
+}
+
+message CheckPermissionResponse {
+  bool allowed = 1;
+  string matched_scope = 2;   // The scope level that granted access, empty if denied
+  string denial_reason = 3;   // Human-readable reason if denied, empty if allowed
+}

@@ -1,0 +1,359 @@
+asyncapi: "2.6.0"
+# Generated: 2026-03-16T10:20:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9
+# [traces-to: org-structure-service]
+
+info:
+  title: Org Structure Service — NATS Contract
+  version: "1.0.0"
+  description: |
+    AsyncAPI 2.6 spec for org-structure-service NATS subjects.
+    Covers: location hierarchy, department hierarchy, closure table, user org assignment.
+    ALL inter-service communication uses NATS only (no HTTP, no gRPC).
+
+servers:
+  nats-cluster:
+    url: "nats://nats.platform.svc.cluster.local:4222"
+    protocol: nats
+    description: NATS JetStream cluster (internal only)
+    security:
+      - natsCredentials: []
+
+defaultContentType: application/json
+
+channels:
+  # ─── REQUEST-REPLY: SERVED BY ORG-STRUCTURE-SERVICE ─────────────────────────
+
+  "tenant.{tenant_id}.org.department.subtree":
+    description: |
+      Get all department IDs in a subtree (department + all descendants).
+      Used by access-control-service for 'my_department' ABAC scope resolution.
+      Backed by DepartmentClosure table for efficient subtree queries.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleDepartmentSubtree
+      message: { $ref: "#/components/messages/DepartmentSubtreeRequest" }
+    publish:
+      operationId: replyDepartmentSubtree
+      message: { $ref: "#/components/messages/DepartmentSubtreeReply" }
+
+  "tenant.{tenant_id}.org.user.context":
+    description: |
+      Get a user's primary location and department assignment.
+      Used by API Gateway to provide org context for ABAC evaluation.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleUserOrgContext
+      message: { $ref: "#/components/messages/UserOrgContextRequest" }
+    publish:
+      operationId: replyUserOrgContext
+      message: { $ref: "#/components/messages/UserOrgContextReply" }
+
+  "tenant.{tenant_id}.org.location.tree":
+    description: |
+      Get the full location hierarchy as a tree. Used by API Gateway
+      to return the location picker tree for UI.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleLocationTree
+      message: { $ref: "#/components/messages/TreeRequest" }
+    publish:
+      operationId: replyLocationTree
+      message: { $ref: "#/components/messages/LocationTreeReply" }
+
+  "tenant.{tenant_id}.org.department.tree":
+    description: |
+      Get the full department hierarchy as a tree. Used by API Gateway
+      to return the department picker tree for UI.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: handleDepartmentTree
+      message: { $ref: "#/components/messages/TreeRequest" }
+    publish:
+      operationId: replyDepartmentTree
+      message: { $ref: "#/components/messages/DepartmentTreeReply" }
+
+  # ─── REQUEST-REPLY: CALLED BY ORG-STRUCTURE-SERVICE ─────────────────────────
+  # (defined in identity-service.yaml)
+  # - tenant.{tid}.identity.user.get — validate user exists before org assignment
+
+  # ─── EVENTS PUBLISHED BY ORG-STRUCTURE-SERVICE ───────────────────────────────
+
+  "tenant.{tenant_id}.org.location.created":
+    description: Published when a new location node is created.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishLocationCreated
+      message: { $ref: "#/components/messages/LocationLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.location.updated":
+    description: Published when a location node name or parent changes.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishLocationUpdated
+      message: { $ref: "#/components/messages/LocationLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.location.deleted":
+    description: Published when a location node is deleted (no users assigned).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishLocationDeleted
+      message: { $ref: "#/components/messages/LocationLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.department.created":
+    description: Published when a new department node is created.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishDepartmentCreated
+      message: { $ref: "#/components/messages/DepartmentLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.department.updated":
+    description: Published when a department name or parent changes.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishDepartmentUpdated
+      message: { $ref: "#/components/messages/DepartmentLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.department.deleted":
+    description: Published when a department node is deleted.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishDepartmentDeleted
+      message: { $ref: "#/components/messages/DepartmentLifecycleEvent" }
+
+  "tenant.{tenant_id}.org.user.assignment.changed":
+    description: |
+      Published when a user's primary location or department changes.
+      Triggers downstream ABAC scope recalculation.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    publish:
+      operationId: publishUserAssignmentChanged
+      message: { $ref: "#/components/messages/UserAssignmentChangedEvent" }
+
+  # ─── EVENTS CONSUMED BY ORG-STRUCTURE-SERVICE ────────────────────────────────
+
+  "tenant.{tenant_id}.identity.user.deactivated":
+    description: Consumed to freeze the user's org assignment (prevent future updates).
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeUserDeactivated
+      message: { $ref: "#/components/messages/UserDeactivatedEvent" }
+
+  "tenant.{tenant_id}.tenant.provisioned":
+    description: Consumed to initialize schema / seed data.
+    parameters:
+      tenant_id: { $ref: "#/components/parameters/TenantId" }
+    subscribe:
+      operationId: consumeTenantProvisioned
+      message: { $ref: "#/components/messages/TenantProvisionedEvent" }
+
+components:
+  parameters:
+    TenantId:
+      description: Tenant UUID
+      schema: { type: string, format: uuid }
+
+  securitySchemes:
+    natsCredentials:
+      type: userPassword
+
+  messageTraits:
+    NatsHeaders:
+      headers:
+        type: object
+        required: [X-Tenant-ID, X-Correlation-ID, X-Source-Service]
+        properties:
+          X-Tenant-ID: { type: string, format: uuid }
+          X-Correlation-ID: { type: string, format: uuid }
+          X-User-ID: { type: string, format: uuid }
+          X-Source-Service: { type: string }
+
+  messages:
+    DepartmentSubtreeRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [department_id]
+        properties:
+          department_id: { type: string, format: uuid }
+
+    DepartmentSubtreeReply:
+      payload:
+        type: object
+        properties:
+          department_ids: { type: array, items: { type: string, format: uuid } }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    UserOrgContextRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [user_id]
+        properties:
+          user_id: { type: string, format: uuid }
+
+    UserOrgContextReply:
+      payload:
+        type: object
+        properties:
+          location_id: { type: string, format: uuid, nullable: true }
+          department_id: { type: string, format: uuid, nullable: true }
+          location_name: { type: string, nullable: true }
+          department_name: { type: string, nullable: true }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    TreeRequest:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        properties:
+          root_id: { type: string, format: uuid, nullable: true, description: "Null = full tree" }
+
+    LocationTreeReply:
+      payload:
+        type: object
+        properties:
+          tree:
+            type: array
+            items: { $ref: "#/components/schemas/LocationNode" }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    DepartmentTreeReply:
+      payload:
+        type: object
+        properties:
+          tree:
+            type: array
+            items: { $ref: "#/components/schemas/DepartmentNode" }
+          error: { $ref: "#/components/schemas/ErrorPayload" }
+
+    LocationLifecycleEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "org-structure-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [location_id, name]
+            properties:
+              location_id: { type: string, format: uuid }
+              name: { type: string }
+              parent_id: { type: string, format: uuid, nullable: true }
+              changed_by: { type: string, format: uuid }
+
+    DepartmentLifecycleEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "org-structure-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [department_id, name]
+            properties:
+              department_id: { type: string, format: uuid }
+              name: { type: string }
+              parent_id: { type: string, format: uuid, nullable: true }
+              changed_by: { type: string, format: uuid }
+
+    UserAssignmentChangedEvent:
+      traits:
+        - $ref: "#/components/messageTraits/NatsHeaders"
+      payload:
+        type: object
+        required: [specversion, id, source, type, time, data]
+        properties:
+          specversion: { type: string, const: "1.0" }
+          id: { type: string, format: uuid }
+          source: { type: string, const: "org-structure-service" }
+          type: { type: string }
+          time: { type: string, format: date-time }
+          data:
+            type: object
+            required: [user_id]
+            properties:
+              user_id: { type: string, format: uuid }
+              new_location_id: { type: string, format: uuid, nullable: true }
+              new_department_id: { type: string, format: uuid, nullable: true }
+              changed_by: { type: string, format: uuid }
+
+    UserDeactivatedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+
+    TenantProvisionedEvent:
+      payload:
+        type: object
+        properties:
+          data:
+            type: object
+            required: [tenant_id]
+            properties:
+              tenant_id: { type: string, format: uuid }
+
+  schemas:
+    LocationNode:
+      type: object
+      required: [id, name, depth]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        parent_id: { type: string, format: uuid, nullable: true }
+        path: { type: string }
+        depth: { type: integer }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/LocationNode" }
+
+    DepartmentNode:
+      type: object
+      required: [id, name, depth]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        parent_id: { type: string, format: uuid, nullable: true }
+        path: { type: string }
+        depth: { type: integer }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/DepartmentNode" }
+
+    ErrorPayload:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }
