@@ -32,6 +32,12 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
   "story_id": "<US-XXX from input>",
   "figma_url": "<if provided, else null>",
   "waves": {
+    "wave0": {
+      "status": "pending",
+      "agents": {
+        "frontend-scaffolder": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
+      }
+    },
     "wave1": {
       "status": "pending",
       "agents": {
@@ -60,6 +66,7 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
     },
     "wave4": {
       "status": "pending",
+      "guardrails": { "build-check": null, "e2e-smoke-check": null, "tsc-check": null, "eslint-check": null, "vitest-check": null, "coverage-check": null, "bundle-check": null, "license-check": null, "secret-scan": null },
       "agents": {
         "frontend-test-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
         "frontend-code-reviewer": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
@@ -94,6 +101,9 @@ Read these to understand what to build:
 ### Step 2: Create Team and Task List
 Create an agent team called `frontend-development`. Create tasks with dependencies:
 
+**Wave 0 (Project Setup):**
+- Task: "Frontend Project Scaffolding" → assign to `frontend-scaffolder` [REQUIRED — skip if project already exists]
+
 **Wave 1 (Design Analysis):**
 - Task: "UI Architecture" → assign to `ui-architect` [REQUIRED]
 - Task: "Figma Design Extraction" → assign to `figma-analyzer` [OPTIONAL — only if Figma URL provided]
@@ -120,11 +130,18 @@ Create an agent team called `frontend-development`. Create tasks with dependenci
 - Task: "UX Review" → assign to `simulated-ux-reviewer`
 - Task: "Frontend Lead Review" → assign to `simulated-frontend-lead`
 
-### Step 2.5: Ensure Project Setup
-Before spawning any agents, verify the frontend project is initialized:
-1. Check if `package.json` exists. If not, `frontend-build-config` will create it in Wave 2.
-2. If `package.json` exists but `node_modules/` does not, run `npm install` to install dependencies (the library resolves locally from `lib/motadata-react-library/`).
-3. If `lib/motadata-react-library/` does not exist, log a BLOCKER and halt — the library source must be present locally.
+### Step 2.5: Ensure Project Setup via frontend-scaffolder
+Before spawning Wave 1 agents, ensure the frontend project is initialized:
+1. Check if `lib/motadata-react-library/` exists. If not, log a BLOCKER and halt — the library source must be present locally.
+2. Spawn `frontend-scaffolder` as Wave 0:
+   a. Update manifest: set `wave0.status` to `"in-progress"`.
+   b. Spawn `frontend-scaffolder`. Pass the `run_id`.
+   c. `frontend-scaffolder` will detect if project already exists and skip if so.
+   d. Wait for completion. Update manifest with status and outputs.
+   e. **On failure**: If `retries` < 1, retry once. This is REQUIRED — if it fails twice, HALT.
+3. After `frontend-scaffolder` completes, verify `package.json` exists.
+4. If `node_modules/` does not exist, run `npm install`.
+5. Update manifest: set `wave0.status` to `"completed"`.
 
 ### Step 3: Spawn Wave 1
 1. Update manifest: set `wave1.status` to `"in-progress"`.
@@ -168,6 +185,18 @@ Monitor inbox for:
 3. Wait for completion. Update manifest.
 4. After quality agents complete, run `scripts/guardrails/frontend/frontend-guardrail-runner.sh` if it exists.
 5. Log guardrail results in the manifest.
+
+### Step 7.5: Build Verification
+After Wave 4 quality agents complete:
+1. Run `scripts/guardrails/frontend/build-check.sh` — verify `npm run build` succeeds and `dist/` is created
+2. Run `scripts/guardrails/frontend/e2e-smoke-check.sh` — run Playwright smoke tests with mocked APIs
+3. If build fails:
+   a. Send build errors to `page-generator` or `component-generator` for fix
+   b. Re-run build after fixes (max 2 attempts)
+4. If smoke tests fail:
+   a. Send failure details to `frontend-test-generator` for investigation
+   b. Log failures but do NOT block Wave 5 (smoke failures are HIGH but not BLOCKER)
+5. Log all guardrail results in the manifest under `wave4.guardrails`
 
 ### Step 8: Spawn Wave 5
 1. Update manifest: set `wave5.status` to `"in-progress"`.

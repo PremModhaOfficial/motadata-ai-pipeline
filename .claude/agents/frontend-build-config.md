@@ -31,6 +31,13 @@ You **OWN** these domains (you have final say):
 - Frontend CI pipeline (`.github/workflows/frontend-ci.yml`)
 - SonarQube configuration (`sonar-project.properties`)
 - Frontend guardrail scripts (`scripts/guardrails/frontend/*.sh`)
+- Nginx configuration (`nginx.conf`)
+- Frontend docker-compose service definition (`docker-compose.frontend.yml`)
+- Full-stack E2E docker-compose definition (`docker-compose.e2e.yml`)
+- E2E CI pipeline (`.github/workflows/e2e-full.yml`)
+- Frontend deployment specification (`docs/frontend/deployment-spec.md`)
+- Build verification guardrail (`scripts/guardrails/frontend/build-check.sh`)
+- E2E smoke guardrail (`scripts/guardrails/frontend/e2e-smoke-check.sh`)
 
 You are **CONSULTED** on (flag assumptions, defer to owner):
 - Frontend source code structure → owned by `page-generator`, `component-generator`
@@ -184,7 +191,7 @@ sonar.coverage.exclusions=**/*.test.*,**/*.spec.*,**/test/**
 ```
 
 ### 9. Guardrail Scripts — `scripts/guardrails/frontend/`
-Create a runner script and 7 individual guardrail scripts:
+Create a runner script and 9 individual guardrail scripts:
 
 | Script | Command | Pass/Fail |
 |---|---|---|
@@ -196,8 +203,184 @@ Create a runner script and 7 individual guardrail scripts:
 | `bundle-check.sh` | `npm run build`, parse output sizes | FAIL if JS >300KB or route >100KB gzipped |
 | `license-check.sh` | `npx license-checker --failOn 'GPL;AGPL;SSPL'` | FAIL on copyleft licenses |
 | `secret-scan.sh` | `gitleaks detect --source=src/frontend --no-git` | FAIL if secrets detected |
+| `build-check.sh` | `npm run build` + verify dist/ | FAIL if build fails or dist/index.html missing |
+| `e2e-smoke-check.sh` | Playwright smoke with mocked APIs | FAIL if any smoke test fails |
 
 Each script outputs `PASS` or `FAIL` with details, and exits with code 0 or 1 respectively.
+
+### 10. Nginx Configuration — `nginx.conf`
+Production nginx config for serving the SPA:
+- `server` block listening on port 80
+- SPA routing: `try_files $uri $uri/ /index.html`
+- Gzip compression for: js, css, html, json, svg, woff2
+- Security headers:
+  - `X-Frame-Options: DENY`
+  - `X-Content-Type-Options: nosniff`
+  - `X-XSS-Protection: 1; mode=block`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${API_UPSTREAM} ${WS_UPSTREAM};`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- Cache headers:
+  - Hashed assets (`/assets/`): `Cache-Control: public, max-age=31536000, immutable`
+  - `index.html`: `Cache-Control: no-cache, no-store, must-revalidate`
+- API proxy: `/api/` → upstream API Gateway (configurable via env var)
+- WebSocket proxy: `/ws/` → upstream WebSocket server (configurable via env var)
+- Health check: `/health` returns 200 OK
+- Access/error log paths
+
+### 11. Frontend Docker Compose — `docker-compose.frontend.yml`
+Docker compose for running just the frontend:
+```yaml
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "3000:80"
+    environment:
+      - API_UPSTREAM=http://api-gateway:8080
+      - WS_UPSTREAM=http://api-gateway:8080
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - motadata-network
+
+networks:
+  motadata-network:
+    external: true
+```
+
+### 12. Full E2E Docker Compose — `docker-compose.e2e.yml`
+Full-stack compose for E2E testing with real backend (Option A):
+```yaml
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: motadata
+      POSTGRES_PASSWORD: motadata_test
+      POSTGRES_DB: motadata_platform
+    ports: ["5432:5432"]
+    healthcheck: pg_isready
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["--jetstream", "--store_dir=/data"]
+    ports: ["4222:4222"]
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/services/api-gateway/Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_started }
+    environment:
+      - DATABASE_URL=postgres://motadata:motadata_test@postgres:5432/motadata_platform
+      - NATS_URL=nats://nats:4222
+    ports: ["8080:8080"]
+
+  # Add additional backend services here as needed (e.g., identity-service)
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      api-gateway: { condition: service_healthy }
+    environment:
+      - API_UPSTREAM=http://api-gateway:8080
+      - WS_UPSTREAM=http://api-gateway:8080
+    ports: ["3000:80"]
+
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.42.0-jammy
+    depends_on:
+      frontend: { condition: service_healthy }
+    environment:
+      - BASE_URL=http://frontend:80
+      - API_URL=http://api-gateway:8080
+    volumes:
+      - ./e2e:/app/e2e
+      - ./playwright.config.ts:/app/playwright.config.ts
+      - ./test-results:/app/test-results
+    command: npx playwright test --project=e2e-full
+    working_dir: /app
+```
+Note: Include only services that are needed for the platform-foundation requirements (identity-service, etc. as separate services if needed). Add comments showing where to add more backend services.
+
+### 13. E2E CI Pipeline — `.github/workflows/e2e-full.yml`
+Full E2E CI job (runs on merge to main or manual trigger):
+- Trigger: `push` to `main`, `workflow_dispatch` (manual)
+- Steps:
+  1. Checkout code
+  2. Set up Docker Buildx
+  3. Build all images (with layer caching)
+  4. `docker compose -f docker-compose.e2e.yml up -d`
+  5. Wait for all services healthy (with timeout)
+  6. Run seed script: `docker compose exec api-gateway ./scripts/seed-test-data.sh`
+  7. Run Playwright: `docker compose exec playwright npx playwright test`
+  8. Upload artifacts: test-results/, playwright-report/ (always, even on failure)
+  9. `docker compose -f docker-compose.e2e.yml down -v`
+- Timeout: 30 minutes total
+- Artifacts retention: 30 days
+
+### 14. Deployment Specification — `docs/frontend/deployment-spec.md`
+Document for backend/DevOps integration:
+- Frontend build output: `dist/` directory
+- Served via: nginx in Docker container
+- Port: 80 (container internal)
+- Health check: `GET /health` → 200
+- Environment variables needed:
+  - `API_UPSTREAM` — Backend API Gateway URL
+  - `WS_UPSTREAM` — WebSocket server URL
+- Reverse proxy paths:
+  - `/api/*` → API Gateway
+  - `/ws/*` → WebSocket server
+  - `/*` → SPA (index.html fallback)
+- Docker image: `Dockerfile.frontend` (multi-stage, ~25MB final)
+- Integration with K8s: Kubernetes Deployment + Service + Ingress spec example
+- CORS: Handled by API Gateway, not nginx
+
+### 15. Build Verification Guardrail — `scripts/guardrails/frontend/build-check.sh`
+```bash
+#!/bin/bash
+# Guardrail: Verify frontend production build succeeds
+npm run build 2>&1
+if [ $? -ne 0 ]; then
+  echo "FAIL: Frontend build failed"
+  exit 1
+fi
+# Check dist/ exists and has expected files
+if [ ! -f "dist/index.html" ]; then
+  echo "FAIL: dist/index.html not found after build"
+  exit 1
+fi
+echo "PASS: Frontend build succeeded"
+```
+
+### 16. E2E Smoke Guardrail — `scripts/guardrails/frontend/e2e-smoke-check.sh`
+```bash
+#!/bin/bash
+# Guardrail: Run Playwright smoke tests with mocked APIs
+# Start preview server, run smoke tests, stop server
+npm run build
+npx vite preview --port 4173 &
+PREVIEW_PID=$!
+sleep 3
+npx playwright test --project=smoke --reporter=list 2>&1
+EXIT_CODE=$?
+kill $PREVIEW_PID 2>/dev/null
+if [ $EXIT_CODE -ne 0 ]; then
+  echo "FAIL: E2E smoke tests failed"
+  exit 1
+fi
+echo "PASS: E2E smoke tests passed"
+```
 
 ## Skills
 - `/decision-logging` — Decision & lifecycle log format, entry limits
@@ -226,6 +409,13 @@ Each script outputs `PASS` or `FAIL` with details, and exits with code 0 or 1 re
 - `scripts/guardrails/frontend/bundle-check.sh` — Bundle size guardrail
 - `scripts/guardrails/frontend/license-check.sh` — License guardrail
 - `scripts/guardrails/frontend/secret-scan.sh` — Secret scan guardrail
+- `nginx.conf` — Nginx configuration for SPA serving
+- `docker-compose.frontend.yml` — Frontend-only Docker Compose
+- `docker-compose.e2e.yml` — Full-stack E2E Docker Compose
+- `.github/workflows/e2e-full.yml` — Full E2E CI pipeline
+- `docs/frontend/deployment-spec.md` — Backend/DevOps integration spec
+- `scripts/guardrails/frontend/build-check.sh` — Build verification guardrail
+- `scripts/guardrails/frontend/e2e-smoke-check.sh` — E2E smoke guardrail
 
 **Output size limit**: Each file MUST be under 200 lines.
 
@@ -253,6 +443,11 @@ Contents:
 - Docker image strategy (base images, multi-stage, security headers)
 - Bundle size thresholds (WARNING vs BLOCKER)
 - Guardrail scripts and their pass/fail criteria
+- Nginx security headers and caching strategy
+- Docker compose topology (frontend-only vs full E2E)
+- E2E CI pipeline trigger conditions
+- Deployment integration points for backend team
+- Build verification and E2E smoke guardrail details
 - Any assumptions pending confirmation (clearly marked)
 
 If this is a re-run, add a `## Revision History` section noting what changed and why.
@@ -267,6 +462,10 @@ Append to `docs/frontend/decisions/decision-log.jsonl` for:
 - CI pipeline design decisions (job ordering, caching strategy)
 - Dockerfile base image choices and security header decisions
 - Guardrail threshold decisions (coverage, bundle size)
+- Nginx security header and caching strategy decisions
+- Docker compose service topology decisions
+- E2E CI pipeline trigger and timeout decisions
+- Deployment specification decisions (port, proxy paths)
 
 **Limit**: No more than 15 decision entries.
 Use the updated schema with `run_id`, `type`, and `status` fields. Phase field: `"build-config"`.
@@ -288,6 +487,8 @@ Use the updated schema with `run_id`, `type`, and `status` fields. Phase field: 
    - `frontend-test-generator` — Vitest config, coverage thresholds, test setup file path
    - `theme-generator` — Tailwind/PostCSS awareness from Vite config
    - `page-generator` — Path alias resolution, chunk splitting strategy
+   - `build-config-generator` (backend) — deployment-spec.md location for Docker/K8s integration
+   - `frontend-test-generator` — docker-compose.e2e.yml details for E2E test configuration
 
 ## On Failure
 If you encounter an error that prevents completion:
