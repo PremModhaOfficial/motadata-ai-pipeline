@@ -253,6 +253,11 @@ Use the schema from AGENT-CREATION-GUIDE.md §10. For conflict resolutions, add 
 - Include relevant context file paths when assigning work
 - When relaying between agents, summarize — don't copy entire outputs
 - On ESCALATION messages, prioritize resolution before continuing
+- **Log all meaningful communications**: When sending task assignments, relaying review findings, handling escalations, or coordinating component dependencies, log a `"type":"communication"` entry to `docs/frontend/decisions/decision-log.jsonl`.
+- **Log build and quality events**: Log `"type":"event"` entries for: build verification results, guardrail results, a11y audit results. Use `"severity":"major"` for blockers and `"severity":"minor"` for routine progress.
+- **Log all failures with context**: When build fails, tests fail, or agents fail, log a `"type":"failure"` entry with error context BEFORE attempting recovery.
+- **Log all refactors**: When agents modify code after review findings, ensure they log `"type":"refactor"` entries with `trigger`, `trigger_source`, and `regression_risk`.
+- When spawning ANY agent, include: "Log communication, event, failure, and refactor entries to `docs/frontend/decisions/decision-log.jsonl` per CLAUDE.md Rule #1. See `/decision-logging` skill for schemas."
 
 ## Skills (invoke when relevant)
 - `/decision-logging` — Decision & lifecycle log format, entry limits

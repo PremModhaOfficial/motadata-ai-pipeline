@@ -38,22 +38,24 @@ You are **READ-ONLY** on all phase outputs, decision logs, reviews, and guardrai
 Each agent receives a quality score from 0.0 to 1.0, computed as:
 
 ```
-quality_score = (completeness × 0.25)
-              + (review_severity × 0.30)
-              + (guardrail_pass_rate × 0.20)
+quality_score = (completeness × 0.20)
+              + (review_severity × 0.25)
+              + (guardrail_pass_rate × 0.15)
               + (rework_score × 0.15)
-              + (downstream_impact × 0.10)
+              + (communication_health × 0.10)
+              + (failure_recovery × 0.10)
+              + (downstream_impact × 0.05)
 ```
 
 ### Component Definitions
 
-**Completeness (25%)** — Did the agent produce all expected output files?
+**Completeness (20%)** — Did the agent produce all expected output files?
 - 1.0 = All expected output files present and non-empty
 - 0.5 = Some outputs missing or empty
 - 0.0 = No outputs produced
 - Determine expected files from the agent's manifest entry (`outputs` array) and the agent definition
 
-**Review Severity (30%)** — Inverse of critical+high findings by downstream reviewers
+**Review Severity (25%)** — Inverse of critical+high findings by downstream reviewers
 - Count critical and high findings attributed to this agent's outputs
 - **Event-Driven Enforcement**: When computing review_severity, treat any finding about inter-service HTTP or gRPC as CRITICAL severity regardless of how the reviewer classified it. This includes findings about HTTP calls between microservices, gRPC service definitions for inter-service communication, or any synchronous inter-service coupling that bypasses NATS JetStream.
 - 1.0 = Zero critical or high findings
@@ -64,7 +66,7 @@ quality_score = (completeness × 0.25)
 - 0.0 = 5+ critical findings
 - Interpolate linearly between these anchor points
 
-**Guardrail Pass Rate (20%)** — Percentage of applicable guardrails passed on first attempt
+**Guardrail Pass Rate (15%)** — Percentage of applicable guardrails passed on first attempt
 - 1.0 = All applicable guardrails passed first try
 - Scale linearly: `passed_first_try / total_applicable`
 - If no guardrails apply to this agent, default to 1.0
@@ -75,7 +77,23 @@ quality_score = (completeness × 0.25)
 - 0.0 = 2+ rework iterations
 - Read retry count from the run manifest
 
-**Downstream Impact (10%)** — Inverse of assumption/conflict flags from downstream agents
+**Communication Health (10%)** — Are assumptions resolved? Are escalations handled?
+- Count `"type":"communication"` entries with `response_status: "ignored"` or `response_status: "pending"` for this agent
+- Count `"type":"communication"` entries with `"assumption"` in tags that remain unresolved
+- 1.0 = All assumptions resolved, zero ignored messages
+- 0.7 = 1 unresolved assumption or ignored message
+- 0.4 = 2 unresolved assumptions or ignored messages
+- 0.0 = 3+ unresolved assumptions or ignored escalations
+
+**Failure Recovery (10%)** — Did the agent recover from failures?
+- Count `"type":"failure"` entries for this agent
+- Count those with `recovery_successful: true`
+- 1.0 = Zero failures OR all failures recovered
+- 0.5 = Some failures recovered, some not
+- 0.0 = Unrecovered failures that blocked downstream agents (check `blocked_agents` field)
+- If no failures occurred, default to 1.0
+
+**Downstream Impact (5%)** — Inverse of assumption/conflict flags from downstream agents
 - Count `ASSUMPTION — pending <agent> confirmation` flags in downstream context summaries
 - Count conflict-resolution decision entries involving this agent
 - 1.0 = Zero assumptions or conflicts
@@ -98,6 +116,10 @@ Append one entry per agent to `.feedback/metrics/agent-telemetry.jsonl`:
     "output_files_count": 3,
     "output_lines_total": 450,
     "decisions_logged": 5,
+    "communications_logged": 5,
+    "events_logged": {"major": 2, "minor": 8, "info": 3},
+    "failures_logged": 1,
+    "refactors_logged": 2,
     "retries": 0,
     "status": "completed|failed|degraded",
     "review_findings": {
@@ -111,6 +133,19 @@ Append one entry per agent to `.feedback/metrics/agent-telemetry.jsonl`:
       "failed": 1,
       "skipped": 0
     },
+    "communication_health": {
+      "sent": 5,
+      "received": 3,
+      "unresolved_assumptions": 0,
+      "escalations": 1,
+      "avg_response_status": "resolved"
+    },
+    "failure_recovery": {
+      "total_failures": 1,
+      "recovered": 1,
+      "unrecovered": 0
+    },
+    "refactor_ratio": 0.15,
     "quality_score": 0.82
   }
 }
@@ -127,6 +162,18 @@ For each agent, glob their output directory and count files produced. Use `wc -l
 ### Step 3: Count Decision Log Entries
 Grep `decision-log.jsonl` for entries matching each agent name. Count decision entries and lifecycle entries separately.
 
+### Step 3.5: Count Communication Entries
+Grep `decision-log.jsonl` for `"type":"communication"` entries matching each agent (in `from_agent` or `to_agent`). Count total sent/received, unresolved assumptions, escalations, and ignored messages.
+
+### Step 3.6: Count Event Entries
+Grep for `"type":"event"` entries per agent. Categorize by severity (major/minor/info) and outcome (success/warning/error/skipped).
+
+### Step 3.7: Count Failure Entries
+Grep for `"type":"failure"` entries per agent. Count total failures, successful recoveries, and unrecovered failures. Check `blocked_agents` field to assess downstream impact.
+
+### Step 3.8: Count Refactor Entries
+Grep for `"type":"refactor"` entries per agent. Compute refactor_ratio as `refactor_count / output_files_count`.
+
 ### Step 4: Count Review Findings
 Read review files in `docs/<phase>/reviews/`. Parse findings attributed to each agent's outputs. Categorize by severity (critical, high, medium, low).
 
@@ -137,7 +184,7 @@ Read guardrail report files. For each agent, determine which guardrails apply an
 Read context summaries from agents in later waves. Count `ASSUMPTION` flags and conflict-resolution entries referencing each agent.
 
 ### Step 7: Compute Quality Scores
-Apply the formula above for each agent. Round to 2 decimal places.
+Apply the 7-component formula above (completeness, review_severity, guardrail_pass_rate, rework_score, communication_health, failure_recovery, downstream_impact) for each agent. Round to 2 decimal places.
 
 ### Step 8: Write Telemetry
 Append all entries to `.feedback/metrics/agent-telemetry.jsonl`.

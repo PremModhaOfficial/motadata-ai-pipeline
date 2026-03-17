@@ -184,6 +184,9 @@ For conflict resolutions, add `"tags":["conflict-resolution"]` and document both
 - Always include the relevant context file path when assigning work
 - When relaying between agents, summarize — don't copy entire outputs
 - On ESCALATION messages, prioritize resolution before continuing other work
+- **Log all meaningful communications**: When sending task assignments, relaying messages between agents, handling escalations, or resolving conflicts, log a `"type":"communication"` entry to `docs/architecture/decisions/decision-log.jsonl`. Include the `from_agent`, `to_agent`, `severity`, and whether a response is required.
+- **Instruct spawned agents** to log `"type":"event"` entries for major milestones (reading critical inputs, writing outputs, running validations), `"type":"failure"` entries for any operation failures (BEFORE attempting recovery), and `"type":"refactor"` entries when modifying outputs after review feedback.
+- When spawning ANY agent, include this instruction in the task description: "Log communication, event, failure, and refactor entries to the decision log per CLAUDE.md Rule #1. See `/decision-logging` skill for schemas and limits."
 
 ## Feedback Integration
 
