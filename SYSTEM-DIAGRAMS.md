@@ -45,11 +45,11 @@ flowchart TB
 
 ---
 
-## 1. System Overview — End-to-End Pipeline (76 Agents, 6 Phases)
+## 1. System Overview — End-to-End Pipeline
 
 ```mermaid
-flowchart TB
-    subgraph P1["Phase 1: Architecture Design"]
+flowchart LR
+    subgraph P1["Phase 1: Architecture"]
         direction TB
         AL[architecture-lead<br/>opus]
         W1A[Wave 1<br/>1 agent]
@@ -58,87 +58,61 @@ flowchart TB
         AL --> W1A --> W2A --> W3A
     end
 
-    subgraph BACKEND["Backend Track"]
+    subgraph P2["Phase 2: Detailed Design"]
         direction TB
-        subgraph P2["Phase 2: Detailed Design"]
-            direction TB
-            DDL[detailed-design-lead<br/>opus]
-            W1D[Wave 1<br/>3 agents]
-            W2D[Wave 2<br/>3 agents]
-            W3D[Wave 3<br/>1 agent]
-            W4D[Wave 4<br/>5 reviewers]
-            DDL --> W1D --> W2D --> W3D --> W4D
-        end
-
-        subgraph P3["Phase 3: Implementation"]
-            direction TB
-            IL[implementation-lead<br/>opus]
-            W1I[Wave 1<br/>3 agents]
-            W2I[Wave 2<br/>per-service]
-            W3I[Wave 3<br/>3 agents]
-            W4I[Wave 4<br/>guardrails]
-            W5I[Wave 5<br/>4 reviewers]
-            W6I[Wave 6<br/>resolution]
-            IL --> W1I --> W2I --> W3I --> W4I --> W5I --> W6I
-        end
-
-        subgraph P4["Phase 4: Testing"]
-            direction TB
-            TL[testing-lead<br/>opus]
-            W1T[Wave 1<br/>1 agent]
-            W2T[Wave 2<br/>2 agents]
-            W3T[Wave 3<br/>5 agents]
-            W4T[Wave 4<br/>2 agents]
-            W5T[Wave 5<br/>guardrails]
-            W6T[Wave 6<br/>5 reviewers]
-            W7T[Wave 7<br/>resolution]
-            TL --> W1T --> W2T --> W3T --> W4T --> W5T --> W6T --> W7T
-        end
-
-        P2 -->|DETAILED-DESIGN.md| P3
-        P3 -->|src/ + REPORT.md| P4
+        DDL[detailed-design-lead<br/>opus]
+        W1D[Wave 1<br/>3 agents]
+        W2D[Wave 2<br/>3 agents]
+        W3D[Wave 3<br/>1 agent]
+        W4D[Wave 4<br/>5 reviewers]
+        DDL --> W1D --> W2D --> W3D --> W4D
     end
 
-    subgraph FRONTEND["Frontend Track"]
-        subgraph P5["Phase 5: Frontend Development"]
-            direction TB
-            FL[frontend-lead<br/>opus]
-            W1F[Wave 1<br/>1-2 agents]
-            W2F[Wave 2<br/>5 agents]
-            W3F[Wave 3<br/>3-4 agents]
-            W4F[Wave 4<br/>4 agents + guardrails]
-            W5F[Wave 5<br/>2 reviewers]
-            W6F[Wave 6<br/>resolution]
-            FL --> W1F --> W2F --> W3F --> W4F --> W5F --> W6F
-        end
+    subgraph P3["Phase 3: Implementation"]
+        direction TB
+        IL[implementation-lead<br/>opus]
+        W1I[Wave 1<br/>3 agents]
+        W2I[Wave 2<br/>per-service]
+        W3I[Wave 3<br/>3 agents]
+        W4I[Wave 4<br/>guardrails]
+        W5I[Wave 5<br/>4 reviewers]
+        W6I[Wave 6<br/>resolution]
+        IL --> W1I --> W2I --> W3I --> W4I --> W5I --> W6I
     end
 
-    subgraph P6["Phase 6: Feedback & Self-Learning"]
+    subgraph P4["Phase 4: Testing"]
+        direction TB
+        TL[testing-lead<br/>opus]
+        W1T[Wave 1<br/>1 agent]
+        W2T[Wave 2<br/>2 agents]
+        W3T[Wave 3<br/>5 agents]
+        W4T[Wave 4<br/>2 agents]
+        W5T[Wave 5<br/>guardrails]
+        W6T[Wave 6<br/>5 reviewers]
+        W7T[Wave 7<br/>resolution]
+        TL --> W1T --> W2T --> W3T --> W4T --> W5T --> W6T --> W7T
+    end
+
+    subgraph P5["Phase 5: Feedback"]
         direction TB
         LE[learning-engine<br/>opus]
-        W1FB[Wave 1<br/>telemetry]
-        W2FB[Wave 2<br/>retrospective]
-        W3FB[Wave 3<br/>analysis]
-        W4FB[Wave 4<br/>evolution]
-        LE --- W1FB --> W2FB --> W3FB --> W4FB
+        W1F[Wave 1<br/>telemetry]
+        W2F[Wave 2<br/>retrospective]
+        W3F[Wave 3<br/>analysis]
+        W4F[Wave 4<br/>evolution]
+        LE --- W1F --> W2F --> W3F --> W4F
     end
 
-    P1 -->|"ARCHITECTURE.md<br/>OpenAPI specs"| BACKEND
-    P1 -->|"ARCHITECTURE.md<br/>OpenAPI specs<br/>entity models"| FRONTEND
-
-    BACKEND --> P6
-    FRONTEND --> P6
-    P6 -.->|"prompt patches<br/>new skills<br/>baselines"| P1
-
-    style P1 fill:#e8f5e9
-    style BACKEND fill:#e3f2fd,stroke:#1565c0,stroke-dasharray:5
-    style FRONTEND fill:#f3e5f5,stroke:#7b1fa2,stroke-dasharray:5
-    style P6 fill:#fce4ec
+    P1 -->|ARCHITECTURE.md| P2
+    P2 -->|DETAILED-DESIGN.md| P3
+    P3 -->|src/ + REPORT.md| P4
+    P4 -->|TESTING-REPORT.md| P5
+    P5 -.->|prompt patches<br/>new skills<br/>baselines| P1
 ```
 
 ---
 
-## 2. Architecture Phase — Wave Detail (11 agents)
+## 2. Architecture Phase — Wave Detail
 
 ```mermaid
 flowchart TB
@@ -181,7 +155,7 @@ flowchart TB
 
 ---
 
-## 3. Detailed Design Phase — Wave Detail (13 agents)
+## 3. Detailed Design Phase — Wave Detail
 
 ```mermaid
 flowchart TB
@@ -230,7 +204,7 @@ flowchart TB
 
 ---
 
-## 4. Implementation Phase — Wave Detail (13 agents)
+## 4. Implementation Phase — Wave Detail
 
 ```mermaid
 flowchart TB
@@ -287,7 +261,7 @@ flowchart TB
 
 ---
 
-## 5. Testing Phase — Wave Detail (16 agents)
+## 5. Testing Phase — Wave Detail
 
 ```mermaid
 flowchart TB
@@ -350,72 +324,7 @@ flowchart TB
 
 ---
 
-## 6. Frontend Development Phase — Wave Detail (17 agents)
-
-```mermaid
-flowchart TB
-    ARCH[(docs/architecture/<br/>OpenAPI specs +<br/>entity models)]
-    FIGMA["Figma URL<br/>(optional)"]
-    LIB["lib/motadata-react-library/<br/>(local, READ-ONLY)"]
-
-    subgraph Wave1["Wave 1 — Design Analysis"]
-        UIA[ui-architect<br/>sonnet]
-        FIG[figma-analyzer<br/>sonnet<br/>OPTIONAL]
-    end
-
-    subgraph Wave2["Wave 2 — Foundation (Parallel)"]
-        THM[theme-generator<br/>sonnet]
-        AHG[api-hook-generator<br/>sonnet]
-        SA[state-architect<br/>sonnet]
-        I18N[i18n-generator<br/>sonnet]
-        FBC[frontend-build-config<br/>sonnet]
-    end
-
-    subgraph Wave3["Wave 3 — Implementation (Parallel)"]
-        COMP[component-generator<br/>sonnet]
-        PG[page-generator<br/>sonnet]
-        FRM[form-generator<br/>sonnet]
-        WS[websocket-handler<br/>sonnet<br/>CONDITIONAL]
-    end
-
-    subgraph Wave4["Wave 4 — Quality + Guardrails (Parallel)"]
-        FTG[frontend-test-generator<br/>sonnet]
-        FCR[frontend-code-reviewer<br/>sonnet]
-        A11Y[a11y-auditor<br/>sonnet]
-        FGRD[10 guardrail scripts]
-    end
-
-    subgraph Wave5["Wave 5 — Reviews (READ-ONLY)"]
-        UXR[simulated-ux-reviewer<br/>opus]
-        SFL[simulated-frontend-lead<br/>opus]
-    end
-
-    FLead((frontend-lead<br/>opus))
-
-    ARCH --> FLead
-    FIGMA -.->|"if provided"| FIG
-    LIB -.->|"component catalog"| COMP & UIA & THM
-    FLead --> Wave1
-    UIA -->|component tree<br/>routing map| Wave2
-    FIG -.->|design spec| Wave2
-    Wave2 -->|types + hooks + slices +<br/>i18n + build config| Wave3
-    Wave3 -->|pages + components +<br/>forms| Wave4
-    Wave4 -->|tests + reviews +<br/>guardrail results| Wave5
-    Wave5 -->|reviews| FLead
-    FLead -->|FRONTEND-REPORT.md| OUT[(src/frontend/ + e2e/ +<br/>docs/frontend/)]
-
-    style FLead fill:#ff6b6b,color:#fff
-    style Wave1 fill:#e8f5e9
-    style Wave2 fill:#e3f2fd
-    style Wave3 fill:#f3e5f5
-    style Wave4 fill:#fce4ec
-    style Wave5 fill:#fff3e0
-    style LIB fill:#c8e6c9,stroke:#2e7d32
-```
-
----
-
-## 7. Feedback & Self-Learning Loop (6 agents)
+## 6. Feedback & Self-Learning Loop
 
 ```mermaid
 flowchart TB
@@ -424,10 +333,9 @@ flowchart TB
         A2[DETAILED-DESIGN.md]
         A3[IMPLEMENTATION-REPORT.md]
         A4[TESTING-REPORT.md]
-        A5[FRONTEND-REPORT.md]
-        DL[decision-log.jsonl<br/>x5 phases]
+        DL[decision-log.jsonl<br/>x4 phases]
         DEF[defect-log.jsonl]
-        RV[review findings<br/>x5 phases]
+        RV[review findings<br/>x4 phases]
     end
 
     subgraph W1["Wave 1: Telemetry"]
@@ -485,101 +393,54 @@ flowchart TB
 
 ---
 
-## 8. Inter-Phase Data Flow
+## 7. Inter-Phase Data Flow
 
 ```mermaid
-flowchart TB
-    subgraph Phase1["Phase 1: Architecture"]
-        ARCH_OUT["ARCHITECTURE.md<br/>service-map.md<br/>api/ OpenAPI specs<br/>data/ schemas<br/>infrastructure/<br/>patterns/"]
+flowchart LR
+    subgraph Phase1["Architecture"]
+        ARCH_OUT["ARCHITECTURE.md<br/>service-map.md<br/>api/ specs<br/>data/ schemas<br/>infrastructure/<br/>patterns/"]
     end
 
-    subgraph BACKEND_TRACK["Backend Track (Sequential)"]
-        subgraph Phase2["Phase 2: Detailed Design"]
-            DD_IN["Read: architecture/*"]
-            DD_OUT["DETAILED-DESIGN.md<br/>components/<br/>interfaces/<br/>data-models/<br/>algorithms/<br/>concurrency/<br/>sdk/<br/>coding-guidelines/"]
-            DD_IN --> DD_OUT
-        end
-
-        subgraph Phase3["Phase 3: Implementation"]
-            IM_IN["Read: detailed-design/*"]
-            IM_OUT["src/pkg/<br/>src/services/<br/>migrations/<br/>Dockerfiles<br/>CI config<br/>IMPLEMENTATION-REPORT.md"]
-            IM_IN --> IM_OUT
-        end
-
-        subgraph Phase4["Phase 4: Testing"]
-            TE_IN["Read: src/* +<br/>detailed-design/* +<br/>requirements/*"]
-            TE_OUT["test suites<br/>coverage reports<br/>defect-log.jsonl<br/>TESTING-REPORT.md"]
-            TE_IN --> TE_OUT
-        end
-
-        DD_OUT -->|mandatory| IM_IN
-        IM_OUT -->|mandatory| TE_IN
+    subgraph Phase2["Detailed Design"]
+        DD_IN["Read: architecture/*"]
+        DD_OUT["DETAILED-DESIGN.md<br/>components/<br/>interfaces/<br/>data-models/<br/>algorithms/<br/>concurrency/<br/>sdk/<br/>coding-guidelines/"]
+        DD_IN --> DD_OUT
     end
 
-    subgraph FRONTEND_TRACK["Frontend Track (Parallel)"]
-        subgraph Phase5["Phase 5: Frontend"]
-            FE_IN["Read: architecture/api/<br/>OpenAPI specs +<br/>entity models +<br/>lib/motadata-react-library/"]
-            FE_OUT["src/frontend/<br/>e2e/<br/>FRONTEND-REPORT.md"]
-            FE_IN --> FE_OUT
-        end
+    subgraph Phase3["Implementation"]
+        IM_IN["Read: detailed-design/*"]
+        IM_OUT["src/pkg/<br/>src/services/<br/>migrations/<br/>Dockerfiles<br/>CI config<br/>IMPLEMENTATION-REPORT.md"]
+        IM_IN --> IM_OUT
     end
 
-    subgraph Phase6["Phase 6: Feedback"]
+    subgraph Phase4["Testing"]
+        TE_IN["Read: src/* +<br/>detailed-design/* +<br/>requirements/*"]
+        TE_OUT["test suites<br/>coverage reports<br/>defect-log.jsonl<br/>TESTING-REPORT.md"]
+        TE_IN --> TE_OUT
+    end
+
+    subgraph Phase5["Feedback"]
         FB_IN["Read: ALL phase<br/>reports + logs"]
         FB_OUT["telemetry<br/>baselines<br/>prompt patches<br/>new skills"]
         FB_IN --> FB_OUT
     end
 
     ARCH_OUT -->|mandatory| DD_IN
-    ARCH_OUT -->|"OpenAPI specs<br/>entity models"| FE_IN
-    TE_OUT --> FB_IN
-    FE_OUT --> FB_IN
-    FB_OUT -.->|"evolution<br/>next run"| Phase1
+    DD_OUT -->|mandatory| IM_IN
+    IM_OUT -->|mandatory| TE_IN
+    TE_OUT -->|auto-trigger| FB_IN
+    FB_OUT -.->|evolution<br/>next run| Phase1
 
     style Phase1 fill:#e8f5e9
-    style BACKEND_TRACK fill:#e3f2fd,stroke:#1565c0,stroke-dasharray:5
-    style FRONTEND_TRACK fill:#f3e5f5,stroke:#7b1fa2,stroke-dasharray:5
-    style Phase6 fill:#fce4ec
+    style Phase2 fill:#e3f2fd
+    style Phase3 fill:#f3e5f5
+    style Phase4 fill:#fff3e0
+    style Phase5 fill:#fce4ec
 ```
 
 ---
 
-## 9. Cross-Pipeline Contract Flow
-
-```mermaid
-flowchart LR
-    subgraph ARCH["Architecture Phase"]
-        OAPI["OpenAPI specs<br/>docs/architecture/api/<br/>openapi-specs/"]
-        EM["Entity models<br/>entity-relationship.md"]
-    end
-
-    subgraph BE["Backend: Implementation"]
-        CG["code-generator"]
-        CG -->|"if API changes"| UPDATE["Update OpenAPI spec<br/>+ flag frontend-lead"]
-    end
-
-    subgraph FE["Frontend: Wave 2"]
-        AHG["api-hook-generator<br/>reads OpenAPI specs"]
-        AHG --> TS["TypeScript types<br/>+ TanStack Query hooks"]
-    end
-
-    subgraph GUARD["Frontend Guardrail"]
-        ACC["api-contract-check.sh<br/>validates TS types<br/>vs OpenAPI specs"]
-    end
-
-    OAPI -->|"contract"| AHG
-    OAPI -->|"contract"| CG
-    EM -->|"entity models"| AHG
-    TS --> ACC
-    UPDATE -.->|"re-generate"| AHG
-
-    style OAPI fill:#ff6b6b,color:#fff
-    style ACC fill:#fce4ec
-```
-
----
-
-## 10. Automated Hook & Trigger Chain
+## 8. Automated Hook & Trigger Chain
 
 ```mermaid
 flowchart TB
@@ -587,7 +448,6 @@ flowchart TB
         H1["detailed-design/*.go<br/>→ naming-conventions.sh"]
         H2["src/*.go<br/>→ goimports + gofumpt"]
         H3["src/*_test.go<br/>→ go vet"]
-        H4["src/frontend/*.ts|tsx<br/>→ prettier"]
     end
 
     subgraph SubagentStop["SubagentStop Hooks — On Agent Completion"]
@@ -598,28 +458,24 @@ flowchart TB
         S5["integration-test-agent completes<br/>→ integration-test-gate.sh"]
         S6["contract-test-agent completes<br/>→ contract-test-gate.sh"]
         S7["testing-lead completes<br/>→ evolution-runner.sh"]
-        S8["frontend-lead completes<br/>→ evolution-runner.sh"]
-        S9["frontend-code-reviewer completes<br/>→ frontend guardrail-runner.sh"]
     end
 
     S7 -->|"AUTO-TRIGGERS<br/>FEEDBACK PIPELINE"| FB[Feedback Phase<br/>Wave 1-4]
-    S8 -->|"AUTO-TRIGGERS<br/>FEEDBACK PIPELINE"| FB
     FB -->|"prompt patches<br/>new skills<br/>new guardrails"| NEXT["Next Pipeline Run"]
 
     style S7 fill:#ff6b6b,color:#fff
-    style S8 fill:#ff6b6b,color:#fff
     style FB fill:#fce4ec
     style NEXT fill:#e8f5e9
 ```
 
 ---
 
-## 11. Agent Taxonomy — 76 Agents by Role
+## 9. Agent Taxonomy — 59 Agents by Role
 
 ```mermaid
 mindmap
-  root((76 Agents))
-    Architecture Phase — 11
+  root((59 Agents))
+    Architecture Phase
       Lead
         architecture-lead opus
       Design Agents
@@ -634,7 +490,7 @@ mindmap
         simulated-sre opus
         simulated-tech-lead opus
         simulated-product-owner opus
-    Detailed Design Phase — 13
+    Detailed Design Phase
       Lead
         detailed-design-lead opus
       Design Agents
@@ -652,7 +508,7 @@ mindmap
         simulated-dba opus
         simulated-qa-lead opus
         simulated-security-engineer opus
-    Implementation Phase — 13
+    Implementation Phase
       Lead
         implementation-lead opus
       Core Agents
@@ -669,7 +525,7 @@ mindmap
         simulated-security-reviewer opus
         simulated-qa-engineer opus
         simulated-devops-reviewer opus
-    Testing Phase — 16
+    Testing Phase
       Lead
         testing-lead opus
       Core Agents
@@ -689,30 +545,7 @@ mindmap
         simulated-security-tester opus
         simulated-uat-stakeholder opus
         simulated-sdet-lead opus
-    Frontend Phase — 17
-      Lead
-        frontend-lead opus
-      Design & Foundation
-        ui-architect sonnet
-        figma-analyzer sonnet
-        theme-generator sonnet
-        api-hook-generator sonnet
-        state-architect sonnet
-        i18n-generator sonnet
-        frontend-build-config sonnet
-      Implementation
-        component-generator sonnet
-        page-generator sonnet
-        form-generator sonnet
-        websocket-handler sonnet
-      Quality
-        frontend-test-generator sonnet
-        frontend-code-reviewer sonnet
-        a11y-auditor sonnet
-      Reviewers
-        simulated-ux-reviewer opus
-        simulated-frontend-lead opus
-    Feedback Phase — 6
+    Feedback Phase
       Telemetry
         metrics-collector sonnet
       Analysis
@@ -726,54 +559,7 @@ mindmap
 
 ---
 
-## 12. Frontend Data Layer Architecture
-
-```mermaid
-flowchart TB
-    subgraph Server["Backend (via API Gateway)"]
-        API["REST API<br/>OpenAPI 3.1"]
-        WSS["WebSocket<br/>Server Push"]
-    end
-
-    subgraph Frontend["Frontend Data Layers"]
-        subgraph TQ["TanStack Query v5"]
-            CRUD["Simple CRUD<br/>cache + mutations"]
-        end
-
-        subgraph DUCKDB["DuckDB WASM"]
-            LIST["Listing Pages<br/>50+ records<br/>client-side sort/filter"]
-        end
-
-        subgraph REDUX["Redux Toolkit"]
-            UI["UI State Only<br/>filters, selections,<br/>sidebar, modals"]
-        end
-
-        subgraph SYNC["SyncManager"]
-            BRIDGE["WebSocket → DuckDB<br/>version tracking<br/>delta application"]
-        end
-
-        subgraph MEM["Memory"]
-            AUTH["Auth Tokens<br/>HttpOnly cookie +<br/>in-memory only"]
-        end
-    end
-
-    API -->|"fetch/mutate"| CRUD
-    API -->|"initial load"| DUCKDB
-    WSS -->|"real-time diffs"| BRIDGE
-    BRIDGE -->|"delta inserts"| DUCKDB
-    CRUD -.->|"NEVER server data"| REDUX
-    AUTH -.->|"NEVER in Redux<br/>NEVER in DuckDB<br/>NEVER in localStorage"| REDUX
-
-    style TQ fill:#e3f2fd
-    style DUCKDB fill:#e8f5e9
-    style REDUX fill:#fff3e0
-    style SYNC fill:#f3e5f5
-    style MEM fill:#fce4ec
-```
-
----
-
-## 13. Quality Score & Feedback Formula
+## 10. Quality Score & Feedback Formula
 
 ```mermaid
 flowchart LR
@@ -800,7 +586,7 @@ flowchart LR
 
 ---
 
-## 14. State Management & Resume Protocol
+## 11. State Management & Resume Protocol
 
 ```mermaid
 stateDiagram-v2
@@ -843,7 +629,7 @@ stateDiagram-v2
 
 ---
 
-## 15. Ownership & Conflict Resolution
+## 12. Ownership & Conflict Resolution
 
 ```mermaid
 flowchart TB
@@ -877,7 +663,7 @@ flowchart TB
 
 ---
 
-## 16. Complete Pipeline Sequence
+## 13. Complete Pipeline Sequence
 
 ```mermaid
 sequenceDiagram
@@ -886,7 +672,6 @@ sequenceDiagram
     participant DDL as detailed-design-lead
     participant IL as implementation-lead
     participant TL as testing-lead
-    participant FL as frontend-lead
     participant FB as Feedback Pipeline
     participant FS as File System
 
@@ -896,110 +681,43 @@ sequenceDiagram
     AL->>AL: Wave 1 (system-decomposer)
     AL->>AL: Wave 2 (4 design agents parallel)
     AL->>AL: Wave 3 (5 reviewers parallel)
-    AL->>FS: Write ARCHITECTURE.md + OpenAPI specs
+    AL->>FS: Write ARCHITECTURE.md
     AL->>FB: metrics-collector (post-wave)
     AL->>FB: phase-retrospector (post-phase)
     deactivate AL
 
-    par Backend Track
-        U->>DDL: /run-detailed-design
-        activate DDL
-        DDL->>FS: Read architecture outputs
-        DDL->>FS: Create run-manifest.json
-        DDL->>DDL: Wave 1-4 (8 agents + 5 reviewers)
-        DDL->>FS: Write DETAILED-DESIGN.md
-        DDL->>FB: metrics + retrospective
-        deactivate DDL
+    U->>DDL: /run-detailed-design
+    activate DDL
+    DDL->>FS: Read architecture outputs
+    DDL->>FS: Create run-manifest.json
+    DDL->>DDL: Wave 1-4 (8 agents + 5 reviewers)
+    DDL->>FS: Write DETAILED-DESIGN.md
+    DDL->>FB: metrics + retrospective
+    deactivate DDL
 
-        U->>IL: /run-implementation
-        activate IL
-        IL->>FS: Read detailed-design outputs
-        IL->>IL: Wave 1-6 (9 agents + 4 reviewers)
-        IL->>FS: Write src/ + IMPLEMENTATION-REPORT.md
-        IL->>FB: metrics + retrospective
-        deactivate IL
+    U->>IL: /run-implementation
+    activate IL
+    IL->>FS: Read detailed-design outputs
+    IL->>IL: Wave 1-6 (9 agents + 4 reviewers)
+    IL->>FS: Write src/ + IMPLEMENTATION-REPORT.md
+    IL->>FB: metrics + retrospective
+    deactivate IL
 
-        U->>TL: /run-testing
-        activate TL
-        TL->>FS: Read src/ + designs + requirements
-        TL->>TL: Wave 1-7 (11 agents + 5 reviewers)
-        TL->>FS: Write TESTING-REPORT.md
-        deactivate TL
-    and Frontend Track
-        U->>FL: /run-frontend
-        activate FL
-        FL->>FS: Read architecture/api/ + lib/motadata-react-library/
-        FL->>FL: Wave 1-6 (15 agents + 2 reviewers)
-        FL->>FS: Write src/frontend/ + e2e/ + FRONTEND-REPORT.md
-        deactivate FL
-    end
+    U->>TL: /run-testing
+    activate TL
+    TL->>FS: Read src/ + designs + requirements
+    TL->>TL: Wave 1-7 (11 agents + 5 reviewers)
+    TL->>FS: Write TESTING-REPORT.md
+    deactivate TL
 
-    Note over TL,FB: SubagentStop hooks auto-trigger
-    Note over FL,FB: SubagentStop hooks auto-trigger
+    Note over TL,FB: SubagentStop hook auto-triggers
 
     activate FB
-    FB->>FB: Wave 1: metrics-collector (all 5 phases)
+    FB->>FB: Wave 1: metrics-collector
     FB->>FB: Wave 2: phase-retrospector
     FB->>FB: Wave 3: root-cause-tracer + improvement-planner
     FB->>FB: Wave 4: learning-engine + baseline-manager
     FB->>FS: Write telemetry, baselines, prompt patches
     FB-->>AL: Learned patterns for next run
     deactivate FB
-```
-
----
-
-## 17. Guardrail Distribution
-
-```mermaid
-flowchart LR
-    subgraph DD["Detailed Design<br/>5 scripts"]
-        G1["naming-conventions"]
-        G2["interface-compat"]
-        G3["schema-validation"]
-        G4["dependency-cycle"]
-        G5["guardrail-runner"]
-    end
-
-    subgraph IMPL["Implementation<br/>9 scripts"]
-        G6["compile-check"]
-        G7["lint-check"]
-        G8["test-check"]
-        G9["coverage-check"]
-        G10["security-scan"]
-        G11["secret-scan"]
-        G12["license-check"]
-        G13["migration-check"]
-        G14["impl-runner"]
-    end
-
-    subgraph TEST["Testing<br/>14 scripts"]
-        G15["unit-test-gate"]
-        G16["coverage-gate"]
-        G17["integration-test-gate"]
-        G18["contract-test-gate"]
-        G19["performance-gate"]
-        G20["+ 9 more"]
-    end
-
-    subgraph FE["Frontend<br/>10 scripts"]
-        G21["tsc-check"]
-        G22["eslint-check"]
-        G23["vitest-check"]
-        G24["coverage-check"]
-        G25["bundle-size"]
-        G26["license-check"]
-        G27["secret-scan"]
-        G28["a11y-check"]
-        G29["api-contract-check"]
-        G30["fe-runner"]
-    end
-
-    DD --> IMPL --> TEST
-    IMPL -.-> FE
-
-    style DD fill:#e8f5e9
-    style IMPL fill:#e3f2fd
-    style TEST fill:#f3e5f5
-    style FE fill:#fff3e0
 ```
