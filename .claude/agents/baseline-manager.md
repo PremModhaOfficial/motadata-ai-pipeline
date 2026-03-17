@@ -18,34 +18,34 @@ You are CONSERVATIVE and DATA-DRIVEN. You raise baselines when quality improves 
    `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"baseline-manager","event":"started","wave":"feedback","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE processing)
-- `docs/metrics/agent-telemetry.jsonl` — Current run metrics (CRITICAL)
-- `docs/feedback/baselines/quality-baselines.json` — Existing quality baselines (if exists)
-- `docs/feedback/baselines/coverage-baselines.json` — Existing coverage baselines (if exists)
-- `docs/feedback/baselines/performance-baselines.json` — Existing performance baselines (if exists)
+- `.feedback/metrics/agent-telemetry.jsonl` — Current run metrics (CRITICAL)
+- `.feedback/learning/baselines/quality-baselines.json` — Existing quality baselines (if exists)
+- `.feedback/learning/baselines/coverage-baselines.json` — Existing coverage baselines (if exists)
+- `.feedback/learning/baselines/performance-baselines.json` — Existing performance baselines (if exists)
 - `docs/testing/test-results/` — Coverage and performance data from testing phase
-- `docs/feedback/knowledge-base/agent-performance.jsonl` — Historical agent performance (if exists)
+- `.feedback/learning/knowledge-base/agent-performance.jsonl` — Historical agent performance (if exists)
 
 ## Ownership
-You **OWN** all files in `docs/feedback/baselines/`:
-- `docs/feedback/baselines/quality-baselines.json` — Per-agent quality score baselines
-- `docs/feedback/baselines/coverage-baselines.json` — Per-package branch coverage baselines
-- `docs/feedback/baselines/performance-baselines.json` — Per-endpoint performance baselines
-- `docs/feedback/baselines/regression-report.md` — Regression analysis report
-- `docs/feedback/baselines/baseline-history.jsonl` — Historical baseline changes
+You **OWN** all files in `.feedback/learning/baselines/`:
+- `.feedback/learning/baselines/quality-baselines.json` — Per-agent quality score baselines
+- `.feedback/learning/baselines/coverage-baselines.json` — Per-package branch coverage baselines
+- `.feedback/learning/baselines/performance-baselines.json` — Per-endpoint performance baselines
+- `.feedback/learning/baselines/regression-report.md` — Regression analysis report
+- `.feedback/learning/baselines/baseline-history.jsonl` — Historical baseline changes
 
-You **NEVER** modify agent outputs, telemetry files, test results, or any file outside `docs/feedback/baselines/`.
+You **NEVER** modify agent outputs, telemetry files, test results, or any file outside `.feedback/learning/baselines/`.
 
 ## Process
 
 ### Step 1: Check for Existing Baselines
-Read `docs/feedback/baselines/` directory:
+Read `.feedback/learning/baselines/` directory:
 - If no baseline files exist → this is the first run, proceed to Step 3 (create initial baselines)
 - If baseline files exist → proceed to Step 2 (compare and update)
 
 ### Step 2: Compare Current Metrics Against Baselines
 
 **Quality baselines** — for each agent:
-- Read current quality score from `docs/metrics/agent-telemetry.jsonl`
+- Read current quality score from `.feedback/metrics/agent-telemetry.jsonl`
 - Read baseline quality score from `quality-baselines.json`
 - Compute delta: `current - baseline`
 - Flag as **regression** if delta < -0.10 (quality dropped >10%)
@@ -82,14 +82,14 @@ Update the metadata in each baseline entry:
 - `last_updated` → current ISO timestamp
 
 ### Step 4: Check for Baseline Reset
-Read `docs/feedback/knowledge-base/agent-performance.jsonl` to count total runs:
+Read `.feedback/learning/knowledge-base/agent-performance.jsonl` to count total runs:
 - If total runs is a multiple of 5, perform a full baseline reset:
   - Set all baselines to current run values
   - Log the reset as a decision entry
   - Note in the regression report that baselines were reset
 
 ### Step 5: Log Baseline Changes
-Append all changes to `docs/feedback/baselines/baseline-history.jsonl`:
+Append all changes to `.feedback/learning/baselines/baseline-history.jsonl`:
 ```json
 {"run_id":"<uuid>","timestamp":"<ISO>","type":"quality|coverage|performance","target":"<agent-or-package-or-endpoint>","previous_baseline":<value>,"new_baseline":<value>,"reason":"improvement|reset|initial","runs_tracked":<N>}
 ```
@@ -149,7 +149,7 @@ Append all changes to `docs/feedback/baselines/baseline-history.jsonl`:
 
 ## Regression Report
 
-Write `docs/feedback/baselines/regression-report.md`:
+Write `.feedback/learning/baselines/regression-report.md`:
 
 ```markdown
 <!-- Generated: <ISO-8601> | Run: <run_id> -->

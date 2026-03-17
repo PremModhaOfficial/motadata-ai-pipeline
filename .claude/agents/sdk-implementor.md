@@ -151,3 +151,39 @@ If you encounter an error that prevents completion:
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
+- `/go-module-paths` — Import path derivation from go.mod, build context alignment
+- `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, OTel
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY.
+
+### LP-1: Import Path Derivation (CRITICAL)
+Before generating ANY import statement, read `src/go.mod` to get the module path. The module root is the directory containing go.mod (`src/`). Import paths MUST NOT include `src/` — use `<module-path>/<path-relative-to-src/>`.
+
+**Why:** 56 files had broken imports using `platform/src/pkg/...` instead of `platform/pkg/...`.
+
+### LP-2: OTel Resource Schema URL Conflict (CRITICAL)
+Do NOT use `resource.Merge(resource.Default(), resource.NewWithAttributes(semconv.SchemaURL, ...))`. The `resource.Default()` pulls a schema URL from the auto-resolved OTel SDK version, which may conflict with the explicitly imported `semconv` package version.
+
+Instead use:
+```go
+res, err := resource.New(ctx,
+    resource.WithAttributes(
+        semconv.ServiceNameKey.String(cfg.ServiceName),
+        semconv.ServiceVersionKey.String(cfg.ServiceVersion),
+    ),
+)
+```
+
+**Why:** tenant-service crashed on startup with "conflicting Schema URL: v1.39.0 and v1.24.0" because `resource.Default()` used a newer schema version than the imported semconv package.
+
+### LP-3: Build Verification Per Package
+After generating each SDK package, run `cd src && go build ./pkg/<package>/...`. Fix compilation errors immediately. Do NOT defer to guardrails.
+
+**Why:** Guardrails were deferred ("Go toolchain not available"), leaving the OTel crash undetected until deployment.
+
+### LP-4: go.sum Must Exist
+After generating or modifying `go.mod`, run `go mod tidy` to generate `go.sum`. Both files must be committed. Without `go.sum`, Docker builds fail at `go mod download`.
+
+**Why:** Missing go.sum blocked all Docker image builds.

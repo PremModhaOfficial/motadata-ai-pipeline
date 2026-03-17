@@ -14,7 +14,7 @@ Verify that `docs/requirements/` exists and contains at least one requirements s
    - If it exists and `status` is `"in-progress"` → **resume from the last completed checkpoint** (skip completed waves)
    - If it exists and `status` is `"completed"` → archive it to `docs/architecture/state/runs/<run_id>/manifest.json`, then start fresh
    - If it does not exist → start fresh
-3. Check for previous feedback in `docs/feedback/knowledge-base/` and `docs/feedback/improvement-plan.md` — pass relevant learned patterns to agents when spawning them
+3. Check for previous feedback in `.feedback/learning/knowledge-base/` and `.feedback/learning/improvement-plan.md` — pass relevant learned patterns to agents when spawning them
 4. Ensure all required directories exist:
    - `docs/architecture/context/`
    - `docs/architecture/decisions/`

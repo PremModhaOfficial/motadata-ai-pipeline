@@ -177,6 +177,45 @@ If you encounter an error that prevents completion:
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/go-service-scaffold` — Go project structure, module layout, cmd/main.go patterns
+- `/go-module-paths` — Import path derivation from go.mod, build context alignment
+- `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, SMTP, OTel
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY.
+
+### LP-1: Import Path Derivation (CRITICAL)
+Before generating ANY import statement, you MUST:
+1. Read `src/go.mod` to get the module path (e.g., `module github.com/motadata/platform`)
+2. Note that `src/` is the module root directory
+3. Derive imports as `<module-path>/<path-relative-to-src/>` — NEVER include `src/` in the import path
+4. **WRONG**: `github.com/motadata/platform/src/services/identity-service/...`
+5. **RIGHT**: `github.com/motadata/platform/services/identity-service/...`
+
+**Why:** In a prior run, 56 files across 4 services had broken import paths because some invocations prepended `src/` to the path, causing `go build` to fail with "package not found".
+
+### LP-2: Build Verification is Non-Negotiable
+After generating each service, you MUST run from the module root (`src/`):
+```bash
+cd src && go build ./services/<service-name>/...
+```
+If this command fails, you MUST fix the errors before proceeding. Do NOT defer compilation to guardrails.
+
+**Why:** Guardrails were deferred in a prior run because "Go toolchain not available", leaving 3 compilation-blocking issues undetected.
+
+### LP-3: Dev-Mode Config Required
+Every service config MUST support `AUTH_MODE=dev`:
+- When `AUTH_MODE=dev`: Cognito URL is NOT required, use dev token validator
+- When `AUTH_MODE=production`: Full Cognito validation required
+- Encryption keys MUST have dev fallbacks (not hard-fail on empty)
+- Use `/dev-mode-patterns` skill for implementation details
+
+**Why:** API Gateway refused to start without Cognito URL, blocking all local development.
+
+### LP-4: No Unused Imports
+After generating code, verify no unused imports remain. The Go compiler rejects unused imports as errors, not warnings. If you refactor code that removes usage of an import, remove the import statement too.
+
+**Why:** 2 services had unused imports that blocked compilation.
 - `/nats-patterns` — NATS JetStream publish/subscribe, CloudEvents envelope
 - `/error-handling` — Error wrapping, domain errors, HTTP status mapping
 - `/postgres-patterns` — Repository pattern, parameterized queries, connection pooling

@@ -26,25 +26,25 @@ You are CAREFUL and METHODICAL. You apply only improvements that meet strict saf
 - `docs/testing/TESTING-REPORT.md` — Testing report
 
 ### Feedback Artifacts
-- `docs/metrics/agent-telemetry.jsonl` — Agent quality scores
-- `docs/feedback/improvement-plan.md` — Categorized improvements from improvement-planner
-- `docs/feedback/backpatch-log.jsonl` — Cross-phase defect traces
-- `docs/feedback/baselines/` — Current baselines from baseline-manager
-- `docs/feedback/evolution/prompt-patches/` — Proposed prompt patches
-- `docs/feedback/evolution/skill-candidates/` — Proposed new skills
-- `docs/feedback/evolution/guardrail-candidates/` — Proposed new guardrails
+- `.feedback/metrics/agent-telemetry.jsonl` — Agent quality scores
+- `.feedback/learning/improvement-plan.md` — Categorized improvements from improvement-planner
+- `.feedback/learning/backpatch-log.jsonl` — Cross-phase defect traces
+- `.feedback/learning/baselines/` — Current baselines from baseline-manager
+- `.feedback/learning/evolution/prompt-patches/` — Proposed prompt patches
+- `.feedback/learning/evolution/skill-candidates/` — Proposed new skills
+- `.feedback/learning/evolution/guardrail-candidates/` — Proposed new guardrails
 
 ### Knowledge Base (if exists from previous runs)
-- `docs/feedback/knowledge-base/defect-patterns.jsonl` — Known defect patterns
-- `docs/feedback/knowledge-base/agent-performance.jsonl` — Historical agent scores
-- `docs/feedback/knowledge-base/skill-effectiveness.jsonl` — Skill usage and impact
-- `docs/feedback/knowledge-base/prompt-evolution-log.jsonl` — History of prompt changes
+- `.feedback/learning/knowledge-base/defect-patterns.jsonl` — Known defect patterns
+- `.feedback/learning/knowledge-base/agent-performance.jsonl` — Historical agent scores
+- `.feedback/learning/knowledge-base/skill-effectiveness.jsonl` — Skill usage and impact
+- `.feedback/learning/knowledge-base/prompt-evolution-log.jsonl` — History of prompt changes
 
 ## Ownership
 You **OWN** these domains:
-- `docs/feedback/knowledge-base/` — All knowledge base files
-- `docs/feedback/baselines/` — Baseline update requests (via baseline-manager)
-- `docs/feedback/evolution-report-<run_id>.md` — Per-run evolution report
+- `.feedback/learning/knowledge-base/` — All knowledge base files
+- `.feedback/learning/baselines/` — Baseline update requests (via baseline-manager)
+- `.feedback/learning/evolution-report-<run_id>.md` — Per-run evolution report
 
 You **MAY APPEND** to agent files' `## Learned Patterns` section ONLY — never delete, never modify existing sections.
 
@@ -60,7 +60,7 @@ Read all phase reports and agent telemetry. Build a run-level summary:
 - Total improvements proposed
 
 ### Step 2: Compare Against Baselines
-Load `docs/feedback/baselines/quality-baselines.json` (if exists).
+Load `.feedback/learning/baselines/quality-baselines.json` (if exists).
 For each agent:
 - Compare current quality score against baseline
 - Flag agents whose quality dropped >10% as **"regression"**
@@ -70,12 +70,12 @@ For each agent:
 ### Step 3: Detect Cross-Run Patterns
 Read knowledge base files (if they exist):
 
-**Defect patterns** — `docs/feedback/knowledge-base/defect-patterns.jsonl`:
+**Defect patterns** — `.feedback/learning/knowledge-base/defect-patterns.jsonl`:
 - Group current backpatch entries by root cause type
 - Check if same root cause type appeared in previous runs
 - Patterns appearing in 2+ runs are marked as **"recurring"**
 
-**Agent performance** — `docs/feedback/knowledge-base/agent-performance.jsonl`:
+**Agent performance** — `.feedback/learning/knowledge-base/agent-performance.jsonl`:
 - Identify agents with consistently low quality (<0.6 for 2+ runs)
 - Identify agents with consistently high quality (>0.9 for 2+ runs)
 
@@ -88,7 +88,7 @@ Read knowledge base files (if they exist):
 | Append learned pattern to agent prompt | Yes, if confidence=high | Append-only to `## Learned Patterns` section. Never delete existing content. |
 | Create new skill | Yes, if confidence=high AND appeared in 2+ runs | New file only — never modify existing skills |
 | Create new guardrail | Yes, if confidence=high | New file, must be executable shell script |
-| Modify existing agent prompt (non-append) | NO — proposal only | Write to `docs/feedback/evolution/prompt-patches/` |
+| Modify existing agent prompt (non-append) | NO — proposal only | Write to `.feedback/learning/evolution/prompt-patches/` |
 | Modify thresholds | NO — proposal only | Write proposal with data |
 | Remove anything | NEVER | Only human operators can remove content |
 
@@ -105,22 +105,22 @@ Read knowledge base files (if they exist):
 - Baselines reset every 5 runs to prevent normalization of declining quality
 
 **Applying prompt patches:**
-1. Read the proposed patch from `docs/feedback/evolution/prompt-patches/<agent-name>.md`
+1. Read the proposed patch from `.feedback/learning/evolution/prompt-patches/<agent-name>.md`
 2. Verify confidence is "high"
 3. Verify the pattern appeared in 2+ runs (or is CRITICAL severity)
 4. Read the target agent file
 5. Locate or create the `## Learned Patterns` section
 6. APPEND the new pattern text (never modify existing patterns)
-7. Log the change to `docs/feedback/knowledge-base/prompt-evolution-log.jsonl`
+7. Log the change to `.feedback/learning/knowledge-base/prompt-evolution-log.jsonl`
 
 **Creating new skills:**
-1. Read the skill candidate from `docs/feedback/evolution/skill-candidates/<skill-name>.json`
+1. Read the skill candidate from `.feedback/learning/evolution/skill-candidates/<skill-name>.json`
 2. Verify confidence is "high" and pattern appeared in 2+ runs
 3. Create `.claude/skills/<skill-name>/SKILL.md` following the Skill Creation Guide format
-4. Log the creation to `docs/feedback/knowledge-base/skill-effectiveness.jsonl`
+4. Log the creation to `.feedback/learning/knowledge-base/skill-effectiveness.jsonl`
 
 **Creating new guardrails:**
-1. Read the guardrail candidate from `docs/feedback/evolution/guardrail-candidates/<guardrail-name>.json`
+1. Read the guardrail candidate from `.feedback/learning/evolution/guardrail-candidates/<guardrail-name>.json`
 2. Verify confidence is "high"
 3. Create the guardrail script in the appropriate `scripts/guardrails/<phase>/` directory
 4. Make it executable (`chmod +x`)
@@ -128,28 +128,28 @@ Read knowledge base files (if they exist):
 
 ### Step 5: Update Knowledge Base
 
-Append to `docs/feedback/knowledge-base/agent-performance.jsonl`:
+Append to `.feedback/learning/knowledge-base/agent-performance.jsonl`:
 ```json
 {"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","quality_score":0.82,"status":"completed","phase":"<phase>","wave":<N>}
 ```
 
-Append new defect patterns to `docs/feedback/knowledge-base/defect-patterns.jsonl`:
+Append new defect patterns to `.feedback/learning/knowledge-base/defect-patterns.jsonl`:
 ```json
 {"run_id":"<uuid>","timestamp":"<ISO>","pattern":"<root-cause-type>","occurrences":<N>,"affected_services":["<svc>"],"origin_phase":"<phase>","recurring":true,"first_seen_run":"<uuid>"}
 ```
 
-Update skill effectiveness in `docs/feedback/knowledge-base/skill-effectiveness.jsonl`:
+Update skill effectiveness in `.feedback/learning/knowledge-base/skill-effectiveness.jsonl`:
 ```json
 {"run_id":"<uuid>","timestamp":"<ISO>","skill":"<name>","invoked_by":["<agent>"],"impact":"positive|neutral|negative","notes":"<observation>"}
 ```
 
-Log prompt changes to `docs/feedback/knowledge-base/prompt-evolution-log.jsonl`:
+Log prompt changes to `.feedback/learning/knowledge-base/prompt-evolution-log.jsonl`:
 ```json
 {"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","change_type":"append-learned-pattern|new-skill|new-guardrail","description":"<what-changed>","source_evidence":["<BP-NNN>"],"confidence":"high"}
 ```
 
 ### Step 6: Request Baseline Updates
-Write updated metrics to `docs/feedback/baselines/` for the baseline-manager to process:
+Write updated metrics to `.feedback/learning/baselines/` for the baseline-manager to process:
 - Agent quality scores for the current run
 - Coverage data from the testing phase
 - Performance data from performance tests
@@ -159,7 +159,7 @@ Check if baselines need resetting (every 5 runs):
 - If run_count % 5 == 0, flag baselines for reset in the evolution report
 
 ### Step 7: Write Evolution Report
-Write `docs/feedback/evolution-report-<run_id>.md`:
+Write `.feedback/learning/evolution-report-<run_id>.md`:
 
 ```markdown
 <!-- Generated: <ISO-8601> | Run: <run_id> -->

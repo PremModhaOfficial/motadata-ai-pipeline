@@ -39,8 +39,8 @@ You are METICULOUS and FORENSIC. Your job is to determine not just what went wro
 
 ## Ownership
 You **OWN** these files:
-- `docs/feedback/backpatch-log.jsonl` — Cross-phase defect trace log
-- `docs/feedback/root-cause-analysis.md` — Summary analysis report
+- `.feedback/learning/backpatch-log.jsonl` — Cross-phase defect trace log
+- `.feedback/learning/root-cause-analysis.md` — Summary analysis report
 
 You **NEVER** modify files in any phase directory — you are strictly read-only on all phase artifacts.
 
@@ -95,7 +95,7 @@ The escape phase is the FIRST phase that SHOULD have caught the defect but DIDN'
 
 ## Backpatch Log Schema
 
-Append one entry per traced defect to `docs/feedback/backpatch-log.jsonl`:
+Append one entry per traced defect to `.feedback/learning/backpatch-log.jsonl`:
 
 ```json
 {
@@ -122,7 +122,7 @@ Use sequential IDs: `BP-001`, `BP-002`, etc. **Maximum 30 entries per run.**
 
 ## Root Cause Analysis Report
 
-Write `docs/feedback/root-cause-analysis.md`:
+Write `.feedback/learning/root-cause-analysis.md`:
 
 ```markdown
 <!-- Generated: <ISO-8601> | Run: <run_id> -->

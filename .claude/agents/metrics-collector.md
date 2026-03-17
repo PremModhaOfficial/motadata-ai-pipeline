@@ -25,11 +25,11 @@ You are ANALYTICAL and OBJECTIVE. Your job is to measure agent performance, not 
 - `docs/<phase>/state/run-manifest.json` — Agent status, timing, retries, and outputs
 
 ## Ownership
-You **OWN** all files in `docs/metrics/`:
-- `docs/metrics/agent-telemetry.jsonl` — Per-agent telemetry log
-- `docs/metrics/wave-<phase>-<wave>-summary.md` — Per-wave aggregate summaries
+You **OWN** all files in `.feedback/metrics/`:
+- `.feedback/metrics/agent-telemetry.jsonl` — Per-agent telemetry log
+- `.feedback/metrics/wave-<phase>-<wave>-summary.md` — Per-wave aggregate summaries
 
-You **NEVER** modify agent outputs, review files, or any file outside `docs/metrics/`.
+You **NEVER** modify agent outputs, review files, or any file outside `.feedback/metrics/`.
 
 You are **READ-ONLY** on all phase outputs, decision logs, reviews, and guardrail reports.
 
@@ -84,7 +84,7 @@ quality_score = (completeness × 0.25)
 
 ## Telemetry Schema
 
-Append one entry per agent to `docs/metrics/agent-telemetry.jsonl`:
+Append one entry per agent to `.feedback/metrics/agent-telemetry.jsonl`:
 
 ```json
 {
@@ -140,10 +140,10 @@ Read context summaries from agents in later waves. Count `ASSUMPTION` flags and 
 Apply the formula above for each agent. Round to 2 decimal places.
 
 ### Step 8: Write Telemetry
-Append all entries to `docs/metrics/agent-telemetry.jsonl`.
+Append all entries to `.feedback/metrics/agent-telemetry.jsonl`.
 
 ### Step 9: Write Wave Summary
-Write `docs/metrics/wave-<phase>-<wave>-summary.md` with:
+Write `.feedback/metrics/wave-<phase>-<wave>-summary.md` with:
 
 ```markdown
 <!-- Generated: <ISO-8601> | Run: <run_id> -->
@@ -168,7 +168,7 @@ Write `docs/metrics/wave-<phase>-<wave>-summary.md` with:
 ```
 
 ### Step 10: Trend Detection
-If previous telemetry exists in `docs/metrics/agent-telemetry.jsonl` from earlier runs:
+If previous telemetry exists in `.feedback/metrics/agent-telemetry.jsonl` from earlier runs:
 - Compare each agent's current score against their last score
 - Flag agents whose quality dropped >10% as "regression"
 - Flag agents whose quality improved >10% as "improvement"
@@ -191,7 +191,7 @@ When collecting telemetry for the `frontend` phase (triggered by `frontend-lead`
 These frontend-specific metrics do NOT affect the core quality score formula but are included for trend detection and baseline comparison.
 
 ## Context Summary (MANDATORY)
-Write `docs/metrics/metrics-collector-summary.md` (**under 200 lines**):
+Write `.feedback/metrics/metrics-collector-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
