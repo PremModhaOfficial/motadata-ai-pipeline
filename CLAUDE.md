@@ -25,8 +25,8 @@ Multi-tenant SaaS platform built on:
 
 ## Agent Fleet Rules (ALL agents MUST follow these)
 
-### 1. Decision & Lifecycle Logging — MANDATORY
-Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Two entry types exist:
+### 1. Observability Logging — MANDATORY
+Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Six entry types exist:
 
 **Decision entries** (for every architectural decision):
 ```json
@@ -37,6 +37,41 @@ Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Two
 ```json
 {"run_id":"<from-run-manifest>","type":"lifecycle","timestamp":"<ISO-8601>","agent":"<agent-name>","event":"<started|completed|failed|retried>","wave":"<1|2|3>","outputs":["<list-of-files-written>"],"duration_seconds":"<elapsed>","error":"<error-description-if-failed>"}
 ```
+
+**Communication entries** (for every meaningful agent-to-agent exchange):
+```json
+{"run_id":"<from-run-manifest>","type":"communication","timestamp":"<ISO-8601>","from_agent":"<sender>","to_agent":"<recipient|*>","wave":"<N>","channel":"<message|context-file|escalation>","severity":"<critical|high|normal|low>","topic":"<short subject>","content_summary":"<1-2 sentence summary>","references":["<file-paths-or-decision-ids>"],"requires_response":true,"response_status":"<pending|acknowledged|resolved|ignored>","tags":["<assumption|conflict|dependency|blocker>"]}
+```
+Log when: sending/receiving task assignments, escalations, conflict reports, assumption notifications, cross-agent dependency requests, and review relay messages. Do NOT log trivial status pings.
+
+**Event entries** (for major/minor happenings during agent work):
+```json
+{"run_id":"<from-run-manifest>","type":"event","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","severity":"<major|minor|info>","category":"<input-read|output-write|validation|compilation|test-run|tool-call|dependency-resolution|assumption|skip|retry|workaround>","title":"<short description>","detail":"<what happened and why>","artifacts":["<files-read-or-written>"],"duration_ms":null,"outcome":"<success|warning|error|skipped>","parent_event_id":"<optional, for nested events>"}
+```
+Log when: reading critical inputs, writing outputs, running validations/compilations/tests, resolving dependencies, making assumptions, skipping optional work, retrying after errors, or applying workarounds. Use `severity: "major"` for events that change the agent's approach; `"minor"` for routine progress; `"info"` for context.
+
+**Failure entries** (for rich failure context — replaces sparse lifecycle errors):
+```json
+{"run_id":"<from-run-manifest>","type":"failure","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","failure_type":"<timeout|missing-input|validation-error|compilation-error|test-failure|dependency-failure|tool-error|resource-limit>","severity":"<critical|high|medium|low>","title":"<short description>","detail":"<what failed and why>","error_output":"<first 500 chars of error output>","partial_outputs":["<files-written-before-failure>"],"attempted_recovery":"<none|retry|fallback|skip|manual>","recovery_successful":null,"blocked_agents":["<agents-waiting-on-this>"],"root_cause_hint":"<agent's best guess at why>","related_decision_id":"<if failure relates to a logged decision>"}
+```
+Log when: any operation fails (compilation, test run, file read, tool call, timeout). Always log BEFORE attempting recovery so the failure is captured even if recovery succeeds. The lifecycle `"event":"failed"` entry is still required for agent-level failures; failure entries provide granular detail for individual operations within an agent's run.
+
+**Refactor entries** (for post-review/post-failure changes):
+```json
+{"run_id":"<from-run-manifest>","type":"refactor","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","trigger":"<review-finding|test-failure|guardrail-failure|escalation|self-improvement>","trigger_source":"<agent-or-script that triggered this>","trigger_reference":"<finding-id|defect-id|guardrail-name>","files_changed":["<modified-files>"],"change_summary":"<what was changed>","before_state":"<brief description of old approach>","after_state":"<brief description of new approach>","severity":"<major|minor>","confidence":"<high|medium|low>","regression_risk":"<none|low|medium|high>"}
+```
+Log when: modifying outputs after a review finding, fixing code after a test failure, updating artifacts after a guardrail failure, or changing approach after an escalation. This distinguishes initial work from rework and enables the feedback loop to measure rework ratios and trace review effectiveness.
+
+### Entry Limits (per agent per run)
+
+| Type | Limit | Rationale |
+|---|---|---|
+| `decision` | 15 | Architectural/design choices — consolidate minor ones |
+| `lifecycle` | Unlimited | Agent start/end/retry — low volume |
+| `communication` | 20 | Cap chattiness — log meaningful exchanges only |
+| `event` | 30 (max 10 major, 20 minor/info) | Most granular type — cap to prevent noise |
+| `failure` | 10 | Failures should be exceptional |
+| `refactor` | 10 | Typically one per review finding |
 
 The `run_id` is generated by `architecture-lead` and stored in `docs/architecture/state/run-manifest.json`. ALL agents MUST read the run_id from the manifest before logging.
 
@@ -55,6 +90,7 @@ The `run_id` is generated by `architecture-lead` and stored in `docs/architectur
 - Use file system (context directory) for sharing artifacts
 - Escalate conflicts and blockers to architecture-lead immediately
 - Prefix urgent messages with "ESCALATION:" or "BLOCKER:"
+- **Log every meaningful communication** as a `"type":"communication"` entry in the decision log. This includes: task assignments, escalations, conflict reports, assumption notifications, dependency requests, and review relays. Trivial status pings ("still working") do NOT need logging.
 
 ### 5. Review Agents are READ-ONLY
 - Simulated human-role agents (CTO, Security, SRE, Tech Lead, Product Owner) produce reviews
@@ -185,15 +221,30 @@ Phase 1: Architecture Design
     ↓                                                  ↓
 Phase 2: Detailed Design                    Phase 5: Frontend Development
     ↓                                                  ↓
-Phase 3: Implementation                     (produces src/frontend/, e2e/)
+Phase 3: Implementation (with TDD)          (produces src/frontend/, e2e/)
+    │  ├── Wave 0: Planning (implementation-planner + test-planner)
+    │  ├── Wave 1: Foundations (SDK, migrations, build config)
+    │  ├── Wave 1.5: SDK Verification Gate
+    │  ├── Wave 2: Per-Service TDD (skeleton → RED → GREEN → VERIFY)
+    │  ├── Wave 3-6: Quality, guardrails, reviews, resolution
     ↓
-Phase 4: Testing
+Phase 4: Cross-Cutting Testing (slimmed — no test-planner, unit-test-agent fills gaps)
+    │  ├── Wave 1: Test data + Contract tests
+    │  ├── Wave 2: Integration, E2E, Performance, Security, Unit gap-fill
+    │  ├── Wave 3-6: Mutation, guardrails, reviews, resolution
     ↓                                                  ↓
     └──────────────────────────────────────────────────┘
                             ↓
                   Phase 6: Feedback & Self-Learning
                   (reads ALL phase outputs)
 ```
+
+**Key changes from original pipeline:**
+1. **test-planner runs in Implementation Wave 0** (before code), not Testing Wave 1
+2. **TDD cycle in Implementation Wave 2**: skeleton → failing tests → implementation → verify → fix loop
+3. **New agents**: `implementation-planner` (work breakdown), `test-spec-generator` (TDD red phase)
+4. **Testing phase is slimmed**: focuses on cross-cutting concerns (E2E, perf, security, contracts)
+5. **Blocked services flag-and-continue**: failed TDD cycles don't halt the phase but block the final report
 
 ### Cross-Pipeline Contract Rule
 - OpenAPI specs from Architecture phase (`docs/architecture/api/openapi-specs/`) are the **contract** between backend and frontend
@@ -406,31 +457,48 @@ All rules from the Architecture phase (#1–#12) apply equally to implementation
 
 | Domain | Owner | Consulted | Notes |
 |---|---|---|---|
+| Work breakdown & task decomposition | implementation-planner | implementation-lead | Dependency graph, parallel groups |
+| Test plan & TDD test contracts | test-planner | implementation-planner, test-spec-generator | Per-service test specs for TDD |
 | SDK library code (`src/pkg/`) | sdk-implementor | code-generator | Foundation for all services |
-| Service code (`src/services/`) | code-generator | sdk-implementor, test-generator | One service at a time |
-| Unit + integration tests | test-generator | code-generator | Follows code-generator |
+| Service skeleton + implementation (`src/services/`) | code-generator | sdk-implementor, test-spec-generator | Two-phase: skeleton then GREEN |
+| TDD test specifications (RED phase) | test-spec-generator | test-planner, code-generator | Failing tests that define behavior |
+| TDD verification (`go test` execution) | implementation-lead | code-generator, test-spec-generator | Runs tests, manages fix loop |
 | DB migration files | migration-generator | code-generator | From detailed schemas |
 | Build config (Dockerfiles, CI, lint) | build-config-generator | code-generator | Cross-service infra |
 | Code quality reviews | code-reviewer | ALL | Read-only review |
 | Refactoring execution | refactoring-agent | code-reviewer, code-generator | Post-review fixes, `src/services/` only (NOT `src/pkg/`) |
 | Documentation (godoc, READMEs, runbooks) | documentation-agent | code-generator, sdk-implementor | Adds comments only, never modifies code logic |
+| Deployment config (docker-compose, NATS seeds, migration runner) | deployment-generator | build-config-generator | Local dev stack, stream provisioning |
 | Final implementation report | implementation-lead | ALL | Only writer of IMPLEMENTATION-REPORT.md |
 
 ### Implementation Wave Model
 
 ```
-Wave 1 (Foundations — parallel):
-  sdk-implementor, migration-generator, build-config-generator
+Wave 0 (Planning — parallel):
+  implementation-planner (work breakdown, dependency graph, parallel groups)
+  test-planner (master test plan, per-service TDD test contracts)
 
-Wave 2 (Service Implementation — per service):
-  code-generator → test-generator (sequential within, parallel across services)
+Wave 1 (Foundations — parallel):
+  sdk-implementor, migration-generator, build-config-generator, deployment-generator
+
+Wave 1.5 (SDK Verification Gate):
+  implementation-lead runs: go test ./pkg/... -v -count=1 -race
+
+Wave 2 (Per-Service TDD — parallel across groups, sequential within TDD cycle):
+  For each service (grouped by dependency):
+    A. code-generator (SKELETON) → compiles but stubs return nil/error
+    B. test-spec-generator (RED)  → compilable tests that FAIL against stubs
+    C. code-generator (GREEN)     → real implementations to PASS tests
+    D. implementation-lead (VERIFY) → go test ./services/<svc>/... -race
+    E. if FAIL → code-generator fixes (max 2 retries), else → flag BLOCKED & continue
 
 Wave 3 (Quality — parallel):
   code-reviewer, refactoring-agent, documentation-agent
 
 Wave 4 (Guardrails — automated, all parallel):
-  compile-check, lint-check, test-check, coverage-check, security-scan,
-  secret-scan, license-check, migration-check
+  import-path-check, gosum-check, compile-check, lint-check, test-check,
+  coverage-check, security-scan, secret-scan, license-check, migration-check,
+  migration-collision-check, docker-build-check, nats-streams-check, dev-mode-check
 
 Wave 5 (Human Reviews — parallel):
   simulated-senior-engineer, simulated-security-reviewer,
@@ -438,28 +506,38 @@ Wave 5 (Human Reviews — parallel):
 
 Wave 6 (Resolution):
   implementation-lead resolves failures, re-runs guardrails, writes report
+  NOTE: If blocked_services is non-empty, report is marked NOT READY FOR SIGN-OFF
 ```
 
 ### Implementation Skills
 | Skill | Purpose | Primary Users |
 |---|---|---|
+| `/tdd-patterns` | TDD cycle, skeleton→RED→GREEN→VERIFY, fix loop, assertion-first | test-spec-generator, code-generator, implementation-lead |
 | `/go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown | code-generator, sdk-implementor |
 | `/nats-patterns` | NATS JetStream pub/sub, request-reply, KV, tenant subjects | sdk-implementor, code-generator |
-| `/testing-patterns` | Table-driven tests, testcontainers, mocks, httptest | test-generator, simulated-qa-engineer |
+| `/testing-patterns` | Table-driven tests, testcontainers, mocks, httptest | test-spec-generator, simulated-qa-engineer |
 | `/error-handling` | Error wrapping, AppError, sentinel errors, error catalog | sdk-implementor, code-generator |
 | `/postgres-patterns` | Repository pattern, tenant-aware connections, transactions, migrations | code-generator, migration-generator |
 | `/auth-middleware` | Cognito JWT, JWKS caching, OPA integration, tenant extraction | sdk-implementor, code-generator |
+| `/go-module-paths` | Go module import path derivation from go.mod | code-generator, sdk-implementor, build-config-generator |
+| `/dev-mode-patterns` | Dev-mode fallbacks for Cognito, encryption, SMTP, OTel | code-generator, deployment-generator |
+| `/cross-service-migration-coordination` | Table name collisions, per-service migration tracking | migration-generator, deployment-generator |
 
 ### Implementation Directory Reference
 ```
 src/pkg/                                — SDK libraries (shared across services)
-src/services/<service-name>/            — Microservice source code
+src/services/<service-name>/            — Microservice source code (+ TDD test files)
+docs/implementation/plan/               — implementation-planner outputs (work breakdown, parallel groups)
+docs/implementation/test-plan/          — test-planner outputs (master plan, per-service TDD contracts)
+docs/implementation/test-plan/per-service/ — Per-service TDD test contracts
 docs/implementation/context/            — SHARED: Agent context summaries
 docs/implementation/decisions/          — SHARED: Decision log (append-only)
 docs/implementation/reviews/            — Review outputs (code review, human reviews, guardrails)
 docs/implementation/coverage/           — Test coverage reports
 docs/implementation/IMPLEMENTATION-REPORT.md — Final synthesis document
 scripts/guardrails/implementation/      — Implementation phase guardrail scripts
+scripts/docker/                         — Docker support scripts (NATS seed, migration runner)
+docker-compose.yml                      — Local development stack (generated by deployment-generator)
 ```
 
 ---
@@ -470,8 +548,11 @@ scripts/guardrails/implementation/      — Implementation phase guardrail scrip
 All files in `src/` (Go source code), `docs/detailed-design/` (designs to test against), `docs/requirements/` (requirements for traceability), and `docs/implementation/` (implementation reports) serve as input for this phase.
 
 Critical input files:
-- `docs/implementation/IMPLEMENTATION-REPORT.md` — Implementation completion report
-- `src/pkg/` and `src/services/` — Go source code to test
+- `docs/implementation/IMPLEMENTATION-REPORT.md` — Implementation completion report (includes TDD metrics per service)
+- `docs/implementation/test-plan/master-test-plan.md` — Master test plan (written by test-planner in Implementation Wave 0)
+- `docs/implementation/test-plan/traceability-matrix.md` — Requirement-to-test mapping
+- `docs/implementation/test-plan/risk-assessment.md` — Risk scores per service
+- `src/pkg/` and `src/services/` — Go source code to test (includes TDD tests from implementation)
 - `docs/requirements/platform-foundation/` — Requirements for traceability
 - `docs/detailed-design/coding-guidelines/` — Testing guidelines
 - `docs/architecture/reviews/slo-definitions.md` — SLO targets for performance tests
@@ -514,11 +595,12 @@ All rules from the Architecture phase (#1–#12) apply equally to testing agents
 
 ### Testing Ownership Matrix
 
+**NOTE**: test-planner runs in Implementation Phase Wave 0, NOT in this phase. Its outputs are read from `docs/implementation/test-plan/`.
+
 | Domain | Owner | Consulted | Notes |
 |---|---|---|---|
-| Test strategy & planning | test-planner | testing-lead | Master test plan, traceability |
-| Unit tests | unit-test-agent | test-data-agent | Per-package coverage |
-| Integration tests | integration-test-agent | test-data-agent | Testcontainers, tenant isolation verification |
+| Unit test gap-filling (85%+ coverage) | unit-test-agent | test-data-agent | Enhances TDD tests from implementation |
+| Cross-service integration tests | integration-test-agent | test-data-agent | Testcontainers, tenant isolation verification |
 | E2E tests | e2e-test-agent | test-data-agent | Multi-service user journeys |
 | Performance tests | performance-test-agent | testing-lead | k6 scripts, benchmarks |
 | Security tests | security-test-agent | testing-lead | DAST, fuzzing, auth bypass |
@@ -531,35 +613,36 @@ All rules from the Architecture phase (#1–#12) apply equally to testing agents
 ### Testing Wave Model
 
 ```
-Wave 1 (Planning — sequential):
-  └── test-planner             → Master test plan, traceability matrix, risk assessment
+NOTE: test-planner already ran in Implementation Wave 0.
+      TDD tests (60-70% coverage) already exist from Implementation Wave 2.
+      This phase focuses on cross-cutting concerns and coverage gap-filling.
 
-Wave 2 (Test Infrastructure — parallel):
+Wave 1 (Test Infrastructure — parallel):
   ├── test-data-agent          → Factory functions, fixtures, seed data generators
   └── contract-test-agent      → Pact consumer/provider tests, event schema contracts
 
-Wave 3 (Test Generation — parallel per level):
-  ├── unit-test-agent          → Unit tests per service (enhance existing + fill gaps)
-  ├── integration-test-agent   → Integration tests (DB, NATS, cache, cross-adapter)
+Wave 2 (Cross-Cutting Test Generation — parallel):
+  ├── unit-test-agent          → Fill coverage gaps to reach 85%+ (reads existing TDD tests first)
+  ├── integration-test-agent   → Cross-service integration tests (DB, NATS, cache)
   ├── e2e-test-agent           → End-to-end user journey tests
   ├── performance-test-agent   → k6 load scripts, benchmarks, stress test configs
   └── security-test-agent      → ZAP automation, fuzz inputs, auth bypass tests
 
-Wave 4 (Advanced Analysis — parallel):
+Wave 3 (Advanced Analysis — parallel):
   ├── mutation-test-agent      → Mutation testing on critical business logic
-  └── defect-analyzer          → Analyze failures from Wave 3, classify, suggest fixes
+  └── defect-analyzer          → Analyze failures from Wave 2, classify, suggest fixes
 
-Wave 5 (Guardrails — automated, all parallel):
+Wave 4 (Guardrails — automated, all parallel):
   unit-test-gate, coverage-gate, integration-test-gate, contract-test-gate,
   performance-gate, security-scan-gate, fuzz-gate, goroutine-leak-gate,
   flaky-detector, tenant-isolation-gate, migration-test-gate,
   mutation-score-gate, traceability-gate
 
-Wave 6 (Human Reviews — parallel):
+Wave 5 (Human Reviews — parallel):
   simulated-qa-manager, simulated-performance-engineer,
   simulated-security-tester, simulated-uat-stakeholder, simulated-sdet-lead
 
-Wave 7 (Resolution):
+Wave 6 (Resolution):
   testing-lead resolves failures, re-runs guardrails, writes TESTING-REPORT.md
 ```
 
@@ -713,19 +796,11 @@ All rules from the Architecture phase (#1–#12) apply equally to frontend agent
 | ESLint, Prettier, TypeScript config | frontend-build-config | frontend-code-reviewer | Code quality tooling |
 | CI pipeline and Dockerfile | frontend-build-config | frontend-lead | Deployment artifacts |
 | Guardrail scripts (frontend) | frontend-build-config | frontend-code-reviewer | Automated quality gates |
-| Frontend project initialization | frontend-scaffolder | frontend-build-config | One-time setup, skips if exists |
-| Nginx & deployment configuration | frontend-build-config | frontend-scaffolder | Nginx, docker-compose, deployment-spec |
-| E2E test infrastructure | frontend-test-generator | frontend-build-config | Playwright config, mocks, fixtures, smoke tests |
-| Full E2E CI pipeline | frontend-build-config | frontend-test-generator | docker-compose.e2e.yml, e2e-full.yml |
 | Final frontend report | frontend-lead | ALL | Only writer of FRONTEND-REPORT.md |
 
 ### Frontend Wave Model
 
 ```
-Wave 0 (Project Setup — sequential, REQUIRED):
-  └── frontend-scaffolder   [REQUIRED] Project init, folder structure, entry points, providers
-                             Skips if project already initialized
-
 Wave 1 (Design Analysis — sequential/parallel):
   ├── ui-architect          [REQUIRED] Component hierarchy, routing, state strategy
   └── figma-analyzer        [OPTIONAL] Only if Figma link provided
@@ -735,7 +810,7 @@ Wave 2 (Foundation — parallel):
   ├── api-hook-generator    TypeScript types + TanStack Query hooks from OpenAPI
   ├── state-architect       Redux slices, DuckDB schemas, SyncManager config
   ├── i18n-generator        Translation infrastructure + string extraction
-  └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, nginx, deployment spec, guardrails
+  └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, guardrails
 
 Wave 3 (Implementation — parallel):
   ├── component-generator   Project-level components (missing from library)
@@ -743,12 +818,11 @@ Wave 3 (Implementation — parallel):
   ├── form-generator        React Hook Form + Zod form implementations
   └── websocket-handler     WebSocket connection setup (conditional — when story requires it)
 
-Wave 4 (Quality + Build Verification + Guardrails — parallel then sequential):
-  ├── frontend-test-generator   Unit (Vitest+RTL) + E2E (Playwright) + smoke tests + mocks + fixtures
+Wave 4 (Quality + Guardrails — parallel):
+  ├── frontend-test-generator   Unit (Vitest+RTL) + E2E (Playwright) tests
   ├── frontend-code-reviewer    Code review (7 categories, scored)
   ├── a11y-auditor              WCAG 2.1 AA accessibility audit
-  └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
-                                 build verification (vite build → dist/), E2E smoke (Playwright mocked)
+  └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets
 
 Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
@@ -810,11 +884,6 @@ src/frontend/
 
 e2e/
   ├── pages/                    — Playwright Page Objects
-  ├── mocks/                    — API mock handlers (from OpenAPI specs)
-  │   └── data/                 — Mock response data JSON files
-  ├── fixtures/                 — Auth fixtures, test extensions
-  ├── smoke/                    — Smoke test suite (runs in guardrail gate)
-  ├── utils/                    — Shared E2E utilities and helpers
   └── <feature>/                — E2E test specs per feature
 
 docs/frontend/
@@ -828,11 +897,6 @@ docs/frontend/
   └── FRONTEND-REPORT.md        — Final synthesis (frontend-lead only)
 
 scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets)
-
-nginx.conf                          — Nginx SPA configuration (security headers, caching, proxy)
-docker-compose.frontend.yml         — Frontend-only Docker Compose
-docker-compose.e2e.yml              — Full-stack E2E Docker Compose (frontend + backend + DB + NATS)
-docs/frontend/deployment-spec.md    — Frontend deployment specification for backend/DevOps integration
 ```
 
 ---
@@ -848,29 +912,38 @@ All outputs from Architecture, Detailed Design, Implementation, Testing, and Fro
 - `docs/*/decisions/decision-log.jsonl` — all decision logs (including `docs/frontend/decisions/`)
 - `docs/testing/defects/defect-log.jsonl` — defect data
 - `docs/*/reviews/` — all review findings
-- `docs/metrics/agent-telemetry.jsonl` — agent performance data
-- `docs/feedback/baselines/` — previous run baselines (if any)
+- `.feedback/metrics/agent-telemetry.jsonl` — agent performance data
+- `.feedback/learning/baselines/` — previous run baselines (if any)
 
 ### Phase Output
-- `docs/metrics/agent-telemetry.jsonl` — per-agent quality scores
-- `docs/feedback/backpatch-log.jsonl` — cross-phase defect traces
-- `docs/feedback/improvement-plan.md` — categorized improvements
-- `docs/feedback/knowledge-base/` — persistent learning data
-- `docs/feedback/baselines/` — updated quality/coverage/performance baselines
-- `docs/feedback/evolution-report-<run_id>.md` — what was learned, applied, proposed
+- `.feedback/metrics/agent-telemetry.jsonl` — per-agent quality scores
+- `.feedback/learning/backpatch-log.jsonl` — cross-phase defect traces
+- `.feedback/learning/improvement-plan.md` — categorized improvements
+- `.feedback/learning/knowledge-base/` — persistent learning data
+- `.feedback/learning/baselines/` — updated quality/coverage/performance baselines
+- `.feedback/learning/evolution-report-<run_id>.md` — what was learned, applied, proposed
 - Prompt patches applied to `.claude/agents/` (append-only `## Learned Patterns`)
 - New skills auto-created in `.claude/skills/` (when confidence=high, 2+ run occurrences)
 
 ### Phase Rules
 
-1. **Telemetry Logging**: Append to `docs/metrics/agent-telemetry.jsonl` with schema:
+1. **Telemetry Logging**: Append to `.feedback/metrics/agent-telemetry.jsonl` with schema:
    ```json
-   {"run_id":"<uuid>","phase":"<phase>","agent":"<name>","wave":<N>,"timestamp":"<ISO>","metrics":{"duration_seconds":<N>,"output_files_count":<N>,"decisions_logged":<N>,"retries":<N>,"status":"completed|failed|degraded","review_findings":{"critical":<N>,"high":<N>,"medium":<N>,"low":<N>},"guardrail_results":{"passed":<N>,"failed":<N>,"skipped":<N>},"quality_score":<0.0-1.0>}}
+   {"run_id":"<uuid>","phase":"<phase>","agent":"<name>","wave":<N>,"timestamp":"<ISO>","metrics":{"duration_seconds":<N>,"output_files_count":<N>,"decisions_logged":<N>,"communications_logged":<N>,"events_logged":{"major":<N>,"minor":<N>,"info":<N>},"failures_logged":<N>,"refactors_logged":<N>,"retries":<N>,"status":"completed|failed|degraded","review_findings":{"critical":<N>,"high":<N>,"medium":<N>,"low":<N>},"guardrail_results":{"passed":<N>,"failed":<N>,"skipped":<N>},"communication_health":{"sent":<N>,"received":<N>,"unresolved_assumptions":<N>,"escalations":<N>,"avg_response_status":"resolved|pending|ignored"},"failure_recovery":{"total_failures":<N>,"recovered":<N>,"unrecovered":<N>},"refactor_ratio":<0.0-1.0>,"quality_score":<0.0-1.0>}}
    ```
 
-2. **Quality Score Formula**: completeness(25%) + review_severity(30%) + guardrail_pass(20%) + rework(15%) + downstream_impact(10%)
+2. **Quality Score Formula (Enhanced)**:
+   ```
+   quality_score = completeness(20%) + review_severity(25%) + guardrail_pass(15%)
+                 + rework(15%) + communication_health(10%) + failure_recovery(10%)
+                 + downstream_impact(5%)
+   ```
+   New components:
+   - **Communication Health (10%)**: 1.0 = all assumptions resolved, zero ignored messages; 0.0 = 3+ unresolved assumptions or ignored escalations
+   - **Failure Recovery (10%)**: 1.0 = all failures recovered; 0.5 = partial recovery; 0.0 = unrecovered failures that blocked downstream agents
+   - **Refactor Ratio**: Tracked in telemetry but NOT part of the score formula — used for trend analysis only
 
-3. **Backpatch Logging**: Cross-phase defect traces appended to `docs/feedback/backpatch-log.jsonl`:
+3. **Backpatch Logging**: Cross-phase defect traces appended to `.feedback/learning/backpatch-log.jsonl`:
    ```json
    {"id":"BP-<NNN>","run_id":"<uuid>","source_phase":"testing","source_agent":"<finder>","target_phase":"<origin>","target_agent":"<should-have-prevented>","defect_id":"<DEF-NNN>","root_cause":"<why>","escape_reason":"<why-missed>","severity":"critical|high","status":"open|addressed"}
    ```
@@ -920,21 +993,24 @@ Wave 4 (Learning & Evolution — end of pipeline):
 
 ### Feedback Directory Reference
 ```
-docs/metrics/agent-telemetry.jsonl           — Agent quality scores (append-only)
-docs/feedback/backpatch-log.jsonl            — Cross-phase defect traces (append-only)
-docs/feedback/improvement-plan.md            — Current improvement items
-docs/feedback/root-cause-analysis.md         — Root-cause summary
-docs/feedback/knowledge-base/                — Persistent learning data
+.feedback/metrics/agent-telemetry.jsonl           — Agent quality scores (append-only)
+.feedback/learning/backpatch-log.jsonl            — Cross-phase defect traces (append-only)
+.feedback/learning/improvement-plan.md            — Current improvement items
+.feedback/learning/root-cause-analysis.md         — Root-cause summary
+.feedback/learning/knowledge-base/                — Persistent learning data
   agent-performance.jsonl                    — Agent scores across runs
   defect-patterns.jsonl                      — Recurring defect patterns
+  communication-patterns.jsonl               — Communication health across runs
+  failure-patterns.jsonl                     — Failure and recovery patterns across runs
+  refactor-patterns.jsonl                    — Refactor ratios and triggers across runs
   skill-effectiveness.jsonl                  — Skill usage and impact
   prompt-evolution-log.jsonl                 — History of prompt changes
-docs/feedback/baselines/                     — Quality/coverage/perf baselines
+.feedback/learning/baselines/                     — Quality/coverage/perf baselines
   quality-baselines.json
   coverage-baselines.json
   performance-baselines.json
   regression-report.md
-docs/feedback/evolution/                     — Proposed and applied improvements
+.feedback/learning/evolution/                     — Proposed and applied improvements
   prompt-patches/<agent>.md                  — Prompt patches per agent
   skill-candidates/<skill>.json              — Skills identified as needed
   guardrail-candidates/<guardrail>.json      — Guardrails identified as needed
