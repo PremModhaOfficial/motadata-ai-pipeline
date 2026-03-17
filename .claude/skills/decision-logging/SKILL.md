@@ -21,8 +21,11 @@ Provides the canonical JSON schemas, entry limits, and best practices for append
 |-------|-----------|
 | Architecture | `docs/architecture/decisions/decision-log.jsonl` |
 | Detailed Design | `docs/detailed-design/decisions/decision-log.jsonl` |
+| Implementation | `docs/implementation/decisions/decision-log.jsonl` |
+| Testing | `docs/testing/decisions/decision-log.jsonl` |
+| Frontend | `docs/frontend/decisions/decision-log.jsonl` |
 
-Each file is append-only JSONL (one JSON object per line, no trailing commas, no array wrapper).
+Each file is append-only JSONL (one JSON object per line, no trailing commas, no array wrapper). ALL six entry types (`decision`, `lifecycle`, `communication`, `event`, `failure`, `refactor`) go into the same file for a given phase.
 
 ## Decision Entry Schema
 
@@ -104,16 +107,180 @@ Lifecycle entries do NOT count toward the decision entry limit.
 | detailed-design-lead | `review` |
 | All Wave 4 review agents | `review` |
 
-## Entry Limits
+## Entry Limits (per agent per run)
 
-| Agent Type | Max Decision Entries | Rationale |
-|------------|---------------------|-----------|
-| Wave 1-2 design agents | 15 | Prevents context bloat |
-| Wave 3-4 review agents | 10 | Reviews produce fewer decisions |
-| architecture-lead | 15 | Synthesis + conflict resolution |
-| detailed-design-lead | 15 | Synthesis + conflict resolution |
+| Type | Limit | Rationale |
+|------|-------|-----------|
+| `decision` | 15 (10 for review agents) | Architectural/design choices — consolidate minor ones |
+| `lifecycle` | Unlimited | Agent start/end/retry — low volume |
+| `communication` | 20 | Cap chattiness — log meaningful exchanges only |
+| `event` | 30 (max 10 major, 20 minor/info) | Most granular type — cap to prevent noise |
+| `failure` | 10 | Failures should be exceptional |
+| `refactor` | 10 | Typically one per review finding |
 
-Lifecycle entries (`"type": "lifecycle"`) are unlimited and do NOT count toward these caps.
+Only `decision` entries count toward the traditional 15/10 cap. All other types have their own independent limits.
+
+## Communication Entry Schema
+
+Tracks every meaningful agent-to-agent exchange for coordination audit:
+
+```json
+{
+  "run_id": "<from-run-manifest>",
+  "type": "communication",
+  "timestamp": "<ISO-8601>",
+  "from_agent": "<sender>",
+  "to_agent": "<recipient|*>",
+  "wave": "<N>",
+  "channel": "<message|context-file|escalation>",
+  "severity": "<critical|high|normal|low>",
+  "topic": "<short subject>",
+  "content_summary": "<1-2 sentence summary>",
+  "references": ["<file-paths-or-decision-ids>"],
+  "requires_response": true,
+  "response_status": "<pending|acknowledged|resolved|ignored>",
+  "tags": ["<assumption|conflict|dependency|blocker>"]
+}
+```
+
+### When to Log Communications
+- Task assignments from lead to agent
+- Escalation messages (ESCALATION: or BLOCKER: prefix)
+- Cross-agent dependency requests ("I need X from agent Y")
+- Assumption notifications ("ASSUMPTION — pending Z confirmation")
+- Review relay messages (lead relaying findings to responsible agent)
+- Conflict reports
+
+### When NOT to Log Communications
+- "Still working" status pings
+- Acknowledgements with no new information
+- Internal monologue or self-notes
+
+### Channel Values
+
+| Channel | When to Use |
+|---------|-------------|
+| `message` | SendMessage / inbox communication |
+| `context-file` | Writing/reading a context summary as implicit communication |
+| `escalation` | ESCALATION: or BLOCKER: prefixed messages |
+
+## Event Entry Schema
+
+Captures major and minor happenings during agent work:
+
+```json
+{
+  "run_id": "<from-run-manifest>",
+  "type": "event",
+  "timestamp": "<ISO-8601>",
+  "agent": "<agent-name>",
+  "wave": "<N>",
+  "severity": "<major|minor|info>",
+  "category": "<see-category-values-below>",
+  "title": "<short description>",
+  "detail": "<what happened and why>",
+  "artifacts": ["<files-read-or-written>"],
+  "duration_ms": null,
+  "outcome": "<success|warning|error|skipped>",
+  "parent_event_id": "<optional, for nested events>"
+}
+```
+
+### Event Category Values
+
+| Category | When to Use |
+|----------|-------------|
+| `input-read` | Reading a critical input file or context summary |
+| `output-write` | Writing a major output artifact |
+| `validation` | Running a validation check (schema, syntax, constraint) |
+| `compilation` | Running `go build` or `tsc` |
+| `test-run` | Running `go test` or `vitest` |
+| `tool-call` | Invoking an external tool or script |
+| `dependency-resolution` | Resolving a dependency between agents or packages |
+| `assumption` | Making an assumption about upstream agent output |
+| `skip` | Deliberately skipping optional work |
+| `retry` | Retrying a failed operation |
+| `workaround` | Applying a workaround for a known issue |
+
+### Severity Guidelines
+- **major**: Events that change the agent's approach or affect downstream agents (e.g., "compilation failed, switching strategy")
+- **minor**: Routine progress events that confirm expected behavior (e.g., "read service-map.md successfully")
+- **info**: Context-only events useful for debugging (e.g., "found 5 services in decomposition")
+
+## Failure Entry Schema
+
+Rich failure context for individual operations (supplements lifecycle `"event":"failed"`):
+
+```json
+{
+  "run_id": "<from-run-manifest>",
+  "type": "failure",
+  "timestamp": "<ISO-8601>",
+  "agent": "<agent-name>",
+  "wave": "<N>",
+  "failure_type": "<see-failure-types-below>",
+  "severity": "<critical|high|medium|low>",
+  "title": "<short description>",
+  "detail": "<what failed and why>",
+  "error_output": "<first 500 chars of error output>",
+  "partial_outputs": ["<files-written-before-failure>"],
+  "attempted_recovery": "<none|retry|fallback|skip|manual>",
+  "recovery_successful": null,
+  "blocked_agents": ["<agents-waiting-on-this>"],
+  "root_cause_hint": "<agent's best guess at why>",
+  "related_decision_id": "<if failure relates to a logged decision>"
+}
+```
+
+### Failure Type Values
+
+| Failure Type | When to Use |
+|-------------|-------------|
+| `timeout` | Operation exceeded time limit |
+| `missing-input` | Required upstream file or context not found |
+| `validation-error` | Output failed schema/syntax/constraint validation |
+| `compilation-error` | `go build` or `tsc` failed |
+| `test-failure` | `go test` or `vitest` tests failed |
+| `dependency-failure` | Upstream agent failed, blocking this agent |
+| `tool-error` | External tool (linter, formatter, script) failed |
+| `resource-limit` | Exceeded entry limit, file size limit, or iteration cap |
+
+### Key Rule
+Log a failure entry BEFORE attempting recovery. This ensures the failure is captured even if recovery succeeds. After recovery, update `recovery_successful` field via a follow-up event entry.
+
+## Refactor Entry Schema
+
+Tracks post-review and post-failure changes to distinguish initial work from rework:
+
+```json
+{
+  "run_id": "<from-run-manifest>",
+  "type": "refactor",
+  "timestamp": "<ISO-8601>",
+  "agent": "<agent-name>",
+  "wave": "<N>",
+  "trigger": "<review-finding|test-failure|guardrail-failure|escalation|self-improvement>",
+  "trigger_source": "<agent-or-script that triggered this>",
+  "trigger_reference": "<finding-id|defect-id|guardrail-name>",
+  "files_changed": ["<modified-files>"],
+  "change_summary": "<what was changed>",
+  "before_state": "<brief description of old approach>",
+  "after_state": "<brief description of new approach>",
+  "severity": "<major|minor>",
+  "confidence": "<high|medium|low>",
+  "regression_risk": "<none|low|medium|high>"
+}
+```
+
+### Trigger Values
+
+| Trigger | When to Use |
+|---------|-------------|
+| `review-finding` | Changing output after a reviewer flagged an issue |
+| `test-failure` | Fixing code/design after a test failed |
+| `guardrail-failure` | Updating output to pass an automated guardrail check |
+| `escalation` | Changing approach after a BLOCKER or ESCALATION message |
+| `self-improvement` | Agent voluntarily improving output without external trigger |
 
 ## Consolidating Minor Decisions
 

@@ -36,6 +36,10 @@ You are METICULOUS and FORENSIC. Your job is to determine not just what went wro
   - `docs/architecture/data/` — Database schemas
   - `docs/architecture/reviews/` — Architecture review findings
   - `docs/architecture/context/` — Agent summaries
+- `docs/<phase>/decisions/decision-log.jsonl` — Communication, event, failure, and refactor entries (NEW — critical for tracing coordination breakdowns)
+  - Filter for `"type":"communication"` entries to trace agent-to-agent coordination gaps
+  - Filter for `"type":"failure"` entries to find operation-level failures that escaped detection
+  - Filter for `"type":"refactor"` entries to understand what was fixed and whether fixes introduced regressions
 
 ## Ownership
 You **OWN** these files:
@@ -74,6 +78,24 @@ For each HIGH/CRITICAL defect, perform backward tracing through all four phases:
 - Did any architecture reviewer flag a related risk?
 - If the architecture missed a required constraint, the defect originated in architecture
 
+### Step 2.5: Trace Through Communication and Failure Logs
+For each HIGH/CRITICAL defect, enhance backward tracing using the new log types:
+
+**Communication Trail Analysis**:
+- Search `"type":"communication"` entries for messages related to the defective component/service
+- Look for: unresolved assumptions (`"response_status":"pending"` or `"response_status":"ignored"`), missing dependency requests, escalations that were never resolved
+- If an assumption about the defective behavior was flagged but never resolved → the defect origin is a **communication breakdown**, not a spec gap
+
+**Failure History Analysis**:
+- Search `"type":"failure"` entries for failures related to the defective service
+- Look for: failures that were "recovered" via fallback/skip instead of proper fix (`"attempted_recovery":"fallback"` or `"attempted_recovery":"skip"`)
+- If a compilation or validation failure was skipped/worked-around during implementation → the defect origin is a **masked failure**
+
+**Refactor Impact Analysis**:
+- Search `"type":"refactor"` entries for changes to the defective component
+- Look for: refactors with `"regression_risk":"medium"` or `"regression_risk":"high"` that may have introduced the defect
+- If the defect matches a high-risk refactor → the defect origin is a **regression from rework**
+
 ### Step 3: Determine Origin Phase
 Based on the backward trace, assign each defect an origin phase:
 - **Architecture** — Missing constraint, incorrect boundary, undocumented interaction
@@ -81,6 +103,9 @@ Based on the backward trace, assign each defect an origin phase:
 - **Implementation** — Correct spec implemented incorrectly, coding error, missing validation
 - **Testing** — Test itself is wrong (false positive) or test infrastructure issue
 - **Communication Violation** — Agent designed or implemented HTTP or gRPC for inter-service communication instead of NATS JetStream. This is a distinct root cause category. When tracing, check whether the violation originated in architecture (service interactions specified as HTTP/gRPC), detailed design (component interfaces using HTTP clients for inter-service calls), or implementation (code imports net/http or gRPC for inter-service endpoints). ALL inter-service communication MUST use NATS; HTTP is only for the API Gateway to external clients.
+- **Communication Breakdown** — Agent flagged an assumption that was never resolved, or an escalation was ignored, leading to the defect. Evidence: unresolved `"type":"communication"` entries with matching `"tags":["assumption"]`
+- **Masked Failure** — An operation failure was skipped or worked around instead of properly fixed, allowing the defect to propagate. Evidence: `"type":"failure"` entries with `"attempted_recovery":"skip"` or `"attempted_recovery":"fallback"`
+- **Regression from Rework** — A post-review refactor introduced the defect. Evidence: `"type":"refactor"` entries with `"regression_risk":"medium|high"` touching the defective files
 
 ### Step 4: Determine Escape Phase
 The escape phase is the FIRST phase that SHOULD have caught the defect but DIDN'T:
@@ -112,6 +137,7 @@ Append one entry per traced defect to `.feedback/learning/backpatch-log.jsonl`:
   "root_cause_phase": "<where-defect-originated>",
   "root_cause": "<specific-description-of-why-it-happened>",
   "escape_reason": "<specific-reason-earlier-phases-missed-it>",
+  "root_cause_category": "<spec-gap|coding-error|prompt-gap|scope-gap|coordination-gap|communication-breakdown|masked-failure|regression-from-rework>",
   "severity": "critical|high",
   "status": "open",
   "addressed_in_run": null
@@ -153,6 +179,13 @@ Write `.feedback/learning/root-cause-analysis.md`:
 ## Top 5 Systemic Root Causes
 1. **<Root Cause Title>** — <description, affected services, origin phase, frequency>
 2. ...
+
+## Communication & Failure Analysis
+| Category | Count | Examples |
+|----------|-------|---------|
+| Communication Breakdowns | <N> | <unresolved assumptions, ignored escalations> |
+| Masked Failures | <N> | <skipped/fallback recoveries that hid defects> |
+| Regressions from Rework | <N> | <high-risk refactors that introduced defects> |
 
 ## Recommendations
 - <Phase-specific recommendations to prevent recurrence>

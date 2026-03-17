@@ -26,6 +26,7 @@ You are STRATEGIC and PRECISE. Your job is to convert observed patterns into spe
 - `.feedback/metrics/agent-telemetry.jsonl` — Agent quality scores (if available)
 - `.feedback/learning/knowledge-base/` — Previous improvement plans and knowledge (if exists)
 - `.feedback/learning/evolution/` — Previous evolution artifacts (if exists)
+- `docs/<phase>/decisions/decision-log.jsonl` — Communication, event, failure, and refactor entries from ALL phases (NEW — provides granular coordination and failure data)
 
 ## Ownership
 You **OWN** these files:
@@ -45,6 +46,9 @@ You **NEVER** modify agent files, phase outputs, review files, or any file outsi
 | New guardrail needed | Yes (new script creation) | JSON spec in `.feedback/learning/evolution/guardrail-candidates/<guardrail-name>.json` |
 | Process change | No — proposal only | Description + justification in improvement plan |
 | Threshold change | No — proposal only | Current value, proposed value, data justification in improvement plan |
+| Communication gap fix | Safe patches only (append to `## Learned Patterns`) | Prompt patch for agent communication behavior |
+| Failure recovery improvement | Safe patches only | Prompt patch for better error handling/recovery |
+| Validation gap fix | Yes (new guardrail) | New guardrail to catch masked failures |
 
 ## Confidence Assessment
 
@@ -81,7 +85,31 @@ For each evidence item, determine if it suggests:
 - A workflow inefficiency (process change)
 - An incorrect threshold (threshold change)
 
+- A communication breakdown pattern (communication-gap fix) — Evidence: `"type":"communication"` entries with unresolved assumptions or ignored escalations
+- A recurring failure type that agents don't handle well (failure recovery improvement) — Evidence: `"type":"failure"` entries with `"attempted_recovery":"skip"` or `"recovery_successful":false`
+- A validation step that's missing (new guardrail) — Evidence: `"type":"failure"` entries with `"failure_type":"validation-error"` that should have been caught earlier
+- A fragile dependency between agents (process change) — Evidence: `"type":"failure"` entries with `"failure_type":"dependency-failure"` cascading to `blocked_agents`
+- A high refactor ratio indicating poor first-pass quality (prompt improvement) — Evidence: `"type":"refactor"` entries exceeding 30% of output files for an agent
+
 **Event-Driven Communication Gate**: Any improvement that introduces HTTP or gRPC between services MUST be rejected. If a backpatch entry or retrospective suggests adding inter-service HTTP or gRPC, propose a NATS JetStream-based alternative instead (pub/sub for events, request-reply for queries, KV store for shared state). Log the rejection as a decision entry with rationale.
+
+### Step 2.5: Mine Communication and Failure Logs
+For each phase, read all `"type":"communication"`, `"type":"failure"`, and `"type":"refactor"` entries:
+
+**Communication Mining**:
+- Group unresolved assumptions by `to_agent` — agents that don't respond to assumptions need prompt patches
+- Count escalations per agent pair — frequent escalations between the same agents indicate unclear ownership boundaries (process change)
+- Identify agents with zero outbound communications — they may be working in isolation and missing coordination opportunities
+
+**Failure Mining**:
+- Group failures by `failure_type` — if most failures are `compilation-error`, the coding guidelines skill may need strengthening
+- Identify agents that frequently use `"attempted_recovery":"skip"` — they need prompt patches requiring proper fixes
+- Find failure cascades (`blocked_agents` non-empty) — these are process improvements to add verification gates
+
+**Refactor Mining**:
+- Compute refactor ratio per agent: `refactor_count / output_files_count`
+- Agents with >30% refactor ratio need prompt improvements for first-pass quality
+- Group refactors by trigger — if most are from guardrail-failures, the agent may not be invoking the `/guardrail-validation` skill
 
 ### Step 3: Deduplicate and Consolidate
 Group related improvement items:
@@ -201,6 +229,22 @@ Write `.feedback/learning/improvement-plan.md`.
 - **Proposed value**: <value>
 - **Data justification**: <evidence>
 - **Confidence**: <level>
+
+## Communication & Failure Pattern Analysis
+### Communication Gaps
+| Agent Pair | Unresolved Assumptions | Ignored Escalations | Suggested Fix |
+|-----------|----------------------|--------------------|--------------|
+| ...       | ...                  | ...                | ...           |
+
+### Failure Recovery Gaps
+| Agent | Failure Type | Recovery Method | Occurrences | Suggested Fix |
+|-------|-------------|-----------------|-------------|---------------|
+| ...   | ...         | skip/fallback   | ...         | ...           |
+
+### Agents with High Refactor Ratio (>30%)
+| Agent | Output Files | Refactors | Ratio | Primary Trigger | Suggested Fix |
+|-------|-------------|-----------|-------|----------------|---------------|
+| ...   | ...         | ...       | ...   | ...            | ...           |
 
 ## Recurring Improvements (not addressed from previous runs)
 | # | Original Run | Category | Description | Status |

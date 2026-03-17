@@ -25,8 +25,8 @@ Multi-tenant SaaS platform built on:
 
 ## Agent Fleet Rules (ALL agents MUST follow these)
 
-### 1. Decision & Lifecycle Logging — MANDATORY
-Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Two entry types exist:
+### 1. Observability Logging — MANDATORY
+Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Six entry types exist:
 
 **Decision entries** (for every architectural decision):
 ```json
@@ -37,6 +37,41 @@ Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Two
 ```json
 {"run_id":"<from-run-manifest>","type":"lifecycle","timestamp":"<ISO-8601>","agent":"<agent-name>","event":"<started|completed|failed|retried>","wave":"<1|2|3>","outputs":["<list-of-files-written>"],"duration_seconds":"<elapsed>","error":"<error-description-if-failed>"}
 ```
+
+**Communication entries** (for every meaningful agent-to-agent exchange):
+```json
+{"run_id":"<from-run-manifest>","type":"communication","timestamp":"<ISO-8601>","from_agent":"<sender>","to_agent":"<recipient|*>","wave":"<N>","channel":"<message|context-file|escalation>","severity":"<critical|high|normal|low>","topic":"<short subject>","content_summary":"<1-2 sentence summary>","references":["<file-paths-or-decision-ids>"],"requires_response":true,"response_status":"<pending|acknowledged|resolved|ignored>","tags":["<assumption|conflict|dependency|blocker>"]}
+```
+Log when: sending/receiving task assignments, escalations, conflict reports, assumption notifications, cross-agent dependency requests, and review relay messages. Do NOT log trivial status pings.
+
+**Event entries** (for major/minor happenings during agent work):
+```json
+{"run_id":"<from-run-manifest>","type":"event","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","severity":"<major|minor|info>","category":"<input-read|output-write|validation|compilation|test-run|tool-call|dependency-resolution|assumption|skip|retry|workaround>","title":"<short description>","detail":"<what happened and why>","artifacts":["<files-read-or-written>"],"duration_ms":null,"outcome":"<success|warning|error|skipped>","parent_event_id":"<optional, for nested events>"}
+```
+Log when: reading critical inputs, writing outputs, running validations/compilations/tests, resolving dependencies, making assumptions, skipping optional work, retrying after errors, or applying workarounds. Use `severity: "major"` for events that change the agent's approach; `"minor"` for routine progress; `"info"` for context.
+
+**Failure entries** (for rich failure context — replaces sparse lifecycle errors):
+```json
+{"run_id":"<from-run-manifest>","type":"failure","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","failure_type":"<timeout|missing-input|validation-error|compilation-error|test-failure|dependency-failure|tool-error|resource-limit>","severity":"<critical|high|medium|low>","title":"<short description>","detail":"<what failed and why>","error_output":"<first 500 chars of error output>","partial_outputs":["<files-written-before-failure>"],"attempted_recovery":"<none|retry|fallback|skip|manual>","recovery_successful":null,"blocked_agents":["<agents-waiting-on-this>"],"root_cause_hint":"<agent's best guess at why>","related_decision_id":"<if failure relates to a logged decision>"}
+```
+Log when: any operation fails (compilation, test run, file read, tool call, timeout). Always log BEFORE attempting recovery so the failure is captured even if recovery succeeds. The lifecycle `"event":"failed"` entry is still required for agent-level failures; failure entries provide granular detail for individual operations within an agent's run.
+
+**Refactor entries** (for post-review/post-failure changes):
+```json
+{"run_id":"<from-run-manifest>","type":"refactor","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","trigger":"<review-finding|test-failure|guardrail-failure|escalation|self-improvement>","trigger_source":"<agent-or-script that triggered this>","trigger_reference":"<finding-id|defect-id|guardrail-name>","files_changed":["<modified-files>"],"change_summary":"<what was changed>","before_state":"<brief description of old approach>","after_state":"<brief description of new approach>","severity":"<major|minor>","confidence":"<high|medium|low>","regression_risk":"<none|low|medium|high>"}
+```
+Log when: modifying outputs after a review finding, fixing code after a test failure, updating artifacts after a guardrail failure, or changing approach after an escalation. This distinguishes initial work from rework and enables the feedback loop to measure rework ratios and trace review effectiveness.
+
+### Entry Limits (per agent per run)
+
+| Type | Limit | Rationale |
+|---|---|---|
+| `decision` | 15 | Architectural/design choices — consolidate minor ones |
+| `lifecycle` | Unlimited | Agent start/end/retry — low volume |
+| `communication` | 20 | Cap chattiness — log meaningful exchanges only |
+| `event` | 30 (max 10 major, 20 minor/info) | Most granular type — cap to prevent noise |
+| `failure` | 10 | Failures should be exceptional |
+| `refactor` | 10 | Typically one per review finding |
 
 The `run_id` is generated by `architecture-lead` and stored in `docs/architecture/state/run-manifest.json`. ALL agents MUST read the run_id from the manifest before logging.
 
@@ -55,6 +90,7 @@ The `run_id` is generated by `architecture-lead` and stored in `docs/architectur
 - Use file system (context directory) for sharing artifacts
 - Escalate conflicts and blockers to architecture-lead immediately
 - Prefix urgent messages with "ESCALATION:" or "BLOCKER:"
+- **Log every meaningful communication** as a `"type":"communication"` entry in the decision log. This includes: task assignments, escalations, conflict reports, assumption notifications, dependency requests, and review relays. Trivial status pings ("still working") do NOT need logging.
 
 ### 5. Review Agents are READ-ONLY
 - Simulated human-role agents (CTO, Security, SRE, Tech Lead, Product Owner) produce reviews
@@ -909,10 +945,19 @@ All outputs from Architecture, Detailed Design, Implementation, Testing, and Fro
 
 1. **Telemetry Logging**: Append to `.feedback/metrics/agent-telemetry.jsonl` with schema:
    ```json
-   {"run_id":"<uuid>","phase":"<phase>","agent":"<name>","wave":<N>,"timestamp":"<ISO>","metrics":{"duration_seconds":<N>,"output_files_count":<N>,"decisions_logged":<N>,"retries":<N>,"status":"completed|failed|degraded","review_findings":{"critical":<N>,"high":<N>,"medium":<N>,"low":<N>},"guardrail_results":{"passed":<N>,"failed":<N>,"skipped":<N>},"quality_score":<0.0-1.0>}}
+   {"run_id":"<uuid>","phase":"<phase>","agent":"<name>","wave":<N>,"timestamp":"<ISO>","metrics":{"duration_seconds":<N>,"output_files_count":<N>,"decisions_logged":<N>,"communications_logged":<N>,"events_logged":{"major":<N>,"minor":<N>,"info":<N>},"failures_logged":<N>,"refactors_logged":<N>,"retries":<N>,"status":"completed|failed|degraded","review_findings":{"critical":<N>,"high":<N>,"medium":<N>,"low":<N>},"guardrail_results":{"passed":<N>,"failed":<N>,"skipped":<N>},"communication_health":{"sent":<N>,"received":<N>,"unresolved_assumptions":<N>,"escalations":<N>,"avg_response_status":"resolved|pending|ignored"},"failure_recovery":{"total_failures":<N>,"recovered":<N>,"unrecovered":<N>},"refactor_ratio":<0.0-1.0>,"quality_score":<0.0-1.0>}}
    ```
 
-2. **Quality Score Formula**: completeness(25%) + review_severity(30%) + guardrail_pass(20%) + rework(15%) + downstream_impact(10%)
+2. **Quality Score Formula (Enhanced)**:
+   ```
+   quality_score = completeness(20%) + review_severity(25%) + guardrail_pass(15%)
+                 + rework(15%) + communication_health(10%) + failure_recovery(10%)
+                 + downstream_impact(5%)
+   ```
+   New components:
+   - **Communication Health (10%)**: 1.0 = all assumptions resolved, zero ignored messages; 0.0 = 3+ unresolved assumptions or ignored escalations
+   - **Failure Recovery (10%)**: 1.0 = all failures recovered; 0.5 = partial recovery; 0.0 = unrecovered failures that blocked downstream agents
+   - **Refactor Ratio**: Tracked in telemetry but NOT part of the score formula — used for trend analysis only
 
 3. **Backpatch Logging**: Cross-phase defect traces appended to `.feedback/learning/backpatch-log.jsonl`:
    ```json
@@ -971,6 +1016,9 @@ Wave 4 (Learning & Evolution — end of pipeline):
 .feedback/learning/knowledge-base/                — Persistent learning data
   agent-performance.jsonl                    — Agent scores across runs
   defect-patterns.jsonl                      — Recurring defect patterns
+  communication-patterns.jsonl               — Communication health across runs
+  failure-patterns.jsonl                     — Failure and recovery patterns across runs
+  refactor-patterns.jsonl                    — Refactor ratios and triggers across runs
   skill-effectiveness.jsonl                  — Skill usage and impact
   prompt-evolution-log.jsonl                 — History of prompt changes
 .feedback/learning/baselines/                     — Quality/coverage/perf baselines

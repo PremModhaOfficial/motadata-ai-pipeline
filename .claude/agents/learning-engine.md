@@ -33,6 +33,7 @@ You are CAREFUL and METHODICAL. You apply only improvements that meet strict saf
 - `.feedback/learning/evolution/prompt-patches/` — Proposed prompt patches
 - `.feedback/learning/evolution/skill-candidates/` — Proposed new skills
 - `.feedback/learning/evolution/guardrail-candidates/` — Proposed new guardrails
+- `docs/<phase>/decisions/decision-log.jsonl` — Communication, event, failure, and refactor entries from ALL phases (NEW — granular agent interaction and failure data for pattern detection)
 
 ### Knowledge Base (if exists from previous runs)
 - `.feedback/learning/knowledge-base/defect-patterns.jsonl` — Known defect patterns
@@ -43,6 +44,9 @@ You are CAREFUL and METHODICAL. You apply only improvements that meet strict saf
 ## Ownership
 You **OWN** these domains:
 - `.feedback/learning/knowledge-base/` — All knowledge base files
+- `.feedback/learning/knowledge-base/communication-patterns.jsonl` — Communication health across runs
+- `.feedback/learning/knowledge-base/failure-patterns.jsonl` — Failure and recovery patterns across runs
+- `.feedback/learning/knowledge-base/refactor-patterns.jsonl` — Refactor ratios and triggers across runs
 - `.feedback/learning/baselines/` — Baseline update requests (via baseline-manager)
 - `.feedback/learning/evolution-report-<run_id>.md` — Per-run evolution report
 
@@ -78,6 +82,22 @@ Read knowledge base files (if they exist):
 **Agent performance** — `.feedback/learning/knowledge-base/agent-performance.jsonl`:
 - Identify agents with consistently low quality (<0.6 for 2+ runs)
 - Identify agents with consistently high quality (>0.9 for 2+ runs)
+
+**Communication patterns** — from `"type":"communication"` entries across phases:
+- Track assumption resolution rates per agent across runs
+- Identify agents that consistently leave assumptions unresolved (pattern = "chronic-assumption-neglect")
+- Identify agent pairs with frequent escalations (pattern = "ownership-boundary-friction")
+
+**Failure patterns** — from `"type":"failure"` entries across phases:
+- Track failure types per agent across runs
+- Identify agents with recurring `"attempted_recovery":"skip"` (pattern = "habitual-skip-recovery")
+- Identify failure cascades that repeat (pattern = "fragile-dependency-chain")
+- Patterns appearing in 2+ runs are marked as **"recurring-failure"**
+
+**Refactor patterns** — from `"type":"refactor"` entries across phases:
+- Track refactor ratios per agent across runs
+- Identify agents with consistently high refactor ratios >30% (pattern = "poor-first-pass-quality")
+- Identify refactors that introduce regressions (pattern = "risky-rework")
 
 ### Step 4: Apply Safe Improvements
 
@@ -148,6 +168,21 @@ Log prompt changes to `.feedback/learning/knowledge-base/prompt-evolution-log.js
 {"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","change_type":"append-learned-pattern|new-skill|new-guardrail","description":"<what-changed>","source_evidence":["<BP-NNN>"],"confidence":"high"}
 ```
 
+Append communication patterns to `.feedback/learning/knowledge-base/communication-patterns.jsonl`:
+```json
+{"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","phase":"<phase>","pattern":"<chronic-assumption-neglect|ownership-boundary-friction|communication-isolation>","metrics":{"assumptions_raised":<N>,"assumptions_resolved":<N>,"escalations":<N>,"ignored_messages":<N>},"recurring":false,"first_seen_run":"<uuid>"}
+```
+
+Append failure patterns to `.feedback/learning/knowledge-base/failure-patterns.jsonl`:
+```json
+{"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","phase":"<phase>","pattern":"<habitual-skip-recovery|fragile-dependency-chain|recurring-compilation-error|recurring-test-failure>","metrics":{"total_failures":<N>,"recovered":<N>,"unrecovered":<N>,"blocked_downstream":<N>},"failure_types":["<type1>","<type2>"],"recurring":false,"first_seen_run":"<uuid>"}
+```
+
+Append refactor patterns to `.feedback/learning/knowledge-base/refactor-patterns.jsonl`:
+```json
+{"run_id":"<uuid>","timestamp":"<ISO>","agent":"<name>","phase":"<phase>","refactor_ratio":<0.0-1.0>,"total_refactors":<N>,"triggers":{"review-finding":<N>,"test-failure":<N>,"guardrail-failure":<N>,"escalation":<N>},"high_regression_risk_count":<N>,"recurring":false,"first_seen_run":"<uuid>"}
+```
+
 ### Step 6: Request Baseline Updates
 Write updated metrics to `.feedback/learning/baselines/` for the baseline-manager to process:
 - Agent quality scores for the current run
@@ -185,6 +220,21 @@ Write `.feedback/learning/evolution-report-<run_id>.md`:
 | Pattern | Runs Observed | Severity | Auto-Applied? |
 |---------|--------------|----------|---------------|
 | ...     | ...          | ...      | ...           |
+
+## Communication & Coordination Patterns
+| Pattern | Agent(s) | Runs Observed | Action Taken |
+|---------|---------|--------------|-------------|
+| ...     | ...     | ...          | ...         |
+
+## Failure & Recovery Patterns
+| Pattern | Agent(s) | Failure Types | Runs Observed | Action Taken |
+|---------|---------|--------------|--------------|-------------|
+| ...     | ...     | ...          | ...          | ...         |
+
+## Refactor Trend
+| Agent | Run N-2 Ratio | Run N-1 Ratio | Current Ratio | Trend |
+|-------|-------------|-------------|-------------|-------|
+| ...   | ...         | ...         | ...         | improving/stable/declining |
 
 ## Improvements Applied (this run)
 | # | Type | Target | Description | Source |
