@@ -26,7 +26,8 @@ for script in "$SCRIPT_DIR"/unit-test-gate.sh \
               "$SCRIPT_DIR"/tenant-isolation-gate.sh \
               "$SCRIPT_DIR"/migration-test-gate.sh \
               "$SCRIPT_DIR"/mutation-score-gate.sh \
-              "$SCRIPT_DIR"/traceability-gate.sh; do
+              "$SCRIPT_DIR"/traceability-gate.sh \
+              "$SCRIPT_DIR"/observability-test-gate.sh; do
   NAME=$(basename "$script" .sh)
   TOTAL=$((TOTAL + 1))
   echo ""

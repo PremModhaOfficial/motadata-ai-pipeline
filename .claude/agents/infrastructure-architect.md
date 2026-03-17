@@ -105,3 +105,5 @@ If you encounter an error that prevents completion:
 - `/multi-tenancy-patterns` — Tenant isolation in infrastructure, per-tenant streams
 - `/asyncapi-nats-design` — NATS JetStream streams, consumers, subject hierarchy
 - `/aws-infrastructure-design` — EKS, VPC, RDS, ElastiCache, cost estimation
+- `/grafana-observability-stack` — OTel Collector pipeline, Prometheus/Jaeger/Loki/Grafana deployment, Helm values
+- `/otel-instrumentation` — OTel SDK resource config, sampling strategy, provider patterns

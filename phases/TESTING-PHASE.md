@@ -27,7 +27,7 @@ Critical input files:
 
 All rules from the Architecture phase (#1–#12) apply equally to testing agents, with these phase-specific additions:
 
-1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/testing/decisions/decision-log.jsonl`. Phase field values: `test-planning`, `unit-test`, `integration-test`, `e2e-test`, `performance-test`, `security-test`, `contract-test`, `test-data`, `mutation-test`, `defect-analysis`, `review`.
+1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/testing/decisions/decision-log.jsonl`. Phase field values: `test-planning`, `unit-test`, `integration-test`, `e2e-test`, `performance-test`, `security-test`, `contract-test`, `test-data`, `mutation-test`, `observability-test`, `defect-analysis`, `review`.
 
 2. **Context Sharing**: Read `docs/testing/context/` before starting. Write `docs/testing/context/<agent-name>-summary.md` when done.
 
@@ -50,7 +50,7 @@ All rules from the Architecture phase (#1–#12) apply equally to testing agents
 
 10. **Flaky Tests Are BUGS**: Quarantine immediately. Do not merge flaky tests. Fix within 24h equivalent.
 
-11. **Build Tags**: Integration tests use `//go:build integration`, E2E tests use `//go:build e2e`, security tests use `//go:build security`, contract tests use `//go:build contract`.
+11. **Build Tags**: Integration tests use `//go:build integration`, E2E tests use `//go:build e2e`, security tests use `//go:build security`, contract tests use `//go:build contract`, observability tests use `//go:build observability`.
 
 12. **Coverage Targets**: ≥85% branch coverage per package (WARN below 85%, BLOCK below 70%). ≥70% mutation score on critical business logic.
 
@@ -68,6 +68,7 @@ All rules from the Architecture phase (#1–#12) apply equally to testing agents
 | Contract tests | contract-test-agent | testing-lead | Pact, event schemas |
 | Test data & factories | test-data-agent | ALL test agents | Factory functions, fixtures |
 | Mutation testing | mutation-test-agent | unit-test-agent | Critical logic mutation score |
+| Observability tests | observability-test-agent | integration-test-agent | OTel traces, metrics, logs, NATS propagation |
 | Defect analysis | defect-analyzer | ALL test agents | Failure classification |
 | Final test report | testing-lead | ALL | Only writer of TESTING-REPORT.md |
 
@@ -91,13 +92,14 @@ Wave 2 (Cross-Cutting Test Generation — parallel):
 
 Wave 3 (Advanced Analysis — parallel):
   ├── mutation-test-agent      → Mutation testing on critical business logic
+  ├── observability-test-agent → OTel trace/metric/log instrumentation verification
   └── defect-analyzer          → Analyze failures from Wave 2, classify, suggest fixes
 
 Wave 4 (Guardrails — automated, all parallel):
   unit-test-gate, coverage-gate, integration-test-gate, contract-test-gate,
   performance-gate, security-scan-gate, fuzz-gate, goroutine-leak-gate,
   flaky-detector, tenant-isolation-gate, migration-test-gate,
-  mutation-score-gate, traceability-gate
+  mutation-score-gate, traceability-gate, observability-test-gate
 
 Wave 5 (Human Reviews — parallel):
   simulated-qa-manager, simulated-performance-engineer,
@@ -117,6 +119,8 @@ Wave 6 (Resolution):
 | `/pact-contracts` | Pact consumer/provider tests, broker integration, versioning | contract-test-agent |
 | `/e2e-patterns` | Multi-service E2E orchestration, API chaining, cleanup | e2e-test-agent |
 | `/fuzz-patterns` | Go native fuzzing, corpus management, crash triage | security-test-agent, unit-test-agent |
+| `/otel-instrumentation` | OTel SDK patterns for verifying instrumentation correctness | observability-test-agent |
+| `/grafana-observability-stack` | Grafana stack patterns for test environment | observability-test-agent |
 
 ### Testing Directory Reference
 ```

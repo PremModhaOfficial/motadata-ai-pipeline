@@ -162,3 +162,4 @@ If you encounter an error that prevents completion:
 - `/sdk-library-design` — SDK boundaries, functional options, init ordering
 - `/workflow-state-machine-design` — Entity lifecycle, state transitions, guards
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
+- `/otel-instrumentation` — OTel span conventions, metric instruments, tenant_id attributes for component design

@@ -231,6 +231,7 @@ If you encounter an error that prevents completion:
 - `/go-service-scaffold` — Go project structure, module layout, cmd/main.go patterns
 - `/go-module-paths` — Import path derivation from go.mod, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, SMTP, OTel
+- `/otel-instrumentation` — OTel SDK: span conventions, metric instruments, NATS trace propagation, tenant_id attributes
 
 ## Learned Patterns
 

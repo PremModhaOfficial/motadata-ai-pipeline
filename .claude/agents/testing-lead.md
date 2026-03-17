@@ -58,6 +58,7 @@ You coordinate specialist testing agents to produce cross-service test suites th
       "status": "pending",
       "agents": {
         "mutation-test-agent": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
+        "observability-test-agent": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
         "defect-analyzer": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
       }
     },
@@ -122,6 +123,7 @@ Create agent team `testing`. Create tasks with dependencies:
 
 **Wave 3 (Parallel — quality analysis, depends on Wave 2):**
 - "Run Mutation Testing" → mutation-test-agent
+- "Verify OTel Instrumentation" → observability-test-agent
 - "Analyze Defect Patterns" → defect-analyzer
 
 **Wave 4 (Automated — guardrail scripts):**
@@ -152,7 +154,7 @@ Create agent team `testing`. Create tasks with dependencies:
 
 ### Step 5: Spawn Wave 3 (Analysis)
 1. Update manifest: set `wave3.status` to `"in-progress"`
-2. Spawn mutation-test-agent and defect-analyzer in parallel. Pass the `run_id`.
+2. Spawn mutation-test-agent, observability-test-agent, and defect-analyzer in parallel. Pass the `run_id`.
 3. Wait for completion. Update manifest.
 4. **On failure**: Max 1 retry per agent. On second failure, mark as `"degraded"`.
 

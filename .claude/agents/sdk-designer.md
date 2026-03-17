@@ -131,3 +131,4 @@ If you encounter an error that prevents completion:
 - `/go-error-handling-patterns` — AppError hierarchy, wrapping, error catalog
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering
+- `/otel-instrumentation` — OTel SDK patterns: TracerProvider, MeterProvider, slog trace correlation, NATS propagation

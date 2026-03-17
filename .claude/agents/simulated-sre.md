@@ -61,3 +61,5 @@ If you encounter an error that prevents completion:
 - `/aws-infrastructure-design` — EKS, VPC, RDS for operational review
 - `/architecture-review-criteria` — Verdict format, blocker classification, risk register
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
+- `/grafana-observability-stack` — Grafana stack deployment, dashboards, alerting rules for operational review
+- `/otel-instrumentation` — OTel SDK patterns for reviewing observability coverage

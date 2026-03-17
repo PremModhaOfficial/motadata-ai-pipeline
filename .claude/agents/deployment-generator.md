@@ -184,3 +184,5 @@ If you encounter an error that prevents completion:
 - `/go-module-paths` — Import path derivation, Dockerfile build context alignment
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS stream definitions
 - `/nats-patterns` — NATS JetStream stream/consumer creation patterns
+- `/grafana-observability-stack` — OTel Collector config, Prometheus/Jaeger/Loki/Grafana docker-compose, dashboards
+- `/otel-instrumentation` — OTel config env vars (OTEL_EXPORTER, OTEL_EXPORTER_OTLP_ENDPOINT)

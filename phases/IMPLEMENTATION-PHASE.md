@@ -95,7 +95,7 @@ Wave 4 (Guardrails — automated, all parallel):
   import-path-check, gosum-check, compile-check, lint-check, test-check,
   coverage-check, security-scan, secret-scan, license-check, migration-check,
   migration-collision-check, docker-build-check, nats-streams-check, dev-mode-check,
-  no-core-nats-check, stream-per-service-check
+  no-core-nats-check, stream-per-service-check, otel-check
 
 Wave 5 (Human Reviews — parallel):
   simulated-senior-engineer, simulated-security-reviewer,
@@ -120,6 +120,8 @@ Wave 6 (Resolution):
 | `/go-module-paths` | Go module import path derivation from go.mod | code-generator, sdk-implementor, build-config-generator |
 | `/dev-mode-patterns` | Dev-mode fallbacks for Cognito, encryption, SMTP, OTel | code-generator, deployment-generator |
 | `/cross-service-migration-coordination` | Table name collisions, per-service migration tracking | migration-generator, deployment-generator |
+| `/otel-instrumentation` | OTel SDK patterns: TracerProvider, MeterProvider, NATS trace propagation, tenant-scoped metrics | sdk-implementor, code-generator |
+| `/grafana-observability-stack` | OTel Collector config, Grafana stack docker-compose, dashboard templates | deployment-generator |
 
 ### Implementation Directory Reference
 ```

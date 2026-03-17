@@ -158,6 +158,7 @@ If you encounter an error that prevents completion:
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
 - `/go-module-paths` — Import path derivation from go.mod, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, OTel
+- `/otel-instrumentation` — OTel SDK: TracerProvider, MeterProvider, slog trace correlation, NATS trace propagation
 
 ## Learned Patterns
 

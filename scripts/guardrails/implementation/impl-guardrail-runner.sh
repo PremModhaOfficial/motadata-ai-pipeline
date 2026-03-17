@@ -21,6 +21,7 @@ CHECKS=(
     "docker-build-check:Docker Build Context"
     "nats-streams-check:NATS Stream Provisioning"
     "dev-mode-check:Dev-Mode Readiness"
+    "otel-check:OTel Instrumentation"
 )
 
 PASS=0

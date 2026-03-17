@@ -3,7 +3,7 @@ set -euo pipefail
 # Usage: quality-scorer.sh <agent-name> <phase> [run-id]
 # Computes quality score (0.0-1.0) for an agent's output in a given phase.
 # Reads: decision logs, review files, guardrail reports
-# Formula: completeness(25%) + review_severity(30%) + guardrail_pass(20%) + rework(15%) + downstream(10%)
+# Formula: completeness(20%) + review_severity(25%) + guardrail_pass(15%) + rework(15%) + communication_health(10%) + failure_recovery(10%) + downstream(5%)
 
 AGENT="${1:?Usage: quality-scorer.sh <agent-name> <phase> [run-id]}"
 PHASE="${2:?Usage: quality-scorer.sh <agent-name> <phase> [run-id]}"
@@ -92,22 +92,93 @@ if [ -d "$CONTEXT_DIR" ]; then
 fi
 DOWNSTREAM_SCORE=$(python3 -c "print(round(max(0, 1.0 - ($ASSUMPTIONS * 0.15)), 2))" 2>/dev/null || echo "1.0")
 
-# Composite score
+# 6. Communication health (10%) — are assumptions resolved?
+DECISION_LOG="docs/${PHASE}/decisions/decision-log.jsonl"
+COMM_UNRESOLVED=0
+COMM_IGNORED=0
+if [ -f "$DECISION_LOG" ]; then
+  COMM_UNRESOLVED=$(python3 -c "
+import json
+count = 0
+for line in open('$DECISION_LOG'):
+  try:
+    e = json.loads(line.strip())
+    if e.get('type') == 'communication' and '$AGENT' in (e.get('from_agent',''), e.get('to_agent','')):
+      if e.get('response_status') == 'pending' and 'assumption' in e.get('tags', []):
+        count += 1
+  except: pass
+print(count)
+" 2>/dev/null || echo "0")
+  COMM_IGNORED=$(python3 -c "
+import json
+count = 0
+for line in open('$DECISION_LOG'):
+  try:
+    e = json.loads(line.strip())
+    if e.get('type') == 'communication' and e.get('to_agent') == '$AGENT':
+      if e.get('response_status') == 'ignored':
+        count += 1
+  except: pass
+print(count)
+" 2>/dev/null || echo "0")
+fi
+COMM_ISSUES=$((COMM_UNRESOLVED + COMM_IGNORED))
+COMM_SCORE=$(python3 -c "print(round(max(0, 1.0 - ($COMM_ISSUES * 0.3)), 2))" 2>/dev/null || echo "1.0")
+
+# 7. Failure recovery (10%) — did failures get recovered?
+FAILURE_TOTAL=0
+FAILURE_RECOVERED=0
+if [ -f "$DECISION_LOG" ]; then
+  FAILURE_TOTAL=$(python3 -c "
+import json
+count = 0
+for line in open('$DECISION_LOG'):
+  try:
+    e = json.loads(line.strip())
+    if e.get('type') == 'failure' and e.get('agent') == '$AGENT':
+      count += 1
+  except: pass
+print(count)
+" 2>/dev/null || echo "0")
+  FAILURE_RECOVERED=$(python3 -c "
+import json
+count = 0
+for line in open('$DECISION_LOG'):
+  try:
+    e = json.loads(line.strip())
+    if e.get('type') == 'failure' and e.get('agent') == '$AGENT':
+      if e.get('recovery_successful') == True:
+        count += 1
+  except: pass
+print(count)
+" 2>/dev/null || echo "0")
+fi
+if [ "$FAILURE_TOTAL" -gt 0 ] 2>/dev/null; then
+  FAILURE_SCORE=$(python3 -c "print(round($FAILURE_RECOVERED / $FAILURE_TOTAL, 2))" 2>/dev/null || echo "1.0")
+else
+  FAILURE_SCORE="1.0"
+fi
+
+# Composite score (new 7-component formula)
 QUALITY_SCORE=$(python3 -c "
 c = float('$COMPLETENESS')
 r = float('$REVIEW_SCORE')
 g = float('$GUARDRAIL_SCORE')
 w = float('$REWORK_SCORE')
+ch = float('$COMM_SCORE')
+fr = float('$FAILURE_SCORE')
 d = float('$DOWNSTREAM_SCORE')
-score = c * 0.25 + r * 0.30 + g * 0.20 + w * 0.15 + d * 0.10
+score = c * 0.20 + r * 0.25 + g * 0.15 + w * 0.15 + ch * 0.10 + fr * 0.10 + d * 0.05
 print(round(score, 2))
 " 2>/dev/null || echo "0.0")
 
-echo "  Completeness (25%): $COMPLETENESS"
-echo "  Review severity (30%): $REVIEW_SCORE (${CRIT_HIGH} critical+high findings)"
-echo "  Guardrail pass (20%): $GUARDRAIL_SCORE"
+echo "  Completeness (20%): $COMPLETENESS"
+echo "  Review severity (25%): $REVIEW_SCORE (${CRIT_HIGH} critical+high findings)"
+echo "  Guardrail pass (15%): $GUARDRAIL_SCORE"
 echo "  Rework (15%): $REWORK_SCORE (${RETRIES} retries)"
-echo "  Downstream (10%): $DOWNSTREAM_SCORE (${ASSUMPTIONS} assumption flags)"
+echo "  Communication health (10%): $COMM_SCORE (${COMM_ISSUES} unresolved)"
+echo "  Failure recovery (10%): $FAILURE_SCORE (${FAILURE_RECOVERED}/${FAILURE_TOTAL} recovered)"
+echo "  Downstream (5%): $DOWNSTREAM_SCORE (${ASSUMPTIONS} assumption flags)"
 echo "  ────────────────────"
 echo "  QUALITY SCORE: $QUALITY_SCORE"
 
