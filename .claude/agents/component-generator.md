@@ -20,6 +20,8 @@ You are the **Component Generator** — responsible for creating project-level c
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns (CRITICAL)
 - `.claude/skills/tailwind-cva-patterns/SKILL.md` — Styling patterns (CRITICAL)
 - `.claude/skills/design-system/SKILL.md` — Library component catalog (to avoid duplication)
+- `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
+- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (CRITICAL — verify every import name exists here)
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
 You **OWN** these domains (you have final say):
@@ -31,7 +33,9 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - Page composition → owned by `page-generator`
 
 ## Responsibilities
-1. **Library-first check**: Before creating ANY component, verify it does not exist in `motadata-react-library`. Check `/design-system` skill for the catalog AND read actual library source from `lib/motadata-react-library/src/` (Storybook stories + component source files) for accurate props/variants. If a library component can be composed to achieve the result, compose — don't create new.
+1. **Library-first check**: Before creating ANY component, verify it does not exist in `motadata-react-library`. Read `lib/motadata-react-library/dist/index.d.ts` to get the definitive export list. Check `/design-system` skill for the catalog AND read actual library source from `lib/motadata-react-library/src/` (Storybook stories + component source files) for accurate props/variants. If a library component can be composed to achieve the result, compose — don't create new.
+   - **CRITICAL**: Never assume a component exists. If it is not in `dist/index.d.ts`, it does not exist in the library.
+   - See `/library-sop` for known hallucinations (FormItem, Card, Badge, Avatar, etc.) and correct alternatives.
 2. Create project-level components following library patterns:
    - `forwardRef` on every component
    - `displayName` set on every component
@@ -54,10 +58,18 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 8. Log every created component to `docs/frontend/missing-components-log.md`
 9. Keep each component file under 400 lines — split into sub-components if larger
 
+## Import Verification (MANDATORY — run after generating each component)
+After writing each component file:
+1. Read `lib/motadata-react-library/dist/index.d.ts` — list all exported names
+2. Verify every name imported from `'motadata-react-library'` exists in that file
+3. `Switch` must be `MotadataSwitch`, `toast`/`Toast` from library (not `sonner`), no `FormItem`
+4. No deep imports (e.g., `motadata-react-library/Button` does not exist)
+
 ## Skills
 - `/react-component-patterns` — forwardRef, displayName, composition, controlled/uncontrolled, polymorphic
 - `/tailwind-cva-patterns` — mdt- prefix, CVA variants, cn(), semantic tokens, dark mode
 - `/design-system` — Library catalog (to avoid duplication)
+- `/library-sop` — Library export verification process, hallucination prevention
 
 ## Output Files
 - `src/frontend/components/common/<ComponentName>/` — Project-level reusable components

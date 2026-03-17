@@ -748,7 +748,8 @@ Wave 4 (Quality + Build Verification + Guardrails — parallel then sequential):
   ├── frontend-code-reviewer    Code review (7 categories, scored)
   ├── a11y-auditor              WCAG 2.1 AA accessibility audit
   └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
-                                 build verification (vite build → dist/), E2E smoke (Playwright mocked)
+                                 build verification (vite build → dist/), E2E smoke (Playwright mocked),
+                                 import-check (library import validation), i18n-check (translation key cross-reference)
 
 Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
@@ -777,6 +778,7 @@ Wave 6 (Resolution):
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
 | `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
 | `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
+| `/library-sop` | Library SOP: export verification process (read dist/index.d.ts), import rules, Tailwind preset, hallucination prevention | ALL frontend agents that generate or review code |
 
 ### Frontend Directory Reference
 ```
@@ -827,7 +829,7 @@ docs/frontend/
   ├── missing-components-log.md — Components created that should be in library
   └── FRONTEND-REPORT.md        — Final synthesis (frontend-lead only)
 
-scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets)
+scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets, import-check, i18n-check)
 
 nginx.conf                          — Nginx SPA configuration (security headers, caching, proxy)
 docker-compose.frontend.yml         — Frontend-only Docker Compose

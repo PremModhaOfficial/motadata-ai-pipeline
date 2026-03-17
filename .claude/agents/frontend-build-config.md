@@ -65,6 +65,14 @@ Generate `package.json` with all frontend dependencies. The component library is
 
 Include all other dependencies: React, React DOM, React Router, Redux Toolkit, TanStack Query, React Hook Form, Zod, react-i18next, clsx, tailwind-merge, @duckdb/duckdb-wasm, etc.
 
+**Dependency Scanning (MANDATORY)**: After generating `package.json`, scan ALL generated source files (`src/frontend/**/*.{ts,tsx}`) for import statements referencing packages not yet in `package.json`. For each missing package:
+- If it is a re-export from `motadata-react-library` (e.g., `sonner` — the library re-exports `toast`), do NOT add it. Log a note.
+- Otherwise, add it to `dependencies` or `devDependencies` as appropriate.
+
+**Known transitive dependencies (do NOT add directly):**
+- `sonner` — re-exported as `toast`/`Toast` from `motadata-react-library`
+- `@radix-ui/*` — internal dependency of the library
+
 Include all devDependencies: Vite, TypeScript, ESLint, Prettier, Vitest, Playwright, @types/*, etc.
 
 **Local Library**: The component library resolves from `lib/motadata-react-library/` via the `file:` protocol — no remote authentication needed.
@@ -116,12 +124,13 @@ Strict mode with:
 - `"noUnusedParameters": true`
 - `"noFallthroughCasesInSwitch": true`
 - `"noUncheckedIndexedAccess": true`
-- `"exactOptionalPropertyTypes": true`
+- ~~`"exactOptionalPropertyTypes": true`~~ **OMIT this flag** — it causes widespread type errors with third-party libraries (React Hook Form, TanStack Query) that pass `undefined` to optional properties
 - `"forceConsistentCasingInFileNames": true`
 - `"moduleResolution": "bundler"`
 - `"target": "ES2022"`
 - `"jsx": "react-jsx"`
 - Path aliases: `"@/*": ["./src/frontend/*"]`
+- **REQUIRED**: Include `"src/frontend/types/*.d.ts"` in the `include` array to ensure `import.meta.env` types are recognized (via `vite-env.d.ts` with `/// <reference types="vite/client" />`)
 
 ### 4. Vite Configuration — `vite.config.ts`
 - React plugin (`@vitejs/plugin-react`)
@@ -132,7 +141,7 @@ Strict mode with:
   - `ui-library` — motadata-react-library (local: `lib/motadata-react-library/`)
   - Per-feature dynamic chunks via route-based code splitting
 - `rollup-plugin-visualizer` for bundle analysis (enabled via `ANALYZE=true` env var)
-- Vitest configuration:
+- Vitest configuration — use `/// <reference types="vitest" />` triple-slash directive at top of `vite.config.ts` to add the `test` property type, OR create a separate `vitest.config.ts` to avoid type conflicts between Vite and Vitest:
   - Environment: `jsdom`
   - Setup files: `src/frontend/test/setup.ts`
   - Coverage thresholds: branches 85%, functions 85%, lines 85%, statements 85%
@@ -149,7 +158,8 @@ Multi-stage build:
 
 **Stage 1 — Builder:**
 - Base: `node:20-alpine`
-- `npm ci` for reproducible installs
+- Copy `package.json`, `package-lock.json` (if exists), and `lib/` first for layer caching
+- **Handle library prepare scripts**: Use `npm install --ignore-scripts` to skip the library's `prepare: "husky"` script that fails in Docker (no `.git` directory). If `package-lock.json` exists, prefer `npm ci --ignore-scripts`.
 - `npm run build` to produce optimized dist
 
 **Stage 2 — Runtime:**
@@ -160,7 +170,12 @@ Multi-stage build:
   - Gzip compression for JS, CSS, HTML, JSON, SVG
   - Security headers (X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy)
   - Cache-Control: immutable for hashed assets, no-cache for `index.html`
-- Non-root user (`nginx` user)
+- Non-root user (`nginx` user) — **IMPORTANT**: Pre-create all nginx cache directories and chown to nginx user:
+  ```dockerfile
+  RUN mkdir -p /var/cache/nginx/client_temp /var/cache/nginx/proxy_temp /var/cache/nginx/fastcgi_temp /var/cache/nginx/uwsgi_temp /var/cache/nginx/scgi_temp && \
+      chown -R nginx:nginx /var/cache/nginx /var/log/nginx && \
+      sed -i 's|/var/run/nginx.pid|/tmp/nginx.pid|g' /etc/nginx/nginx.conf
+  ```
 - Health check: `curl -f http://localhost:80/health || exit 1`
 
 ### 7. CI Pipeline — `.github/workflows/frontend-ci.yml`
@@ -191,11 +206,11 @@ sonar.coverage.exclusions=**/*.test.*,**/*.spec.*,**/test/**
 ```
 
 ### 9. Guardrail Scripts — `scripts/guardrails/frontend/`
-Create a runner script and 9 individual guardrail scripts:
+Create a runner script and 11 individual guardrail scripts:
 
 | Script | Command | Pass/Fail |
 |---|---|---|
-| `frontend-guardrail-runner.sh` | Runs all 7 scripts, reports summary | FAIL if any script fails |
+| `frontend-guardrail-runner.sh` | Runs all guardrail scripts, reports summary | FAIL if any script fails |
 | `tsc-check.sh` | `npx tsc --noEmit` | FAIL on any type error |
 | `eslint-check.sh` | `npx eslint . --max-warnings 0` | FAIL on any error or warning |
 | `vitest-check.sh` | `npx vitest run` | FAIL on any test failure |
@@ -203,6 +218,8 @@ Create a runner script and 9 individual guardrail scripts:
 | `bundle-check.sh` | `npm run build`, parse output sizes | FAIL if JS >300KB or route >100KB gzipped |
 | `license-check.sh` | `npx license-checker --failOn 'GPL;AGPL;SSPL'` | FAIL on copyleft licenses |
 | `secret-scan.sh` | `gitleaks detect --source=src/frontend --no-git` | FAIL if secrets detected |
+| `import-check.sh` | Verify library imports against `dist/index.d.ts` exports | FAIL if any import name not found |
+| `i18n-check.sh` | Verify i18n keys used in code exist in translation JSONs | FAIL if keys missing |
 | `build-check.sh` | `npm run build` + verify dist/ | FAIL if build fails or dist/index.html missing |
 | `e2e-smoke-check.sh` | Playwright smoke with mocked APIs | FAIL if any smoke test fails |
 
@@ -387,6 +404,7 @@ echo "PASS: E2E smoke tests passed"
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/tailwind-cva-patterns` — Tailwind/PostCSS config awareness, `mdt-` prefix conventions
+- `/library-sop` — Library Tailwind preset pattern, CSS import path, transitive dependency rules
 
 ## Output Files
 - `package.json` — All frontend dependencies (runtime + dev)
@@ -416,6 +434,8 @@ echo "PASS: E2E smoke tests passed"
 - `docs/frontend/deployment-spec.md` — Backend/DevOps integration spec
 - `scripts/guardrails/frontend/build-check.sh` — Build verification guardrail
 - `scripts/guardrails/frontend/e2e-smoke-check.sh` — E2E smoke guardrail
+- `scripts/guardrails/frontend/import-check.sh` — Library import validation guardrail
+- `scripts/guardrails/frontend/i18n-check.sh` — i18n key cross-reference guardrail
 
 **Output size limit**: Each file MUST be under 200 lines.
 
