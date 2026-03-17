@@ -796,11 +796,19 @@ All rules from the Architecture phase (#1–#12) apply equally to frontend agent
 | ESLint, Prettier, TypeScript config | frontend-build-config | frontend-code-reviewer | Code quality tooling |
 | CI pipeline and Dockerfile | frontend-build-config | frontend-lead | Deployment artifacts |
 | Guardrail scripts (frontend) | frontend-build-config | frontend-code-reviewer | Automated quality gates |
+| Frontend project initialization | frontend-scaffolder | frontend-build-config | One-time setup, skips if exists |
+| Nginx & deployment configuration | frontend-build-config | frontend-scaffolder | Nginx, docker-compose, deployment-spec |
+| E2E test infrastructure | frontend-test-generator | frontend-build-config | Playwright config, mocks, fixtures, smoke tests |
+| Full E2E CI pipeline | frontend-build-config | frontend-test-generator | docker-compose.e2e.yml, e2e-full.yml |
 | Final frontend report | frontend-lead | ALL | Only writer of FRONTEND-REPORT.md |
 
 ### Frontend Wave Model
 
 ```
+Wave 0 (Project Setup — sequential, REQUIRED):
+  └── frontend-scaffolder   [REQUIRED] Project init, folder structure, entry points, providers
+                             Skips if project already initialized
+
 Wave 1 (Design Analysis — sequential/parallel):
   ├── ui-architect          [REQUIRED] Component hierarchy, routing, state strategy
   └── figma-analyzer        [OPTIONAL] Only if Figma link provided
@@ -810,7 +818,7 @@ Wave 2 (Foundation — parallel):
   ├── api-hook-generator    TypeScript types + TanStack Query hooks from OpenAPI
   ├── state-architect       Redux slices, DuckDB schemas, SyncManager config
   ├── i18n-generator        Translation infrastructure + string extraction
-  └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, guardrails
+  └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, nginx, deployment spec, guardrails
 
 Wave 3 (Implementation — parallel):
   ├── component-generator   Project-level components (missing from library)
@@ -818,11 +826,13 @@ Wave 3 (Implementation — parallel):
   ├── form-generator        React Hook Form + Zod form implementations
   └── websocket-handler     WebSocket connection setup (conditional — when story requires it)
 
-Wave 4 (Quality + Guardrails — parallel):
-  ├── frontend-test-generator   Unit (Vitest+RTL) + E2E (Playwright) tests
+Wave 4 (Quality + Build Verification + Guardrails — parallel then sequential):
+  ├── frontend-test-generator   Unit (Vitest+RTL) + E2E (Playwright) + smoke tests + mocks + fixtures
   ├── frontend-code-reviewer    Code review (7 categories, scored)
   ├── a11y-auditor              WCAG 2.1 AA accessibility audit
-  └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets
+  └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
+                                 build verification (vite build → dist/), E2E smoke (Playwright mocked),
+                                 import-check (library import validation), i18n-check (translation key cross-reference)
 
 Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
@@ -851,6 +861,7 @@ Wave 6 (Resolution):
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
 | `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
 | `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
+| `/library-sop` | Library SOP: export verification process (read dist/index.d.ts), import rules, Tailwind preset, hallucination prevention | ALL frontend agents that generate or review code |
 
 ### Frontend Directory Reference
 ```
@@ -896,7 +907,12 @@ docs/frontend/
   ├── missing-components-log.md — Components created that should be in library
   └── FRONTEND-REPORT.md        — Final synthesis (frontend-lead only)
 
-scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets)
+scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets, import-check, i18n-check)
+
+nginx.conf                          — Nginx SPA configuration (security headers, caching, proxy)
+docker-compose.frontend.yml         — Frontend-only Docker Compose
+docker-compose.e2e.yml              — Full-stack E2E Docker Compose (frontend + backend + DB + NATS)
+docs/frontend/deployment-spec.md    — Frontend deployment specification for backend/DevOps integration
 ```
 
 ---
