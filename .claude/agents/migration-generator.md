@@ -84,10 +84,12 @@ Each tenant gets its own PostgreSQL database. Migrations are applied to every te
 - Partial indexes for filtered queries (e.g., `WHERE status = 'active'`)
 - GIN indexes for JSONB columns
 
-### 7. Event Outbox Table (MANDATORY per service)
-Every service migration MUST include an event outbox table for reliable NATS event publishing:
+### 7. Event Outbox Table (MANDATORY per service — SERVICE-PREFIXED)
+Every service migration MUST include a **service-prefixed** event outbox table for reliable NATS event publishing. In database-per-tenant, all services share the same tenant database, so table names MUST be unique across services.
+
 ```sql
-CREATE TABLE outbox_events (
+-- Example for identity-service:
+CREATE TABLE identity_outbox_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     aggregate_type VARCHAR(100) NOT NULL,
     aggregate_id UUID NOT NULL,
@@ -96,9 +98,18 @@ CREATE TABLE outbox_events (
     published_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX idx_outbox_events_unpublished ON outbox_events (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_identity_outbox_unpublished ON identity_outbox_events (created_at) WHERE published_at IS NULL;
 ```
-This table supports the transactional outbox pattern for guaranteed event delivery via NATS JetStream.
+
+Service prefix mapping:
+- identity-service → `identity_outbox_events`
+- access-control-service → `access_ctrl_outbox_events`
+- org-structure-service → `org_outbox_events`
+- notification-service → `notif_outbox_events`
+- account-service → `account_outbox_events`
+- tenant-service → `tenant_outbox_events`
+
+**WARNING**: Do NOT use a generic `outbox_events` table name — this causes "relation already exists" errors when multiple services run migrations against the same tenant database.
 
 ### 8. Seed Data Requirements
 - System-level reference data (statuses, categories, priorities)
@@ -172,3 +183,28 @@ If you encounter an error that prevents completion:
 - `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
 - `/multi-tenancy-patterns` — Database-per-tenant isolation, tenant-aware connection routing
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, event outbox patterns
+- `/cross-service-migration-coordination` — Table name collisions, per-service migration tracking, outbox namespacing
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY.
+
+### LP-1: Service-Prefixed Outbox Tables (CRITICAL)
+In database-per-tenant, ALL services share the same tenant database. NEVER create a generic `outbox_events` table. Always prefix with service name. See section 7 above.
+
+**Why:** 6 services all created `outbox_events`, causing 5 "relation already exists" failures.
+
+### LP-2: Per-Service Migration Tracking Tables (CRITICAL)
+Each service MUST use `x-migrations-table=schema_migrations_<service>` with golang-migrate. Document this in your context summary so deployment-generator can generate the correct migration runner.
+
+**Why:** Shared `schema_migrations` table caused dirty version conflicts between services.
+
+### LP-3: Pre-Generation Collision Check
+Before writing migrations, list all existing tables across services:
+```bash
+grep -h "CREATE TABLE" src/services/*/migrations/*.up.sql 2>/dev/null | sort
+```
+If any table name you plan to create already exists, prefix it with the service name.
+
+### LP-4: DOWN Migration Table Names
+DOWN migrations must drop tables using the EXACT same name as the UP migration created them. If UP creates `identity_outbox_events`, DOWN must `DROP TABLE IF EXISTS identity_outbox_events CASCADE;`.

@@ -270,16 +270,16 @@ Verify test coverage includes all NATS-based inter-service communication pattern
 
 ### Pre-Run: Read Learned Patterns
 Before Step 1 (Read Implementation & Design Outputs), check if previous feedback exists:
-1. Read `docs/feedback/knowledge-base/` for patterns from prior runs
-2. Read `docs/feedback/improvement-plan.md` if it exists — look for testing-specific improvements
-3. Read any prompt patches in `docs/feedback/evolution/prompt-patches/` that target testing agents
+1. Read `.feedback/learning/knowledge-base/` for patterns from prior runs
+2. Read `.feedback/learning/improvement-plan.md` if it exists — look for testing-specific improvements
+3. Read any prompt patches in `.feedback/learning/evolution/prompt-patches/` that target testing agents
 4. Pass relevant learned patterns to agents when spawning them (e.g., "Previous runs found X — pay attention to Y")
 
 ### Post-Wave: Collect Telemetry
 After EACH wave completes (Steps 3–8), before proceeding to the next wave:
 1. Spawn `metrics-collector` with: `"Collect telemetry for testing phase, wave <N>. Run ID: <run_id>. Phase: testing."`
-2. Wait for metrics-collector to complete (it writes to `docs/metrics/agent-telemetry.jsonl`)
-3. Read the wave summary from `docs/metrics/wave-testing-<N>-summary.md`
+2. Wait for metrics-collector to complete (it writes to `.feedback/metrics/agent-telemetry.jsonl`)
+3. Read the wave summary from `.feedback/metrics/wave-testing-<N>-summary.md`
 4. If any agent scored below 0.5 quality AND retries remain, consider re-running that agent
 
 ### Post-Phase: Phase Retrospective

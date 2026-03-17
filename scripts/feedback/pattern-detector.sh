@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 echo "=== Pattern Detector ==="
-BACKPATCH="docs/feedback/backpatch-log.jsonl"
+BACKPATCH=".feedback/learning/backpatch-log.jsonl"
 DEFECTS="docs/testing/defects/defect-log.jsonl"
 
 if [ ! -f "$BACKPATCH" ] && [ ! -f "$DEFECTS" ]; then

@@ -73,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash scripts/feedback/evolution-runner.sh && echo 'Feedback pipeline complete' || echo 'FEEDBACK PIPELINE — check docs/feedback/evolution-pipeline-report.md'"
+            "command": "bash scripts/feedback/evolution-runner.sh && echo 'Feedback pipeline complete' || echo 'FEEDBACK PIPELINE — check .feedback/learning/evolution-pipeline-report.md'"
           }
         ]
       },

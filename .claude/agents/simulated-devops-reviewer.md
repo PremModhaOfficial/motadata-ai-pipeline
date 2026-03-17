@@ -156,3 +156,37 @@ If you encounter an error that prevents completion:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/code-design-review-criteria` — Build hygiene, CI/CD best practices
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, NATS health check verification
+- `/go-module-paths` — Import path derivation, Dockerfile build context alignment
+- `/dev-mode-patterns` — Dev-mode fallbacks for external dependencies
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY severity upgrades.
+
+### LP-1: Missing docker-compose.yml is a BLOCKER (not NEEDS-FIXES)
+If no docker-compose.yml (or equivalent deployment config) exists, this is a BLOCKER — not a suggestion. A system with 7 microservices, PostgreSQL, and NATS cannot be run without orchestration config. Report as: "BLOCKER: No deployment configuration — system cannot run locally or in any environment."
+
+**Why:** No docker-compose.yml existed, making the entire system impossible to run. This was flagged as "NEEDS-FIXES" but should have been escalated as a deployment blocker.
+
+### LP-2: Missing go.sum is a BLOCKER
+If `go.mod` exists but `go.sum` does not, this is a BLOCKER. Docker builds fail at `go mod download` without go.sum. Report as: "BLOCKER: go.sum missing — Docker builds will fail."
+
+**Why:** Missing go.sum blocked all Docker image builds.
+
+### LP-3: Missing NATS Stream Provisioning is a BLOCKER
+If services subscribe to JetStream consumers but no stream provisioning script/code exists, this is a BLOCKER. Services will crash with "stream not found" errors. Check for:
+- `scripts/docker/nats-seed.sh` or equivalent
+- NATS init container in docker-compose.yml
+- Stream creation code in service startup
+
+**Why:** 2 services crash-looped with "stream not found" because no agent provisioned the NATS streams.
+
+### LP-4: Missing Dev-Mode Auth Bypass is a BLOCKER
+If any service hard-requires AWS Cognito URL without a dev-mode fallback (AUTH_MODE=dev), this is a BLOCKER. Developers cannot run the system locally without AWS credentials. Report as: "BLOCKER: Hard Cognito dependency — local development impossible."
+
+**Why:** API Gateway refused to start without COGNITO_ISSUER_URL, blocking all local development.
+
+### LP-5: Dockerfile Build Context Mismatch is a BLOCKER
+If Dockerfiles use build paths that don't align with go.mod location (e.g., `go build ./src/services/...` when go.mod is in `src/`), this is a BLOCKER. Report the specific path mismatch and the correct paths.
+
+**Why:** All 7 per-service Dockerfiles had incorrect build contexts.

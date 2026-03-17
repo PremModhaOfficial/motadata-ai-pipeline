@@ -34,7 +34,8 @@ You take the detailed design outputs and coordinate specialist agents to produce
       "agents": {
         "sdk-implementor": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
         "migration-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
-        "build-config-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
+        "build-config-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
+        "deployment-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
       }
     },
     "wave2": {
@@ -109,6 +110,7 @@ Create agent team `implementation`. Create tasks with dependencies:
 - "SDK Package Implementation" → sdk-implementor
 - "Database Migration Generation" → migration-generator
 - "Build Configuration Generation" → build-config-generator
+- "Deployment Configuration Generation" → deployment-generator
 
 **Wave 2 (Per Service — sequential per service, services can be parallel):**
 For EACH service in the decomposition:
@@ -233,16 +235,16 @@ For conflict resolutions, add `"tags":["conflict-resolution"]`.
 
 ### Pre-Run: Read Learned Patterns
 Before Step 1 (Read Detailed Design Outputs), check if previous feedback exists:
-1. Read `docs/feedback/knowledge-base/` for patterns from prior runs
-2. Read `docs/feedback/improvement-plan.md` if it exists — look for implementation-specific improvements
-3. Read any prompt patches in `docs/feedback/evolution/prompt-patches/` that target implementation agents
+1. Read `.feedback/learning/knowledge-base/` for patterns from prior runs
+2. Read `.feedback/learning/improvement-plan.md` if it exists — look for implementation-specific improvements
+3. Read any prompt patches in `.feedback/learning/evolution/prompt-patches/` that target implementation agents
 4. Pass relevant learned patterns to agents when spawning them (e.g., "Previous runs found X — pay attention to Y")
 
 ### Post-Wave: Collect Telemetry
 After EACH wave completes (Steps 3, 4, 5, 6, 7), before proceeding to the next wave:
 1. Spawn `metrics-collector` with: `"Collect telemetry for implementation phase, wave <N>. Run ID: <run_id>. Phase: implementation."`
-2. Wait for metrics-collector to complete (it writes to `docs/metrics/agent-telemetry.jsonl`)
-3. Read the wave summary from `docs/metrics/wave-implementation-<N>-summary.md`
+2. Wait for metrics-collector to complete (it writes to `.feedback/metrics/agent-telemetry.jsonl`)
+3. Read the wave summary from `.feedback/metrics/wave-implementation-<N>-summary.md`
 4. If any agent scored below 0.5 quality AND retries remain, consider re-running that agent
 
 ### Post-Phase: Phase Retrospective
@@ -277,4 +279,46 @@ After Wave 2 (service implementation) completes, check whether any generated cod
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/guardrail-validation` — Automated quality checks, PASS/FAIL criteria
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/go-module-paths` — Import path derivation, build context alignment
+- `/dev-mode-patterns` — Dev-mode fallbacks for external dependencies
+- `/cross-service-migration-coordination` — Table name collisions, migration isolation
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY.
+
+### LP-1: Guardrails MUST NOT Be Deferred (CRITICAL)
+Wave 4 guardrail scripts MUST be executed — not marked as DEFERRED. If the Go toolchain is not available, install it (e.g., `go install`) or mark the entire phase as FAILED. A "CONDITIONAL PASS" with deferred compile checks is meaningless — it allowed 3 compilation-blocking bugs to ship.
+
+**Why:** `compile-check`, `lint-check`, `test-check`, and `coverage-check` were all DEFERRED because "Go toolchain not available". This masked import path errors, unused imports, and OTel version conflicts.
+
+### LP-2: DevOps Reviewer BLOCKERs Must Be Resolved
+When simulated-devops-reviewer reports BLOCKER or NEEDS-FIXES findings, the implementation-lead MUST ensure they are resolved in Wave 6 — not just documented as open questions. Key blockers that must be resolved:
+- Missing docker-compose.yml → assign to deployment-generator
+- Missing NATS stream provisioning → assign to deployment-generator
+- Missing go.sum → assign to build-config-generator
+- Missing dev-mode auth bypass → assign to code-generator
+
+**Why:** DevOps reviewer correctly flagged missing docker-compose.yml, missing go.sum, and deployment gaps — but findings were logged and ignored.
+
+### LP-3: Post-Wave-2 Compilation Gate (MANDATORY)
+After Wave 2 completes (all services generated), run this mandatory gate before proceeding to Wave 3:
+```bash
+cd src && go build ./...
+```
+If this fails, halt Wave 3 and assign fixes to code-generator. This single command catches import path errors, unused imports, and type mismatches across ALL services simultaneously.
+
+### LP-4: deployment-generator in Wave 1
+The `deployment-generator` agent MUST be included in Wave 1 alongside sdk-implementor, migration-generator, and build-config-generator. It generates:
+- docker-compose.yml (local dev stack)
+- NATS stream seeding scripts
+- Cross-service migration runner
+- Dev-mode environment configuration
+
+### LP-5: Post-Wave-1 go.sum Verification
+After Wave 1 completes, verify that `src/go.sum` exists. If build-config-generator wrote `go.mod` but not `go.sum`, this is a BLOCKER — assign it back for fix before proceeding.
+
+### LP-6: Pass Module Path to All Code-Generating Agents
+When spawning code-generator and sdk-implementor, always include this instruction:
+"Read src/go.mod first. The module path is `github.com/motadata/platform`. The module root is `src/`. Import paths must NOT include `src/` — use `platform/services/...` not `platform/src/services/...`."
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config

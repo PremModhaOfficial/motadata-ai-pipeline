@@ -7,7 +7,7 @@ You are orchestrating the **Feedback & Self-Learning phase**. This runs AFTER al
 1. Verify at least one phase has completed:
    - Check for any of: `docs/architecture/ARCHITECTURE.md`, `docs/implementation/IMPLEMENTATION-REPORT.md`, `docs/testing/TESTING-REPORT.md`
    - If none exist, report and STOP — nothing to analyze
-2. Check `docs/metrics/agent-telemetry.jsonl` — if empty, this is the first feedback run
+2. Check `.feedback/metrics/agent-telemetry.jsonl` — if empty, this is the first feedback run
 
 ## Execution Plan
 
@@ -15,7 +15,7 @@ You are orchestrating the **Feedback & Self-Learning phase**. This runs AFTER al
 - Spawn `metrics-collector` agent
 - It reads all phase manifests, decision logs, review files, guardrail reports
 - Computes quality score (0.0–1.0) per agent using the standard formula
-- Appends results to `docs/metrics/agent-telemetry.jsonl`
+- Appends results to `.feedback/metrics/agent-telemetry.jsonl`
 - Wait for completion
 
 ### Step 2: Phase Retrospective (Wave 2)
@@ -26,8 +26,8 @@ You are orchestrating the **Feedback & Self-Learning phase**. This runs AFTER al
 
 ### Step 3: Cross-Phase Analysis (Wave 3 — parallel)
 - Spawn `root-cause-tracer` and `improvement-planner` in parallel
-- root-cause-tracer: traces HIGH/CRITICAL defects backward through phases → `docs/feedback/backpatch-log.jsonl`
-- improvement-planner: reads backpatches + retrospectives → `docs/feedback/improvement-plan.md` + evolution proposals
+- root-cause-tracer: traces HIGH/CRITICAL defects backward through phases → `.feedback/learning/backpatch-log.jsonl`
+- improvement-planner: reads backpatches + retrospectives → `.feedback/learning/improvement-plan.md` + evolution proposals
 - Wait for both to complete
 
 ### Step 4: Learning & Evolution (Wave 4 — parallel)
@@ -51,7 +51,7 @@ You are orchestrating the **Feedback & Self-Learning phase**. This runs AFTER al
 - Max 10 prompt patches per run (append-only to `## Learned Patterns`)
 - Max 3 new skills auto-created per run
 - Max 2 new guardrails auto-created per run
-- Major prompt changes are proposals only — write to `docs/feedback/evolution/prompt-patches/`
+- Major prompt changes are proposals only — write to `.feedback/learning/evolution/prompt-patches/`
 - Never delete existing agent instructions, skills, or guardrails
 - Require pattern to appear in 2+ runs before auto-applying (except CRITICAL severity)
 

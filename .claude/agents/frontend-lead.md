@@ -281,17 +281,17 @@ Use the schema from AGENT-CREATION-GUIDE.md §10. For conflict resolutions, add 
 
 ### Pre-Run: Read Learned Patterns
 Before Step 1 (Read Requirements & Inputs), check if previous feedback exists:
-1. Read `docs/feedback/knowledge-base/agent-performance.jsonl` for frontend agent scores from prior runs
-2. Check `docs/feedback/baselines/quality-baselines.json` for frontend quality targets
-3. Read `docs/feedback/improvement-plan.md` if it exists — look for frontend-specific improvements
-4. Read any prompt patches in `docs/feedback/evolution/prompt-patches/frontend-lead.md` that target frontend agents
+1. Read `.feedback/learning/knowledge-base/agent-performance.jsonl` for frontend agent scores from prior runs
+2. Check `.feedback/learning/baselines/quality-baselines.json` for frontend quality targets
+3. Read `.feedback/learning/improvement-plan.md` if it exists — look for frontend-specific improvements
+4. Read any prompt patches in `.feedback/learning/evolution/prompt-patches/frontend-lead.md` that target frontend agents
 5. Pass relevant learned patterns to agents when spawning them (e.g., "Previous runs found X — pay attention to Y")
 
 ### Post-Wave: Collect Telemetry
 After EACH wave completes (Steps 3–8), before proceeding to the next wave:
 1. Spawn `metrics-collector` with: `"Collect telemetry for frontend phase, wave <N>. Run ID: <run_id>. Phase: frontend."`
-2. Wait for metrics-collector to complete (it writes to `docs/metrics/agent-telemetry.jsonl`)
-3. Read the wave summary from `docs/metrics/wave-frontend-<N>-summary.md`
+2. Wait for metrics-collector to complete (it writes to `.feedback/metrics/agent-telemetry.jsonl`)
+3. Read the wave summary from `.feedback/metrics/wave-frontend-<N>-summary.md`
 4. If any agent scored below 0.5 quality AND retries remain, consider re-running that agent
 5. Log lifecycle entries for wave completion in `docs/frontend/decisions/decision-log.jsonl`
 

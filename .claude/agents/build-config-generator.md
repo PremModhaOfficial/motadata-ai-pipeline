@@ -197,3 +197,35 @@ If you encounter an error that prevents completion:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/go-service-scaffold` — Go project structure, module layout, build patterns
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, CI NATS checks
+- `/go-module-paths` — Import path derivation, Dockerfile build context alignment
+- `/dev-mode-patterns` — Dev-mode fallbacks for external dependencies
+
+## Learned Patterns
+
+These patterns were learned from deployment failures in prior runs. They are MANDATORY.
+
+### LP-1: go.sum MUST Be Generated (CRITICAL)
+After writing `go.mod`, you MUST run `go mod tidy` to generate `go.sum`. Both files must exist for Docker builds to work. The Dockerfile does `COPY go.mod go.sum ./` — if go.sum is missing, the build fails.
+
+**Why:** Missing go.sum blocked all Docker builds in a prior run.
+
+### LP-2: Dockerfile Build Context Must Match go.mod Location (CRITICAL)
+If `go.mod` is at `src/go.mod`, the Docker build context MUST be `./src`. The Dockerfile should:
+- `COPY go.mod go.sum* ./` (copies src/go.mod)
+- `go build ./services/${SERVICE}/cmd/` (no `src/` prefix — we're already in src/)
+
+Do NOT set build context to repo root (`.`) when go.mod is in a subdirectory. If using per-service Dockerfiles, consider a unified `Dockerfile.services` with a `SERVICE` build arg.
+
+**Why:** All 7 per-service Dockerfiles assumed wrong build contexts, causing Docker builds to fail.
+
+### LP-3: Module Path in go.mod Must Be Verified
+The `module` directive in `go.mod` defines the import path prefix. Verify that the module path + relative file path correctly resolves to the actual file location. Use `/go-module-paths` skill.
+
+Example: If go.mod is at `src/go.mod` with `module github.com/motadata/platform`:
+- `src/services/api-gateway/` → import `github.com/motadata/platform/services/api-gateway/`
+- NOT `github.com/motadata/platform/src/services/api-gateway/`
+
+### LP-4: Deployment Configuration is Required
+Either generate `docker-compose.yml` yourself or verify that `deployment-generator` will produce it. A system with 7 microservices, PostgreSQL, and NATS cannot run without deployment configuration.
+
+**Why:** No docker-compose.yml existed, making the system impossible to run locally.

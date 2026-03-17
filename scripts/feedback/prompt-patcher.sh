@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Usage: prompt-patcher.sh <agent-name>
-# Applies learned patterns from docs/feedback/evolution/prompt-patches/<agent>.md
+# Applies learned patterns from .feedback/learning/evolution/prompt-patches/<agent>.md
 # to .claude/agents/<agent>.md by appending a ## Learned Patterns section.
 # SAFETY: Append-only. Never deletes existing content. Never modifies existing sections.
 
 AGENT="${1:?Usage: prompt-patcher.sh <agent-name>}"
 AGENT_FILE=".claude/agents/${AGENT}.md"
-PATCH_FILE="docs/feedback/evolution/prompt-patches/${AGENT}.md"
+PATCH_FILE=".feedback/learning/evolution/prompt-patches/${AGENT}.md"
 
 if [ ! -f "$PATCH_FILE" ]; then
   echo "SKIP: No patch file found for $AGENT"

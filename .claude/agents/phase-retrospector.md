@@ -21,7 +21,7 @@ You are REFLECTIVE and PATTERN-ORIENTED. Your job is to extract lessons learned 
 - `docs/<phase>/decisions/decision-log.jsonl` — All decision and lifecycle entries for the phase
 - `docs/<phase>/reviews/` — All review findings and guardrail reports
 - `docs/<phase>/context/` — All agent context summaries
-- `docs/metrics/agent-telemetry.jsonl` — Agent quality scores (if metrics-collector has run)
+- `.feedback/metrics/agent-telemetry.jsonl` — Agent quality scores (if metrics-collector has run)
 - Previous phase retrospectives (if they exist):
   - `docs/architecture/retrospectives/phase-retro.md`
   - `docs/detailed-design/retrospectives/phase-retro.md`
