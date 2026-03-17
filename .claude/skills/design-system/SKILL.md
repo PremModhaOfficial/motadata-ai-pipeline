@@ -17,12 +17,16 @@ Complete reference for the custom component library used across all frontend dev
 - When integrating forms with the library's Form components
 - Used by: ALL frontend agents
 
+## CRITICAL: Library SOP — Read Before Any Import
+
+Before generating ANY import from `motadata-react-library`, read `/library-sop` for the mandatory export verification process. Agents MUST read `lib/motadata-react-library/dist/index.d.ts` to verify every import name actually exists. The catalog below is a summary — the actual library source is the authoritative reference.
+
 ## Package Info
 
 - **Package:** `motadata-react-library`
 - **Source:** Local at `lib/motadata-react-library/` (resolved via `"file:lib/motadata-react-library"` in package.json)
 - **Import:** `import { Button, Dialog, Select } from 'motadata-react-library'`
-- **Styles:** `import 'motadata-react-library/styles.css'` (required once in app root)
+- **Styles:** `import 'motadata-react-library/styles.css'` (required once in app root — NOT source path)
 - **Utility:** `import { cn } from 'motadata-react-library'`
 
 ## Shared Types
@@ -62,7 +66,7 @@ For detailed props API and usage examples, see [reference/components.md](referen
 | | Radio | `RadioGroup, RadioGroupItem` | value, onValueChange, orientation |
 | | Switch | `MotadataSwitch` | checked, onCheckedChange |
 | | OTPInput | `OTPInput` | length, onComplete, inputType |
-| | Form | `Form, FormField, FormLabel, FormControl, FormMessage` | RHF integration |
+| | Form | `Form, FormField, FormLabel, FormControl, FormMessage` | RHF integration. **NO `FormItem` export exists — use `<div>` wrapper.** |
 | **Overlays** | Dialog | `Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose` | open, onOpenChange |
 | | Sheet | `Sheet, SheetContent` | side (top/bottom/left/right) |
 | | Popover | `Popover, PopoverTrigger, PopoverContent` | side, align, sideOffset |
@@ -161,3 +165,5 @@ Need a component?
 3. **Skipping `TooltipProvider` wrapper** — Tooltip requires `<TooltipProvider>` at the app root. Without it, tooltips silently fail to render.
 4. **Passing children to leaf components** — Components like `Input`, `Separator`, and `Skeleton` do not accept children. Use props (label, placeholder) instead.
 5. **Using monolithic props instead of composition** — Dialog, Sheet, Tabs, DropdownMenu all use sub-component composition. Passing JSX as props (title={<h2>...</h2>}) breaks the pattern.
+6. **Importing `FormItem` from the library** — `FormItem` does not exist. The library exports `Form, FormField, FormControl, FormLabel, FormMessage`. Use a plain `<div className="mdt-space-y-2">` wrapper between form fields. See `/library-sop` for the full verification process.
+7. **Adding `sonner` to package.json** — The `toast()` function and `Toast` component are re-exported from `motadata-react-library`. Adding sonner directly causes version conflicts. Import `{ Toast, toast }` from the library.

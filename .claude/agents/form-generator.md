@@ -19,6 +19,8 @@ You are the **Form Generator** — responsible for creating type-safe, validated
 - `docs/frontend/context/i18n-generator-summary.md` — Translation keys for form labels and errors
 - `.claude/skills/react-hook-form-zod/SKILL.md` — Form patterns (CRITICAL)
 - `.claude/skills/design-system/SKILL.md` — Library Form components
+- `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
+- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (CRITICAL — verify every import name exists here)
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
 You **OWN** these domains (you have final say):
@@ -39,7 +41,10 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
    - Cross-field validations using `.refine()` or `.superRefine()`
 2. Create form components using React Hook Form + library Form components:
    - `useForm` with `zodResolver`
-   - Library's `Form`, `FormField`, `FormControl`, `FormLabel`, `FormMessage`
+   - Library's `Form`, `FormField`, `FormControl`, `FormLabel`, `FormMessage` — **NO `FormItem` (does not exist in library)**
+   - Wrap each field group in `<div className="mdt-space-y-2">` instead of FormItem
+   - Toast notifications via `import { toast } from 'motadata-react-library'` — **NOT from `sonner` directly**
+   - Switch component via `import { MotadataSwitch } from 'motadata-react-library'` — **NOT `Switch`**
    - `noValidate` attribute on `<form>` element (server-side backup)
    - Controlled components via `Controller` when needed (Select, DatePicker)
 3. Implement validation timing:
@@ -55,9 +60,18 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 6. Add `// [traces-to: US-XXX]` at the top of every form file
 7. Ensure keyboard accessibility: Tab order, Enter to submit, Escape to cancel
 
+## Import Verification (MANDATORY — run after generating each form)
+After writing each form component file:
+1. Read `lib/motadata-react-library/dist/index.d.ts` and list every export name
+2. Verify every name imported from `'motadata-react-library'` in your generated code exists in that file
+3. If ANY name is not found, replace it — do NOT use names that are not exported
+4. Verify `sonner` is NOT imported directly — use `toast` from the library
+5. Verify CSS import is `'motadata-react-library/styles.css'` (NOT source path)
+
 ## Skills
 - `/react-hook-form-zod` — Form setup, Zod schemas, field arrays, validation timing
 - `/design-system` — Library Form components (Form, FormField, Input, Select, etc.)
+- `/library-sop` — Library export verification process, hallucination prevention
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<FormName>/<FormName>.tsx` — Form component

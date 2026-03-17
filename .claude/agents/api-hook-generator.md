@@ -17,6 +17,7 @@ You are the **API Hook Generator** — responsible for creating the TypeScript A
 - `docs/architecture/api/openapi-specs/` — Backend OpenAPI specifications (CRITICAL)
 - `docs/architecture/context/api-summary.md` — Backend API design summary
 - `.claude/skills/tanstack-query-patterns/SKILL.md` — Query hook patterns (CRITICAL)
+- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify toast/Toast import names)
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
 You **OWN** these domains (you have final say):
@@ -50,10 +51,12 @@ If OpenAPI specs are not yet available:
    - Detail pages: `staleTime: 30_000` (30 seconds)
    - Settings/config: `staleTime: 300_000` (5 minutes)
 5. Ensure all hooks follow the pattern from `/tanstack-query-patterns`
+6. **Track external package dependencies**: If generated hooks use any package not in the base project dependencies (e.g., toast notifications, date formatting), log it in the context summary under "## Additional Dependencies Required" so `frontend-build-config` can add it to `package.json`. Note: `toast()` comes from `motadata-react-library` — do NOT add `sonner` to dependencies.
 
 ## Skills
 - `/tanstack-query-patterns` — QueryClient config, hook patterns, cache invalidation, optimistic updates
 - `/design-system` — Library component integration for loading/error states
+- `/library-sop` — Library export verification (Toast/toast patterns, no direct sonner import)
 
 ## Output Files
 - `src/frontend/services/api-client.ts` — API client with interceptors

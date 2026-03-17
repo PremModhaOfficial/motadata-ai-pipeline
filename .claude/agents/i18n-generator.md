@@ -46,6 +46,14 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 5. Ensure `common.json` has shared strings (Save, Cancel, Delete, etc.)
 6. Verify every user-facing string has both English and Hindi translations
 7. Set up namespace lazy loading for feature routes
+8. **Post-generation key cross-reference**: After generating translation files, verify consistency:
+   a. Every key in English JSON has a corresponding key in Hindi JSON (and vice versa)
+   b. No orphaned keys (keys in JSON not referenced in any component)
+   c. No missing keys (keys referenced in components via `t()` not present in JSON)
+9. **Namespace loading verification**: For each feature namespace:
+   a. Verify the namespace JSON file exists at `public/locales/en/<namespace>.json`
+   b. Verify the route/page that uses `useTranslation('<namespace>')` has a corresponding `Suspense` boundary for the lazy-loaded namespace
+   c. Document namespace-to-route mapping in context summary
 
 ## Skills
 - `/i18n-patterns` — Translation key naming, pluralization, date/number formatting, lazy loading
@@ -70,6 +78,8 @@ Contents:
 - Translation key naming convention used
 - Lazy loading configuration
 - Common keys added
+- Namespace-to-route mapping (which page loads which namespace)
+- Cross-reference validation results (any mismatches found)
 
 If this is a re-run, add a `## Revision History` section.
 

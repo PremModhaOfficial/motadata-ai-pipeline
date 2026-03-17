@@ -66,7 +66,7 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
     },
     "wave4": {
       "status": "pending",
-      "guardrails": { "build-check": null, "e2e-smoke-check": null, "tsc-check": null, "eslint-check": null, "vitest-check": null, "coverage-check": null, "bundle-check": null, "license-check": null, "secret-scan": null },
+      "guardrails": { "build-check": null, "e2e-smoke-check": null, "tsc-check": null, "eslint-check": null, "vitest-check": null, "coverage-check": null, "bundle-check": null, "license-check": null, "secret-scan": null, "import-check": null, "i18n-check": null },
       "agents": {
         "frontend-test-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
         "frontend-code-reviewer": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
@@ -140,8 +140,9 @@ Before spawning Wave 1 agents, ensure the frontend project is initialized:
    d. Wait for completion. Update manifest with status and outputs.
    e. **On failure**: If `retries` < 1, retry once. This is REQUIRED — if it fails twice, HALT.
 3. After `frontend-scaffolder` completes, verify `package.json` exists.
-4. If `node_modules/` does not exist, run `npm install`.
-5. Update manifest: set `wave0.status` to `"completed"`.
+4. **Stale cleanup**: Check for and remove `src/frontend/src/` if it exists (stale artifact from previous runs that causes duplicate file conflicts).
+5. If `node_modules/` does not exist, run `npm install --ignore-scripts` (prevents library's husky prepare script from failing).
+6. Update manifest: set `wave0.status` to `"completed"`.
 
 ### Step 3: Spawn Wave 1
 1. Update manifest: set `wave1.status` to `"in-progress"`.
@@ -178,6 +179,19 @@ Monitor inbox for:
 3. Spawn needed agents. Mark unneeded agents as `"skipped"`.
 4. **Spawn order**: `component-generator` first (page-generator may depend on its output), then others in parallel.
 5. Wait for completion. Update manifest.
+
+### Step 6.5: Post-Implementation Type Check & Stale Cleanup
+After Wave 3 completes, before spawning Wave 4:
+1. **Stale cleanup**: Remove `src/frontend/src/` if it exists (stale artifact from previous runs)
+2. **Cross-reference validation**: Verify `index.html` references the correct entry point file
+3. Run `npx tsc --noEmit` to catch TypeScript errors early
+4. If type errors exist:
+   a. **Library import errors** (name not found in `motadata-react-library`) → send to the originating Wave 3 agent with instruction to read `lib/motadata-react-library/dist/index.d.ts` for the actual export list
+   b. **Cross-file reference errors** (cannot find exported member) → send to the agent that wrote the importing file with the actual export list from the source file
+   c. **Missing type declaration errors** (`import.meta.env`, vitest globals) → send to `frontend-scaffolder` or `frontend-build-config`
+   d. Re-run affected agents with the error details (max 1 retry per agent)
+   e. Re-run `npx tsc --noEmit` to verify fixes
+5. If tsc passes or errors remain after retry, log status and proceed to Wave 4
 
 ### Step 7: Spawn Wave 4
 1. Update manifest: set `wave4.status` to `"in-progress"`.
@@ -266,6 +280,7 @@ Use the schema from AGENT-CREATION-GUIDE.md §10. For conflict resolutions, add 
 - `/context-summary-writing` — Context summary format, 200-line limit
 - `/multi-tenancy-patterns` — Tenant context in frontend (headers, routing)
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/library-sop` — Library export verification process (for diagnosing import errors in Step 6.5)
 
 ## Feedback Integration
 

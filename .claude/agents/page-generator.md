@@ -23,6 +23,8 @@ You are the **Page Generator** — responsible for assembling complete pages fro
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns
 - `.claude/skills/react-router-patterns/SKILL.md` — Routing patterns
 - `.claude/skills/duckdb-patterns/SKILL.md` — DuckDB query integration
+- `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL)
+- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify every import name)
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
 You **OWN** these domains (you have final say):
@@ -56,11 +58,19 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 6. Keep page files under 200 lines — extract sections into child components
 7. Ensure multi-tenancy: tenant_id in every DuckDB query, tenant header in API calls
 
+## Cross-Reference Verification (MANDATORY — run after generating each page)
+After writing each page component:
+1. **Library imports**: Read `lib/motadata-react-library/dist/index.d.ts` and verify every imported name exists
+2. **Project imports**: For every import from `@/features/*/store/*` or `@/features/*/services/*`, read the source file and verify the exported name matches exactly
+3. **Package imports**: If using any package not in `package.json`, flag it in your context summary under "## Additional Dependencies Required"
+4. **i18n namespaces**: Verify every `useTranslation('ns')` call has a matching `public/locales/en/<ns>.json` file
+
 ## Skills
 - `/react-component-patterns` — Composition, Suspense, lazy loading, ErrorBoundary
 - `/react-router-patterns` — Route config, nested layouts, guards, lazy routes
 - `/duckdb-patterns` — Client-side queries, listing page integration
 - `/design-system` — Library components for composition
+- `/library-sop` — Library export verification process, hallucination prevention
 - `/multi-tenancy-patterns` — Tenant context in frontend
 
 ## Output Files

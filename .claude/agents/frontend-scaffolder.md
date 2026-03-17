@@ -75,12 +75,19 @@ If `frontend-build-config`'s output is not yet available when you start:
    - `src/frontend/store/root-reducer.ts` — Root reducer combining slices
    - `src/frontend/styles/globals.css` — Tailwind directives (`@tailwind base/components/utilities`) with `mdt-` prefix
    - `src/frontend/test/setup.ts` — Vitest setup file with RTL cleanup, axe-core setup
-   - `src/frontend/types/env.d.ts` — Vite environment variable types
+   - `src/frontend/types/env.d.ts` — Vite environment variable types. **MUST include `/// <reference types="vite/client" />` directive** — without it, TypeScript will not recognize `import.meta.env`
    - `src/frontend/types/global.d.ts` — Global type declarations
-9. **Create `tailwind.config.ts`**: Tailwind config with `mdt-` prefix, content paths, dark mode `class` strategy
+9. **Create `tailwind.config.ts`**: Tailwind config with `mdt-` prefix, content paths, dark mode `class` strategy. **CRITICAL**: Must use the library's tailwind config as a preset to inherit semantic color tokens:
+   ```typescript
+   import libraryConfig from 'motadata-react-library/tailwind.config';
+   export default { presets: [libraryConfig], prefix: 'mdt-', content: [...], darkMode: 'class' } satisfies Config;
+   ```
+   Without the preset, semantic tokens (`mdt-bg-background`, `mdt-text-foreground`, `mdt-border-border`, etc.) will not resolve.
 10. **Create `postcss.config.js`**: PostCSS config with `tailwindcss` and `autoprefixer`
 11. **Create `.env.example`**: Template with required env vars (`VITE_API_BASE_URL`, `VITE_WS_URL`, etc.) — NO actual secrets
 12. **Verify library**: Confirm `lib/motadata-react-library/` exists. If not, log a BLOCKER decision entry and fail immediately via the On Failure protocol
+13. **Stale directory cleanup**: Before creating the folder structure, check for and remove any stale `src/frontend/src/` directory (artifact from previous runs that creates duplicate files and conflicting imports)
+14. **Library husky handling**: When running `npm install`, use `--ignore-scripts` flag to prevent the library's `prepare: "husky"` script from failing (there is no `.git` directory inside the library package)
 
 ## Skills
 - `/decision-logging` — Decision & lifecycle log format
@@ -91,6 +98,7 @@ If `frontend-build-config`'s output is not yet available when you start:
 - `/tanstack-query-patterns` — QueryClient configuration
 - `/react-router-patterns` — Route configuration patterns
 - `/tailwind-cva-patterns` — Tailwind config with `mdt-` prefix
+- `/library-sop` — Library CSS import path, Tailwind preset pattern, husky handling
 - `/duckdb-patterns` — DuckDB WASM init patterns
 
 ## Output Files

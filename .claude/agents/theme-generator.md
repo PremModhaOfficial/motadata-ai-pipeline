@@ -40,10 +40,12 @@ If `figma-analyzer`'s output is not yet available when you start:
 4. Extend Tailwind config if the story requires tokens beyond the library's defaults
 5. Ensure all generated tokens use the `mdt-` prefix convention
 6. Verify semantic tokens auto-adapt to dark mode — only add explicit `dark:` overrides when necessary
+7. **Verify Tailwind preset inheritance**: Confirm that `tailwind.config.ts` uses the library's config as a preset (e.g., `presets: [libraryConfig]`). Without it, the library's semantic color tokens (primary, secondary, destructive, muted, accent, etc.) will NOT be available in Tailwind utility classes. If the config doesn't include the preset, add it.
 
 ## Skills
 - `/tailwind-cva-patterns` — Semantic color tokens, dark mode patterns, spacing scale
 - `/design-system` — Library theme structure, available tokens
+- `/library-sop` — Library Tailwind preset pattern, semantic color token list
 
 ## Output Files
 - `src/frontend/styles/theme-overrides.css` — CSS variable overrides (if needed)
