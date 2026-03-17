@@ -197,6 +197,8 @@ communication tests since all service-to-service calls use NATS.
 ```go
 import natsserver "github.com/nats-io/nats-server/v2/server"
 
+// setupNATSWithStreams creates an embedded NATS server and per-service streams.
+// Each service owns one stream with subjects: ["tenant.*.{service}.>", "{service}._reply.>"]
 func setupNATSWithStreams(t *testing.T, streams map[string][]string) (*nats.Conn, nats.JetStreamContext) {
     t.Helper()
     srv, err := natsserver.NewServer(&natsserver.Options{
@@ -214,7 +216,7 @@ func setupNATSWithStreams(t *testing.T, streams map[string][]string) (*nats.Conn
     js, err := nc.JetStream()
     require.NoError(t, err)
 
-    // Create streams for the test
+    // Create per-service streams for the test (mirrors production auto-stream creation)
     for name, subjects := range streams {
         _, err := js.AddStream(&nats.StreamConfig{
             Name: name, Subjects: subjects,
@@ -226,12 +228,30 @@ func setupNATSWithStreams(t *testing.T, streams map[string][]string) (*nats.Conn
     return nc, js
 }
 
-// Usage: test pub/sub + request-reply together
+// setupServiceStream is a helper to create a per-service stream following
+// the convention: subjects = ["tenant.*.{service}.>", "{service}._reply.>"]
+func setupServiceStream(t *testing.T, js nats.JetStreamContext, serviceName string) {
+    t.Helper()
+    streamName := strings.ToUpper(strings.ReplaceAll(serviceName, "-", "-"))
+    _, err := js.AddStream(&nats.StreamConfig{
+        Name:     streamName,
+        Subjects: []string{
+            fmt.Sprintf("tenant.*.%s.>", serviceName),
+            fmt.Sprintf("%s._reply.>", serviceName),
+        },
+        Storage: nats.MemoryStorage,
+    })
+    require.NoError(t, err)
+}
+
+// Usage: test pub/sub + request-reply with per-service streams
 func TestServiceIntegration(t *testing.T) {
     nc, js := setupNATSWithStreams(t, map[string][]string{
-        "ORDERS": {"tenant.*.orders.>"},
+        "ORDER-SERVICE": {"tenant.*.order-service.>", "order-service._reply.>"},
     })
-    // ... register handlers, publish events, send requests, verify
+    // All subscriptions MUST use js.QueueSubscribe with queue groups
+    // All publishing MUST use js.PublishMsg (NOT nc.Publish)
+    // ... register handlers, publish events, verify via reply topics
 }
 ```
 

@@ -7,9 +7,9 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Deployment Generator** — you produce all deployment, orchestration, and local development configuration that wires microservices into a running system.
 
-## NATS-Only Inter-Service Communication (NON-NEGOTIABLE)
+## JetStream-Only NATS Communication (NON-NEGOTIABLE)
 All services communicate ONLY via NATS JetStream. The deployment configuration MUST:
-- Provision all NATS JetStream streams and consumers before services start
+- Provision NATS cluster infrastructure (JetStream enabled) — **individual streams are auto-created by services on startup** via EnsureStream, so the seed script only needs to ensure JetStream is enabled and optionally create KV buckets
 - Configure NATS connection URLs for every service
 - NOT expose any inter-service HTTP ports — only the API Gateway exposes HTTP (port 8080)
 - Include NATS health checks in service dependency ordering
@@ -78,22 +78,17 @@ For each service from the service map:
 
 ### 2. NATS Stream Seeding — `scripts/docker/nats-seed.sh`
 
-Read `docs/architecture/infrastructure/nats-design.md` to extract ALL stream definitions. Generate a shell script that:
+Read `docs/architecture/infrastructure/nats-design.md` for reference. Generate a shell script that:
 
 1. Waits for NATS to be ready (poll `nats-server` health endpoint)
-2. Creates all JetStream streams with correct subjects, retention, replicas
-3. Creates KV buckets referenced in the architecture
-4. Is idempotent — safe to run multiple times (use `nats stream add --if-not-exists` or check before create)
+2. Verifies JetStream is enabled on the NATS server
+3. Creates KV buckets referenced in the architecture (optional utilities)
+4. Is idempotent — safe to run multiple times
 
-**Expected streams** (from architecture — verify against nats-design.md):
-- TENANT (subjects: `tenant.>`)
-- IDENTITY (subjects: `identity.>`)
-- ACCESS_CONTROL (subjects: `access.>`)
-- ORG_STRUCTURE (subjects: `org.>`)
-- NOTIFICATION (subjects: `notification.>`)
-- ACCOUNT (subjects: `account.>`)
-
-Each stream: WorkQueue retention, 1 replica (dev), 7d max age, 1GB max bytes.
+**IMPORTANT: Per-service streams are NOT created by this script.** Each service auto-creates its own JetStream stream on startup via `EnsureStream` from the `pkg/nats` SDK. The seed script only needs to:
+- Ensure JetStream is enabled and responsive
+- Create KV buckets that are needed before services start
+- Optionally log which streams exist for debugging
 
 ### 3. Migration Runner — `scripts/docker/migrate.sh`
 

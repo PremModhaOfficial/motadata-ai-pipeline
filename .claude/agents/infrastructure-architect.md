@@ -33,13 +33,20 @@ If `api-designer`'s NATS subject design is not yet available:
 - Design stream/consumer config based on the decomposition summary's event flows
 - Mark subject-dependent decisions as `<!-- ASSUMPTION — pending api-designer confirmation -->`
 
-## NON-NEGOTIABLE: NATS-Only Inter-Service Communication
-NATS JetStream is the sole inter-service transport. **No HTTP between services. No gRPC anywhere.** Do NOT design gRPC load balancing or HTTP routing between services. All inter-service traffic flows through NATS. Use Kubernetes NetworkPolicy for pod-level network isolation and cert-manager for TLS certificates.
+## NON-NEGOTIABLE: JetStream-Only NATS Communication
+NATS JetStream is the sole inter-service transport. **No HTTP between services. No gRPC anywhere. No core NATS** — only JetStream APIs. Do NOT design gRPC load balancing or HTTP routing between services. All inter-service traffic flows through JetStream streams.
+
+Key infrastructure implications of the per-service stream model:
+- **Per-service streams**: Each service owns one JetStream stream, auto-created on startup via EnsureStream
+- **Infrastructure provisions NATS cluster only** — individual streams are NOT pre-provisioned by infrastructure
+- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{action}`
+- **All subscribers use queue groups** — infrastructure must support queue group consumers
+- Use Kubernetes NetworkPolicy for pod-level network isolation and cert-manager for TLS certificates
 
 ## Responsibilities
 1. Design AWS EKS cluster topology (node groups, instance types, autoscaling policies, spot vs on-demand)
 2. Design Kubernetes networking (NetworkPolicy for pod isolation, cert-manager for TLS certificates, Ingress/Gateway API for external traffic routing)
-3. Design NATS JetStream deployment as the sole inter-service transport (cluster sizing, stream definitions, consumer configurations, retention policies, per-tenant stream isolation)
+3. Design NATS JetStream deployment as the sole inter-service transport (cluster sizing, retention policies). Note: per-service streams are auto-created by services on startup via EnsureStream — infrastructure only provisions the NATS cluster itself, not individual streams
 4. Design PostgreSQL deployment (RDS vs Aurora, read replicas, connection pooling with PgBouncer)
 5. Design Redis/Valkey deployment (ElastiCache, cluster mode, eviction policies)
 6. Design networking (VPC layout, subnets, security groups, NACLs, NAT gateways, ingress)
@@ -52,7 +59,7 @@ NATS JetStream is the sole inter-service transport. **No HTTP between services. 
 ## Output Files
 - `docs/architecture/infrastructure/eks-topology.md`
 - `docs/architecture/infrastructure/networking.md`
-- `docs/architecture/infrastructure/nats-design.md` — Streams, consumers, subjects, retention, per-tenant isolation
+- `docs/architecture/infrastructure/nats-design.md` — NATS cluster topology, per-service stream model (auto-created by services), subject naming convention, retention defaults, queue group policy
 - `docs/architecture/infrastructure/observability.md` — Full OTel pipeline design
 - `docs/architecture/infrastructure/cost-estimate.md` — Monthly cost breakdown
 - `docs/architecture/infrastructure/terraform-skeleton/` — Module structure with README
@@ -66,7 +73,7 @@ Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
 Contents:
 - EKS node group specs and autoscaling ranges
-- NATS JetStream stream definitions and subject hierarchy
+- NATS cluster topology and per-service stream model (streams auto-created by services)
 - Network topology overview (VPC CIDR, subnet layout)
 - Key infrastructure constraints that affect other agents
 - Any assumptions pending confirmation (clearly marked)

@@ -128,8 +128,9 @@ type SideEffect func(ctx context.Context, entity Entity, from, to State) error
 | Completed -> Archived   | PublishEntityArchived, FinalizeAuditTrail               |
 | Completed -> Active     | RestartDeadlineTimer, PublishEntityReopened, NotifyOwner |
 
-Side effects publish domain events to NATS JetStream on subject pattern:
-`tenant.{tenant_id}.{entity_type}.{event_type}`
+Side effects publish domain events via JetStream `js.PublishMsg` (core NATS
+`nc.Publish` is FORBIDDEN) on subject pattern:
+`tenant.{tenant_id}.{service}.{entity_type}.{event_type}`
 
 ---
 
@@ -214,7 +215,7 @@ CREATE TABLE workflow_definitions (
 ### Loading and Caching
 
 - Load workflow definition on first use per tenant, cache in memory
-- Invalidate cache on NATS event `tenant.{tenant_id}.workflow.updated`
+- Invalidate cache on JetStream event `tenant.{tenant_id}.{service}.workflow.updated`
 - Use read-through cache pattern with TTL fallback (5 min)
 - Never serve stale definitions for guard evaluation
 

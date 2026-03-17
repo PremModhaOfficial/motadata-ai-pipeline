@@ -155,14 +155,16 @@ intercept and assert on events triggered by HTTP requests.
 func TestCreateOrderTriggersNotification(t *testing.T) {
     client := NewAPIClient(baseURL, adminToken, tenantAID)
 
-    // Subscribe to NATS to intercept downstream events
+    // Subscribe to NATS JetStream to intercept downstream events
     nc, _ := nats.Connect(envOrDefault("TEST_NATS_URL", "nats://localhost:4222"))
     t.Cleanup(nc.Close)
     js, _ := nc.JetStream()
 
+    // Use JetStream QueueSubscribe with queue group (mandatory)
     var receivedEvent atomic.Value
-    sub, err := js.Subscribe(
-        fmt.Sprintf("tenant.%s.orders.created", tenantAID),
+    sub, err := js.QueueSubscribe(
+        fmt.Sprintf("tenant.%s.order-service.order.created", tenantAID),
+        "e2e-test-group",
         func(msg *nats.Msg) {
             receivedEvent.Store(string(msg.Data))
             msg.Ack()

@@ -91,20 +91,25 @@ For each service's PostgreSQL repository adapter:
 - Test foreign key violation → verify appropriate error
 - Test connection failure handling → verify graceful degradation
 
-### 3. NATS Publisher/Subscriber Tests
-For each service's NATS adapter:
+### 3. NATS JetStream Publisher/Subscriber Tests (JetStream ONLY — no core NATS)
+For each service's NATS adapter. ALL tests MUST use JetStream APIs — core NATS (`nc.Publish`, `nc.Subscribe`, `nc.Request`) is FORBIDDEN:
 
-**Publish/Subscribe flow**:
-- Publish event → subscribe → verify event received with correct payload
+**Per-service stream creation**:
+- Test EnsureStream creates the service's stream on startup
+- Test idempotent stream creation (second call is a no-op)
+
+**JetStream Publish/QueueSubscribe flow**:
+- Publish event via JetStream → QueueSubscribe with queue group → verify event received with correct payload
+- Verify ALL subscribers use queue groups (no bare subscriptions)
 - Verify CloudEvents envelope structure
-- Verify tenant-scoped subject construction (e.g., `tenant.<id>.service.event`)
+- Verify tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
 
-**Request-Reply**:
-- Send request → verify reply received with correct payload
+**ReplyRouter Request-Reply**:
+- Send request via ReplyRouter → verify reply received with correct payload via reply topic
 - Test timeout handling → verify graceful timeout error
 
 **Tenant subject filtering**:
-- Subscribe to Tenant A subject → publish Tenant A and Tenant B events → verify only Tenant A received
+- QueueSubscribe to Tenant A subject → publish Tenant A and Tenant B events → verify only Tenant A received
 
 **Message serialization**:
 - Test JSON serialization/deserialization round-trip

@@ -144,16 +144,17 @@ test NATS subscription handlers and request-reply responders.
 func TestOrderCreatedHandler(t *testing.T) {
     nc, js := setupNATS(t)
 
-    // Create stream
+    // Create per-service stream (mirrors production auto-stream creation)
     _, err := js.AddStream(&nats.StreamConfig{
-        Name:     "ORDERS",
-        Subjects: []string{"tenant.*.orders.>"},
+        Name:     "ORDER-SERVICE",
+        Subjects: []string{"tenant.*.order-service.>", "order-service._reply.>"},
+        Storage:  nats.MemoryStorage,
     })
     require.NoError(t, err)
 
-    // Register handler under test
+    // Register handler under test via JetStream QueueSubscribe (mandatory queue group)
     var received atomic.Bool
-    sub, err := js.QueueSubscribe("tenant.*.orders.created", "test-group",
+    sub, err := js.QueueSubscribe("tenant.*.order-service.order.created", "order-service",
         func(msg *nats.Msg) {
             received.Store(true)
             msg.Ack()
@@ -163,9 +164,14 @@ func TestOrderCreatedHandler(t *testing.T) {
     require.NoError(t, err)
     t.Cleanup(func() { _ = sub.Drain() })
 
-    // Publish test message
-    _, err = js.Publish("tenant.test-tenant.orders.created",
-        []byte(`{"id":"order-1","tenant_id":"test-tenant"}`))
+    // Publish test message via JetStream (NOT core NATS nc.Publish)
+    pubMsg := &nats.Msg{
+        Subject: "tenant.test-tenant.order-service.order.created",
+        Data:    []byte(`{"id":"order-1","tenant_id":"test-tenant"}`),
+        Header:  nats.Header{},
+    }
+    pubMsg.Header.Set("Tenant-ID", "test-tenant")
+    _, err = js.PublishMsg(pubMsg)
     require.NoError(t, err)
 
     // Wait for handler to process
@@ -173,25 +179,67 @@ func TestOrderCreatedHandler(t *testing.T) {
 }
 ```
 
-### NATS Request-Reply Handler Testing
+### NATS JetStream Request-Reply Handler Testing
+
+Request-reply uses the JetStream reply topic pattern, not core NATS
+`nc.Request`/`msg.Respond`. The requester publishes with a `Reply-Subject`
+header, and the responder publishes the response to that subject.
 
 ```go
 func TestGetOrderQueryHandler(t *testing.T) {
-    nc, _ := setupNATS(t)
+    nc, js := setupNATS(t)
 
-    // Register request-reply handler
-    sub, err := nc.Subscribe("tenant.*.order.query.get_by_id", func(msg *nats.Msg) {
-        resp := `{"id":"order-1","status":"active"}`
-        _ = msg.Respond([]byte(resp))
+    // Create per-service streams for the test
+    _, err := js.AddStream(&nats.StreamConfig{
+        Name:     "ORDER-SERVICE",
+        Subjects: []string{"tenant.*.order-service.>", "order-service._reply.>"},
+        Storage:  nats.MemoryStorage,
     })
+    require.NoError(t, err)
+
+    // Register request-reply handler via JetStream QueueSubscribe
+    sub, err := js.QueueSubscribe("tenant.*.order-service.query.get_by_id", "order-service",
+        func(msg *nats.Msg) {
+            replySubject := msg.Header.Get("Reply-Subject")
+            resp := &nats.Msg{
+                Subject: replySubject,
+                Data:    []byte(`{"id":"order-1","status":"active"}`),
+                Header:  nats.Header{},
+            }
+            _, _ = js.PublishMsg(resp) // Reply via JetStream, NOT msg.Respond
+            msg.Ack()
+        },
+        nats.Durable("test-query-handler"), nats.ManualAck(),
+    )
     require.NoError(t, err)
     t.Cleanup(func() { _ = sub.Drain() })
 
-    // Send request and verify reply
-    reply, err := nc.Request("tenant.test-tenant.order.query.get_by_id",
-        []byte(`{"order_id":"order-1"}`), 2*time.Second)
+    // Subscribe to reply subject to capture response
+    var reply atomic.Value
+    replySub, err := js.QueueSubscribe("order-service._reply.>", "test-reply",
+        func(msg *nats.Msg) {
+            reply.Store(msg)
+            msg.Ack()
+        },
+        nats.Durable("test-reply-consumer"), nats.ManualAck(),
+    )
     require.NoError(t, err)
-    assert.Contains(t, string(reply.Data), "order-1")
+    t.Cleanup(func() { _ = replySub.Drain() })
+
+    // Publish request with Reply-Subject header
+    reqMsg := &nats.Msg{
+        Subject: "tenant.test-tenant.order-service.query.get_by_id",
+        Data:    []byte(`{"order_id":"order-1"}`),
+        Header:  nats.Header{},
+    }
+    reqMsg.Header.Set("Reply-Subject", "order-service._reply.test-correlation-id")
+    _, err = js.PublishMsg(reqMsg)
+    require.NoError(t, err)
+
+    // Wait for reply
+    require.Eventually(t, func() bool { return reply.Load() != nil }, 5*time.Second, 50*time.Millisecond)
+    replyMsg := reply.Load().(*nats.Msg)
+    assert.Contains(t, string(replyMsg.Data), "order-1")
 }
 ```
 

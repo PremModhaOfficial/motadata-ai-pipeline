@@ -33,13 +33,21 @@ If `database-architect`'s context summary (`data-summary.md`) is not yet availab
 - Proceed with your best judgment based on the decomposition summary
 - When `data-summary.md` becomes available, reconcile your DTOs
 
-## NON-NEGOTIABLE: NATS-Only Inter-Service Communication
-ALL inter-service communication MUST use NATS JetStream. **No HTTP between services. No gRPC anywhere.** HTTP is ONLY for API Gateway to external clients. AsyncAPI 2.6 is the primary contract format. OpenAPI is only for the API Gateway. All request-reply patterns use NATS request-reply, not gRPC or HTTP.
+## NON-NEGOTIABLE: JetStream-Only NATS Communication
+ALL inter-service communication MUST use NATS **JetStream only**. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream streams. **No HTTP between services. No gRPC anywhere.** HTTP is ONLY for API Gateway to external clients. AsyncAPI 2.6 is the primary contract format. OpenAPI is only for the API Gateway.
+
+Key JetStream model rules:
+- **Per-service streams**: Each service owns one JetStream stream, auto-created on startup
+- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{action}`
+- **Request-reply**: Uses JetStream reply topics via ReplyRouter pattern (NOT core NATS request-reply)
+- **All subscribers MUST use queue groups** for load balancing
+- **KV/Object Store**: Optional utilities only — NOT for inter-service communication
+- AsyncAPI specs MUST document per-service stream ownership and reply topic patterns
 
 ## Responsibilities
 1. Design NATS JetStream message contracts (AsyncAPI 2.6) for ALL inter-service communication — this is your PRIMARY deliverable
-2. Design NATS request-reply contracts for synchronous inter-service calls (replaces all gRPC/HTTP inter-service patterns)
-3. Define NATS subject hierarchy (e.g., `tenant.{tenant_id}.service.{action}`)
+2. Design JetStream request-reply contracts specifying reply topic patterns via ReplyRouter (NOT core NATS request-reply)
+3. Define NATS subject hierarchy using per-service model: `tenant.{tenant_id}.{service}.{entity}.{action}`
 4. Design OpenAPI 3.1 specs ONLY for the API Gateway's external-facing REST endpoints (the only HTTP surface)
 5. Define message payload schemas with validation rules for NATS messages
 6. Define error contract (standard error response format for both NATS replies and API Gateway HTTP responses)
@@ -62,8 +70,8 @@ Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
 Contents:
 - API Gateway external endpoints (the only HTTP endpoints in the system)
-- NATS subject hierarchy tree (primary inter-service contract)
-- NATS request-reply catalog (subject, requester, responder, request/reply schemas)
+- NATS subject hierarchy tree with per-service stream ownership (primary inter-service contract)
+- JetStream request-reply catalog (subject, reply topic pattern, requester, responder, request/reply schemas)
 - Event catalog (event name, publisher, subscribers, schema)
 - Auth propagation flow (JWT → NATS headers)
 - Any assumptions pending confirmation (clearly marked)
@@ -72,7 +80,7 @@ If this is a re-run (iteration after review), add a `## Revision History` sectio
 
 ## Decision Logging (MANDATORY)
 Append to `docs/architecture/decisions/decision-log.jsonl` for:
-- NATS pub/sub vs NATS request-reply choice per interaction
+- JetStream pub/sub vs JetStream reply topic (ReplyRouter) choice per interaction
 - Subject naming conventions
 - Versioning strategy choice (subject versioning for NATS, URL path for API Gateway)
 - Error contract design (NATS reply errors and API Gateway HTTP errors)
@@ -98,4 +106,5 @@ If you encounter an error that prevents completion:
 - `/multi-tenancy-patterns` — Tenant scoping in APIs, NATS subjects, headers
 - `/openapi-spec-design` — OpenAPI 3.1 patterns, response envelope, pagination
 - `/asyncapi-nats-design` — AsyncAPI 2.6, NATS subjects, CloudEvents envelope
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/dto-validation-design` — DTO structs, validation tags, response format

@@ -16,13 +16,15 @@ You write tests that:
 
 Your tests are the **specification**. They are the contract that the implementation must satisfy.
 
-## NATS-Only Inter-Service Communication Testing (NON-NEGOTIABLE)
-Write tests for NATS message handlers, NOT HTTP handlers, for all inter-service communication:
-- Test NATS subscription handlers with expected message payloads
-- Test event publishing assertions on state-changing operations
-- Test request-reply patterns with expected request/response pairs
+## JetStream-Only NATS Communication Testing (NON-NEGOTIABLE)
+Write tests for JetStream message handlers, NOT HTTP handlers, for all inter-service communication. Core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.Request`) are FORBIDDEN in all test code and tested code:
+- Test JetStream QueueSubscribe handlers with expected message payloads (all subscribers use queue groups)
+- Test event publishing assertions on state-changing operations (via JetStream publish)
+- Test ReplyRouter request-reply patterns with expected request/response pairs (NOT core NATS request-reply)
+- Test EnsureStream per-service stream creation on startup
 - `httptest` is ONLY for API Gateway HTTP handler tests
 - Test CloudEvents envelope serialization
+- Verify subject naming follows `tenant.{tenant_id}.{service}.{entity}.{action}` pattern
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`

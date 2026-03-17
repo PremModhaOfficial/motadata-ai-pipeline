@@ -144,36 +144,45 @@ Every NATS JetStream subject that carries tenant-scoped data MUST include a tena
 ### Subject Naming Convention
 
 ```
-tenant.{tenant_id}.<domain>.<action>
+tenant.{tenant_id}.{service}.{entity}.{action}
 ```
+
+Each service owns a per-service JetStream stream with subjects:
+`["tenant.*.{service}.>", "{service}._reply.>"]`
+
+Cross-service consumers subscribe from another service's stream subjects.
 
 ### Examples
 
 | Subject | Purpose |
 |---------|---------|
-| `tenant.f47ac10b.order.created` | Entity creation event |
-| `tenant.f47ac10b.order.updated` | Entity update event |
-| `tenant.f47ac10b.order.completed` | Entity lifecycle transition |
-| `tenant.f47ac10b.inventory.adjusted` | Domain event from another service |
-| `tenant.f47ac10b.notification.sent` | Cross-cutting event |
-| `tenant.*.order.created` | Wildcard: all tenants' creation events (admin/system only) |
+| `tenant.f47ac10b.order-service.order.created` | Entity creation event |
+| `tenant.f47ac10b.order-service.order.updated` | Entity update event |
+| `tenant.f47ac10b.order-service.order.completed` | Entity lifecycle transition |
+| `tenant.f47ac10b.inventory-service.stock.adjusted` | Domain event from another service |
+| `tenant.f47ac10b.notification-service.notification.sent` | Cross-cutting event |
+| `tenant.*.order-service.order.created` | Wildcard: all tenants' creation events (admin/system only) |
 
-> **Domain-specific examples**: In an ITSM system, domains might be `ticket`, `asset`, `sla`. In an e-commerce system: `order`, `payment`, `shipment`. In a healthcare system: `patient`, `appointment`, `prescription`. The pattern `tenant.{id}.<domain>.<action>` works for any domain.
+> **Domain-specific examples**: In an ITSM system, services might be `ticket-service`, `asset-service`, `sla-service`. In an e-commerce system: `order-service`, `payment-service`, `shipment-service`. The pattern `tenant.{id}.{service}.{entity}.{action}` works for any domain.
 
 ### Rules
 - Tenant segment is always the second token (after `tenant.`)
+- Service name is always the third token, identifying which per-service stream owns this subject
 - Use the short form of the UUID (first 8 chars) for subject readability, full UUID in message headers
 - Wildcard subscriptions (`tenant.*`) are restricted to system-level consumers (admin, analytics)
-- Per-tenant consumers subscribe to `tenant.{specific_id}.>` for all events for one tenant
-- NATS subjects include the tenant segment for isolation in ALL inter-service communication (both pub/sub events and request-reply queries)
+- Per-tenant consumers subscribe to `tenant.{specific_id}.{service}.>` for all events for one tenant on one service
+- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups -- core NATS subscribe is FORBIDDEN
+- All publishing MUST use JetStream `js.PublishMsg` -- core NATS `nc.Publish` is FORBIDDEN
+- Cross-service consumers (e.g., notification-service consuming order events) subscribe to the publishing service's stream subjects
 - NATS account-level isolation can be used for hard tenant separation where compliance requires it (e.g., dedicated NATS accounts per enterprise tenant)
 
 ### Go Publisher Pattern
 
 ```go
-// PublishEntityCreated publishes an entity creation event to NATS.
+// PublishEntityCreated publishes an entity creation event via JetStream.
+// Uses js.PublishMsg -- core NATS nc.Publish is FORBIDDEN.
 func (p *Publisher) PublishEntityCreated(ctx context.Context, entity Entity) error {
-    subject := fmt.Sprintf("tenant.%s.%s.created", entity.TenantID.String(), entity.Domain)
+    subject := fmt.Sprintf("tenant.%s.%s.%s.created", entity.TenantID.String(), entity.ServiceName, entity.Domain)
 
     data, err := json.Marshal(entity)
     if err != nil {
@@ -435,10 +444,12 @@ Why it is wrong: `TenantID` must be `uuid.UUID` for type safety and consistency.
 
 2. **Adding tenant_id columns to per-tenant database tables** -- In the database-per-tenant model, each database is single-tenant. Adding tenant_id columns is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing.
 
-3. **Forgetting tenant segment in NATS subjects** -- Every tenant-scoped NATS subject must follow `tenant.{tenant_id}.<domain>.<action>`. Omitting the tenant segment means all tenants' events flow on the same subject, breaking isolation and making per-tenant filtering impossible.
+3. **Forgetting tenant segment in NATS subjects** -- Every tenant-scoped NATS subject must follow `tenant.{tenant_id}.{service}.{entity}.{action}`. Omitting the tenant segment means all tenants' events flow on the same subject, breaking isolation and making per-tenant filtering impossible.
 
 4. **Not including tenant_id in log fields** -- Per CLAUDE.md rule #5 (multi-tenancy in every design), every log line for tenant-scoped operations must include `tenant_id`. Without it, debugging cross-tenant issues is impossible and SOC2 audit trails are incomplete.
 
 5. **Not managing connection pool lifecycle** -- Each tenant's connection pool must be lazily created and properly closed when a tenant is suspended or offboarded. Leaking connection pools exhausts database connections.
 
 6. **Wildcard NATS subscriptions without authorization** -- Subscribing to `tenant.*.>` receives events from ALL tenants. Only system-level consumers (admin dashboards, analytics pipelines) should use wildcard tenant subscriptions, and they must be authorized via OPA policies.
+
+7. **Using core NATS instead of JetStream** -- All NATS communication MUST use JetStream. Core NATS `nc.Publish`, `nc.Subscribe`, and `nc.Request` are FORBIDDEN. Use `js.PublishMsg` for publishing and `js.QueueSubscribe` for subscribing.

@@ -166,31 +166,41 @@ var (
 
 **Never log**: passwords, tokens, PII, full request bodies with sensitive data.
 
-## NATS Request-Reply Error Responses
+## JetStream Request-Reply Error Responses
 
-For NATS request-reply (inter-service queries), error responses use the
-same AppError envelope in the reply message payload. Timeout errors from
-NATS request-reply should be handled with circuit breaker patterns.
+For JetStream-based request-reply (inter-service queries), error responses
+use the same AppError envelope. The responder publishes the error response
+to the reply subject extracted from the incoming message's `Reply-Subject`
+header. Core NATS `msg.Respond` is FORBIDDEN -- use `js.PublishMsg` to the
+reply subject instead.
 
 ```go
-// NATS reply with AppError envelope
-func replyWithError(msg *nats.Msg, appErr *AppError) error {
+// JetStream reply with AppError envelope -- publish to reply subject
+func replyWithError(ctx context.Context, js nats.JetStreamContext, msg *nats.Msg, appErr *AppError) error {
+    replySubject := msg.Header.Get("Reply-Subject")
+    if replySubject == "" {
+        return fmt.Errorf("no Reply-Subject header in message")
+    }
+
     resp := ErrorResponse{}
     resp.Error.Code = appErr.Code
     resp.Error.Message = appErr.Message
     data, _ := json.Marshal(resp)
 
     replyMsg := &nats.Msg{
-        Subject: msg.Reply,
+        Subject: replySubject,
         Data:    data,
         Header:  nats.Header{},
     }
     replyMsg.Header.Set("X-Error-Code", appErr.Code)
     replyMsg.Header.Set("X-Error-Status", fmt.Sprintf("%d", appErr.HTTPStatus))
-    return msg.RespondMsg(replyMsg)
+
+    // Publish reply via JetStream (NOT msg.Respond which uses core NATS)
+    _, err := js.PublishMsg(replyMsg)
+    return err
 }
 
-// Client-side: detect error in NATS reply
+// Client-side: detect error in JetStream reply (received via ReplyRouter)
 func checkReplyError(reply *nats.Msg) error {
     if errCode := reply.Header.Get("X-Error-Code"); errCode != "" {
         status, _ := strconv.Atoi(reply.Header.Get("X-Error-Status"))
@@ -204,11 +214,12 @@ func checkReplyError(reply *nats.Msg) error {
 }
 ```
 
-### NATS Timeout Handling with Circuit Breaker
+### Request-Reply Timeout Handling with Circuit Breaker
 
 ```go
-reply, err := nc.RequestWithContext(ctx, subject, data)
-if errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
+// Using ReplyRouter (JetStream-based request-reply, NOT core NATS nc.Request)
+reply, err := replyRouter.Request(ctx, subject, data, headers, 5*time.Second)
+if errors.Is(err, context.DeadlineExceeded) {
     // Record failure in circuit breaker
     cb.RecordFailure(subject)
     return nil, fmt.Errorf("service %s unavailable (timeout): %w", subject, err)
@@ -222,4 +233,5 @@ if errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
 3. **Logging and returning same error** -- Log at the boundary (middleware), return elsewhere.
 4. **String matching instead of errors.Is** -- Use `errors.Is`/`errors.As`, never compare `.Error()`.
 5. **Exposing internal messages in 500s** -- `NewInternal` uses a generic message deliberately.
-6. **Not handling NATS request-reply timeouts** -- NATS request-reply can time out if the responder service is down. Handle `nats.ErrTimeout` with circuit breaker patterns to prevent cascading failures.
+6. **Not handling JetStream request-reply timeouts** -- JetStream request-reply (via ReplyRouter) can time out if the responder service is down. Handle `context.DeadlineExceeded` with circuit breaker patterns to prevent cascading failures.
+7. **Using msg.Respond for error replies** -- `msg.Respond` uses core NATS which is FORBIDDEN. Error replies must be published via `js.PublishMsg` to the `Reply-Subject` header extracted from the incoming message.

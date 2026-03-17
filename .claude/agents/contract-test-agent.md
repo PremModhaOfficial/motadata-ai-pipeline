@@ -62,13 +62,15 @@ For EACH consumer-provider pair identified in the service map:
 - Include state handlers for multi-tenant test data setup
 - Verify response status codes, headers, and body structure
 
-### 2. NATS Event Schema Contract Tests — `src/tests/contracts/nats/`
+### 2. NATS JetStream Event Schema Contract Tests — `src/tests/contracts/nats/`
 
-For EACH NATS event defined in AsyncAPI specs:
-- **Publisher schema test**: Verify published event matches the AsyncAPI schema
-- **Subscriber expectation test**: Verify subscriber can deserialize and validate the event
+For EACH NATS event defined in AsyncAPI specs. All tests verify JetStream-only patterns — core NATS APIs are FORBIDDEN:
+- **Publisher schema test**: Verify published event matches the AsyncAPI schema (via JetStream publish)
+- **Subscriber expectation test**: Verify subscriber can deserialize and validate the event (via JetStream QueueSubscribe with queue groups)
 - **Schema evolution test**: Verify backward compatibility (new fields are optional, no removed required fields)
-- **Tenant subject test**: Verify events are published to correct tenant-scoped subjects
+- **Tenant subject test**: Verify events are published to correct tenant-scoped subjects: `tenant.{tenant_id}.{service}.{entity}.{action}`
+- **Per-service stream test**: Verify each service publishes only to its owned stream
+- **Reply topic contract test**: For request-reply interactions, verify ReplyRouter reply topic pattern matches AsyncAPI spec
 - **CloudEvents envelope test**: Verify all events include required CloudEvents attributes
 - One test file per event type: `<event_name>_contract_test.go`
 
@@ -138,7 +140,7 @@ Contents:
 - Pact interaction counts per pair (happy path + error scenarios)
 - NATS event contract coverage (events tested vs total events in AsyncAPI specs)
 - OpenAPI compliance coverage (endpoints tested vs total endpoints)
-- gRPC contract coverage (methods tested vs total methods)
+- JetStream reply topic contract coverage (request-reply pairs tested)
 - Any contract gaps (interactions not tested, with reason)
 - Any assumptions pending confirmation (clearly marked)
 
@@ -149,7 +151,7 @@ Append to `docs/testing/decisions/decision-log.jsonl` for:
 - Contract test strategy decisions (Pact v2 vs v3, provider state design)
 - NATS schema validation approach
 - OpenAPI compliance validation library choice
-- gRPC testing framework choice
+- JetStream reply topic testing approach
 - Coverage gap justifications
 
 **Limit**: No more than 15 decision entries. Use the updated schema with `run_id`, `type`, and `status` fields.

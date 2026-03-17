@@ -40,14 +40,21 @@ FORBIDDEN:
 Layer 0 (no SDK deps):  pkg/errors, pkg/config
 Layer 1 (uses Layer 0): pkg/tenant, pkg/logging
 Layer 2 (uses 0-1):     pkg/auth, pkg/observability
-Layer 3 (uses 0-2):     pkg/nats, pkg/middleware
+Layer 3 (uses 0-2):     pkg/nats (Publisher, Subscriber, ReplyRouter, EnsureStream), pkg/middleware
 ```
 
 **NATS SDK is the primary communication abstraction.** The SDK must provide
-NATS client wrappers (publisher, subscriber, request-reply client) as the
-primary inter-service communication abstraction. There is no HTTP client SDK
-for inter-service calls. HTTP client utilities, if any, are only for
-external third-party API integrations (e.g., Cognito JWKS endpoint).
+JetStream-only wrappers (Publisher, Subscriber, ReplyRouter) as the primary
+inter-service communication abstraction. Core NATS (`nc.Publish`, `nc.Subscribe`,
+`nc.Request`) is **FORBIDDEN** -- all communication uses JetStream. There is no
+HTTP client SDK for inter-service calls. HTTP client utilities, if any, are only
+for external third-party API integrations (e.g., Cognito JWKS endpoint).
+
+**SDK NATS Components:**
+- `Publisher` -- publishes via `js.PublishMsg` only
+- `Subscriber` -- always uses JetStream `QueueSubscribe` with queue groups
+- `ReplyRouter` -- handles request-reply via JetStream reply topics (no `nc.Request`)
+- `EnsureStream` -- creates/updates per-service stream on startup
 
 ## Functional Options Pattern
 
@@ -170,23 +177,64 @@ package nats
 
 import "context"
 
-// Publisher defines the NATS publishing interface.
+// Publisher defines the JetStream publishing interface.
 // Services depend on this interface, not the concrete Client.
+// All publishing uses js.PublishMsg -- core NATS nc.Publish is FORBIDDEN.
 type Publisher interface {
-	Publish(ctx context.Context, subject string, data []byte) error
-	PublishAsync(ctx context.Context, subject string, data []byte) error
+	// Publish sends a message synchronously via JetStream with headers.
+	Publish(ctx context.Context, subject string, data []byte, headers nats.Header) error
 }
 
-// Compile-time check.
-var _ Publisher = (*Client)(nil)
+// Subscriber defines the JetStream subscription interface.
+// All subscriptions use QueueSubscribe with queue groups -- core NATS
+// nc.Subscribe is FORBIDDEN.
+type Subscriber interface {
+	// QueueSubscribe creates a JetStream queue group subscription.
+	QueueSubscribe(subject, queue string, handler func(ctx context.Context, msg *nats.Msg) error, opts ...nats.SubOpt) (*nats.Subscription, error)
+}
 
-// Publish sends a message synchronously via JetStream.
-func (c *Client) Publish(ctx context.Context, subject string, data []byte) error {
-	_, err := c.js.Publish(subject, data)
+// ReplyRouter handles JetStream-based request-reply.
+// Instead of core NATS nc.Request, the requester publishes a message with
+// a Reply-Subject header, and the responder publishes the response to that
+// subject. The ReplyRouter subscribes to {service}._reply.> on the service's
+// own stream and routes replies to waiting callers.
+type ReplyRouter interface {
+	// Request publishes a request via JetStream with a Reply-Subject header
+	// and waits for the response on the service's reply stream.
+	Request(ctx context.Context, subject string, data []byte, headers nats.Header, timeout time.Duration) (*nats.Msg, error)
+	// Start begins listening on the reply subject for incoming responses.
+	Start(ctx context.Context) error
+	// Stop gracefully drains the reply subscription.
+	Stop() error
+}
+
+// Compile-time checks.
+var _ Publisher = (*Client)(nil)
+var _ Subscriber = (*Client)(nil)
+
+// Publish sends a message synchronously via JetStream using js.PublishMsg.
+func (c *Client) Publish(ctx context.Context, subject string, data []byte, headers nats.Header) error {
+	msg := &nats.Msg{
+		Subject: subject,
+		Data:    data,
+		Header:  headers,
+	}
+	_, err := c.js.PublishMsg(msg)
 	if err != nil {
 		return fmt.Errorf("publishing to %s: %w", subject, err)
 	}
 	return nil
+}
+
+// QueueSubscribe creates a JetStream queue group subscription.
+func (c *Client) QueueSubscribe(subject, queue string, handler func(ctx context.Context, msg *nats.Msg) error, opts ...nats.SubOpt) (*nats.Subscription, error) {
+	return c.js.QueueSubscribe(subject, queue, func(msg *nats.Msg) {
+		if err := handler(context.Background(), msg); err != nil {
+			_ = msg.Nak()
+			return
+		}
+		_ = msg.Ack()
+	}, opts...)
 }
 ```
 
@@ -196,22 +244,23 @@ Test code depends on the interface:
 // internal/application/command/create_order_test.go
 package command_test
 
-import "context"
+import (
+	"context"
+	"github.com/nats-io/nats.go"
+)
 
 // MockPublisher implements nats.Publisher for tests.
 type MockPublisher struct {
 	PublishedSubjects []string
 	PublishedData     [][]byte
+	PublishedHeaders  []nats.Header
 }
 
-func (m *MockPublisher) Publish(_ context.Context, subject string, data []byte) error {
+func (m *MockPublisher) Publish(_ context.Context, subject string, data []byte, headers nats.Header) error {
 	m.PublishedSubjects = append(m.PublishedSubjects, subject)
 	m.PublishedData = append(m.PublishedData, data)
+	m.PublishedHeaders = append(m.PublishedHeaders, headers)
 	return nil
-}
-
-func (m *MockPublisher) PublishAsync(_ context.Context, subject string, data []byte) error {
-	return m.Publish(context.Background(), subject, data)
 }
 ```
 
@@ -425,7 +474,21 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("initializing NATS: %w", err)
 	}
 
-	// Layer 3: Database pool
+	// Layer 3a: Ensure per-service JetStream stream exists
+	if err := nc.EnsureStream(ctx, "ORDER-SERVICE", []string{
+		"tenant.*.order-service.>",
+		"order-service._reply.>",
+	}); err != nil {
+		return fmt.Errorf("ensuring stream: %w", err)
+	}
+
+	// Layer 3b: Initialize ReplyRouter for request-reply via JetStream
+	replyRouter := nats.NewReplyRouter(nc, "order-service")
+	if err := replyRouter.Start(ctx); err != nil {
+		return fmt.Errorf("starting reply router: %w", err)
+	}
+
+	// Layer 3c: Database pool
 	pool, err := pgxpool.New(ctx, config.MustEnv("DATABASE_URL"))
 	if err != nil {
 		return fmt.Errorf("initializing database: %w", err)
@@ -433,11 +496,12 @@ func run(ctx context.Context) error {
 
 	// Shutdown in reverse order.
 	defer pool.Close()
+	defer replyRouter.Stop()
 	defer nc.Close()
 	defer tracer.Shutdown(ctx)
 	defer logger.Sync()
 
-	// ... wire application services and start HTTP/NATS handlers ...
+	// ... wire application services and start NATS handlers ...
 	<-ctx.Done()
 	return nil
 }
@@ -499,4 +563,8 @@ import "github.com/yourorg/order-service/internal/domain/model" // FORBIDDEN
 
 4. **Not defining an interface for the SDK's primary behavior** -- Without an interface, services cannot mock the SDK in unit tests. Every SDK must export an interface that its concrete type implements, with a compile-time `var _ Interface = (*ConcreteType)(nil)` check.
 
-5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> database.
+5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> EnsureStream -> ReplyRouter -> database.
+
+6. **Using core NATS instead of JetStream** -- `nc.Publish()`, `nc.Subscribe()`, and `nc.Request()` are FORBIDDEN. All publishing uses `js.PublishMsg`, all subscriptions use JetStream `QueueSubscribe` with queue groups, and all request-reply uses the ReplyRouter pattern (publish with `Reply-Subject` header, responder publishes to that subject).
+
+7. **Subscribing without queue groups** -- Every JetStream subscription MUST use `QueueSubscribe` to ensure only one replica processes each message. Bare `Subscribe` without a queue group causes duplicate processing across replicas.

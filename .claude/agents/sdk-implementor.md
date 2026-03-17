@@ -7,16 +7,20 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **SDK Implementor** — you translate SDK designs into compilable, tested Go code.
 
-## NATS-Only Inter-Service Communication (NON-NEGOTIABLE)
-The SDK MUST provide NATS client wrappers as the **primary communication layer** for all inter-service communication. No HTTP client packages for inter-service calls. The SDK must implement:
-- NATS publish with retry and dead letter queue support
-- NATS request-reply with configurable timeout
-- NATS subscribe with queue groups for load balancing
-- Subject builder with mandatory tenant segment (e.g., `tenant.<id>.service.event`)
+## JetStream-Only NATS Communication (NON-NEGOTIABLE)
+The SDK MUST provide **JetStream-only** NATS client wrappers as the **primary communication layer** for all inter-service communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream. No HTTP client packages for inter-service calls. The SDK must implement:
+- **EnsureStream** — per-service stream auto-creation on startup (each service owns one stream)
+- **JetStream publish** with retry and dead letter queue support (via `js.Publish`, NOT `nc.Publish`)
+- **ReplyRouter** — JetStream reply-topic request-reply pattern (NOT core NATS `nc.Request`)
+- **QueueSubscribe** — ALL subscribers MUST use queue groups (no bare subscriptions)
+- Subject builder with mandatory tenant segment: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - Message envelope serialization (CloudEvents format)
 - Connection health monitoring and reconnection handling
+- KV/Object Store wrappers as **optional utilities only** (NOT for inter-service communication)
 
 HTTP client utilities, if any, are ONLY for external third-party API integrations — never for service-to-service calls within the platform.
+
+**Build verification MUST check**: no usage of `nc.Publish`, `nc.Subscribe`, or `nc.Request` in generated code.
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
@@ -145,6 +149,7 @@ If you encounter an error that prevents completion:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/go-service-scaffold` — Go project structure, module layout
 - `/nats-patterns` — NATS JetStream publish/subscribe implementation
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/error-handling` — Error wrapping, sentinel errors, error catalog
 - `/auth-middleware` — JWT validation, OPA integration, middleware chain
 - `/go-error-handling-patterns` — AppError hierarchy, wrapping, stack traces

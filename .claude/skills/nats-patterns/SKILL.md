@@ -1,34 +1,59 @@
 ---
 name: nats-patterns
 description: >
-  NATS JetStream code patterns for Go microservices. Covers publish with
-  retry, subscribe with queue groups, request-reply, KV store operations,
-  tenant-scoped subject naming (tenant.<tenant_id>.<service>.<action>),
-  trace context propagation via message headers, connection options
-  (reconnect, error handler), and stream/consumer creation patterns.
-  Keywords: NATS, JetStream, publish, subscribe, request-reply, KV,
-  tenant, stream, consumer, subject, queue group, reconnect.
+  NATS JetStream-ONLY code patterns for Go microservices. JetStream is the
+  sole communication layer — core NATS APIs (nc.Publish, nc.Subscribe,
+  nc.Request) are FORBIDDEN. Covers per-service stream auto-creation,
+  publish with retry, queue-group subscriptions (mandatory), JetStream
+  reply-topic request-reply (ReplyRouter pattern), KV store (optional
+  utility), tenant-scoped subject naming
+  (tenant.{tenant_id}.{service}.{entity}.{action}), trace context
+  propagation via message headers, connection options, and DLQ handling.
+  Keywords: NATS, JetStream, publish, subscribe, request-reply, ReplyRouter,
+  KV, tenant, stream, consumer, subject, queue group, reconnect.
 ---
 
-# NATS Patterns
+# NATS Patterns — JetStream Only
 
 Standardizes NATS JetStream usage across all microservices for consistent
 tenant isolation, error handling, and observability.
 
+**CRITICAL RULE: JetStream ONLY. Core NATS APIs are FORBIDDEN.**
+`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`, `nc.RequestWithContext()`,
+`nc.RequestMsgWithContext()` — NEVER use these. ALL communication goes
+through JetStream APIs (`js.PublishMsg`, `js.QueueSubscribe`, etc.).
+
 ## When to Activate
 - When implementing async messaging between services
 - When designing NATS subject hierarchies or stream/consumer topology
-- When implementing request-reply or KV store patterns
-- Used by: api-designer, infrastructure-architect, sdk-designer
+- When implementing request-reply via JetStream reply topics
+- When implementing KV store for local caching or feature flags (NOT inter-service communication)
+- Used by: api-designer, infrastructure-architect, sdk-designer, code-generator, sdk-implementor
 
 ## Tenant-Scoped Subject Naming
 
 ```
-tenant.<tenant_id>.<service>.<action>
-  tenant.abc123.order.created
-  tenant.*.order.>              # Wildcard: all tenants, all order actions
+# Events
+tenant.{tenant_id}.{service}.{entity}.{action}
+  tenant.abc123.order-service.orders.created
+  tenant.abc123.order-service.orders.status_changed
+
+# Requests (synchronous-style queries via JetStream)
+tenant.{tenant_id}.{target_service}.{entity}.request.{operation}
+  tenant.abc123.user-service.users.request.get_by_id
+  tenant.abc123.order-service.orders.request.list_by_status
+
+# Replies (routed back to requester via JetStream)
+{requester_service}._reply.{correlation_id}
+  api-gateway._reply.550e8400-e29b-41d4-a716-446655440000
+
+# Wildcards
+tenant.*.order-service.>         # All tenants, all order-service subjects
+tenant.abc123.order-service.>    # Specific tenant, all order-service subjects
 ```
-Tenant ID is always the second segment. Use `>` for multi-level, `*` for single level.
+
+Tenant ID is always the second segment. Service name is always the third.
+Use `>` for multi-level, `*` for single level.
 
 ## Connection Options
 
@@ -49,23 +74,59 @@ func Connect(url string, logger *zap.Logger) (*nats.Conn, error) {
 }
 ```
 
-## Stream and Consumer Creation
+## Per-Service Stream — Auto-Creation on Startup
+
+Each service owns exactly ONE JetStream stream. The stream name is the
+service name in UPPER_SNAKE_CASE. On startup, the service checks if its
+stream exists and creates it if not (idempotent).
 
 ```go
-func EnsureStream(js nats.JetStreamContext, name string, subjects []string) error {
-    _, err := js.AddStream(&nats.StreamConfig{
-        Name: name, Subjects: subjects, Retention: nats.WorkQueuePolicy,
-        Storage: nats.FileStorage, Replicas: 3, MaxAge: 7 * 24 * time.Hour,
-        Discard: nats.DiscardOld, Duplicates: 2 * time.Minute,
+// EnsureStream is called once on service startup. It creates the service's
+// stream if it doesn't already exist. This is idempotent — safe to call
+// on every restart.
+func EnsureStream(js nats.JetStreamContext, serviceName string) error {
+    streamName := strings.ToUpper(strings.ReplaceAll(serviceName, "-", "_"))
+    _, err := js.StreamInfo(streamName)
+    if err == nil {
+        return nil // stream already exists
+    }
+    _, err = js.AddStream(&nats.StreamConfig{
+        Name:       streamName,
+        Subjects:   []string{fmt.Sprintf("tenant.*.%s.>", serviceName), fmt.Sprintf("%s._reply.>", serviceName)},
+        Retention:  nats.WorkQueuePolicy,
+        Storage:    nats.FileStorage,
+        Replicas:   3, // 1 in dev
+        MaxAge:     7 * 24 * time.Hour,
+        Discard:    nats.DiscardOld,
+        Duplicates: 2 * time.Minute,
     })
     return err
 }
+```
 
-func EnsureConsumer(js nats.JetStreamContext, stream, durable, filter string) error {
-    _, err := js.AddConsumer(stream, &nats.ConsumerConfig{
-        Durable: durable, FilterSubject: filter,
-        AckPolicy: nats.AckExplicitPolicy, AckWait: 30 * time.Second,
-        MaxDeliver: 5, DeliverPolicy: nats.DeliverAllPolicy,
+**Stream design rules:**
+1. One stream per service (NOT per domain or bounded context).
+2. Stream name = `UPPER_SNAKE_CASE(service-name)` (e.g., `ORDER_SERVICE`).
+3. Subjects include both event/request subjects and reply subjects.
+4. Replicas = 3 in production (one per AZ), 1 in dev/test.
+5. Retention = `WorkQueuePolicy` for task-style processing.
+
+### DLQ Stream (Shared)
+
+```go
+func EnsureDLQStream(js nats.JetStreamContext) error {
+    _, err := js.StreamInfo("DLQ")
+    if err == nil {
+        return nil
+    }
+    _, err = js.AddStream(&nats.StreamConfig{
+        Name:       "DLQ",
+        Subjects:   []string{"_system.dlq.>"},
+        Retention:  nats.LimitsPolicy,
+        Storage:    nats.FileStorage,
+        Replicas:   3,
+        MaxAge:     90 * 24 * time.Hour,
+        Discard:    nats.DiscardOld,
     })
     return err
 }
@@ -94,110 +155,195 @@ func (p *Publisher) Publish(ctx context.Context, subject string, data []byte, he
 }
 ```
 
-## Subscribe with Queue Group
+## Subscribe with Queue Group — The ONLY Way to Subscribe
+
+ALL subscribers MUST use queue groups for load balancing. There is no
+valid use case for subscribing without a queue group.
+
+Queue group naming: `{service}-{handler-name}`.
 
 ```go
-func Subscribe(js nats.JetStreamContext, subject, queue, durable string,
+// SubscribeWithQueueGroup is the ONLY sanctioned way to subscribe to NATS
+// subjects. Direct subscribes without queue groups are forbidden.
+func SubscribeWithQueueGroup(
+    js nats.JetStreamContext,
+    subject, queueGroup, durable string,
+    handler func(*nats.Msg),
+    opts ...nats.SubOpt,
+) (*nats.Subscription, error) {
+    defaultOpts := []nats.SubOpt{
+        nats.Durable(durable),
+        nats.ManualAck(),
+        nats.AckWait(30 * time.Second),
+        nats.MaxDeliver(5),
+    }
+    allOpts := append(defaultOpts, opts...)
+    return js.QueueSubscribe(subject, queueGroup, handler, allOpts...)
+}
+```
+
+### Handler Wrapper with Trace Extraction and Error Handling
+
+```go
+func Subscribe(
+    js nats.JetStreamContext, subject, service, handlerName, durable string,
     handler func(ctx context.Context, msg *nats.Msg) error, logger *zap.Logger,
 ) (*nats.Subscription, error) {
-    return js.QueueSubscribe(subject, queue, func(msg *nats.Msg) {
+    queueGroup := fmt.Sprintf("%s-%s", service, handlerName)
+    return SubscribeWithQueueGroup(js, subject, queueGroup, durable, func(msg *nats.Msg) {
         ctx := extractTraceContext(context.Background(), msg.Header)
         if err := handler(ctx, msg); err != nil {
-            logger.Error("message handling failed", zap.String("subject", subject), zap.Error(err))
+            logger.Error("message handling failed",
+                zap.String("subject", subject),
+                zap.String("queue_group", queueGroup),
+                zap.Error(err),
+            )
             _ = msg.Nak()
             return
         }
         _ = msg.Ack()
-    }, nats.Durable(durable), nats.ManualAck())
+    })
 }
 ```
 
-## Request-Reply (Replaces gRPC/HTTP for Inter-Service Queries)
+## Request-Reply via JetStream Reply Topics
 
-NATS request-reply is the standard pattern for synchronous-style
-service-to-service queries. It replaces gRPC and HTTP for all inter-service
-calls. HTTP is only for the API Gateway's external-facing endpoints.
+**NOT core NATS request-reply.** This pattern uses JetStream publish to a
+request subject with a `Reply-Subject` header. The responder publishes the
+response to the reply subject via JetStream. The requester maintains a
+single JetStream subscription on `{service}._reply.>` with an in-memory
+correlation map to route replies to waiting goroutines.
 
-### Basic Request-Reply
+### ReplyRouter — Single Subscription for All Replies
 
 ```go
-func Request(ctx context.Context, nc *nats.Conn, subject string, data []byte) ([]byte, error) {
-    msg, err := nc.RequestWithContext(ctx, subject, data)
-    if err != nil { return nil, fmt.Errorf("request to %s: %w", subject, err) }
-    return msg.Data, nil
+// ReplyRouter manages JetStream-based request-reply for a service.
+// It maintains a single subscription on {service}._reply.> and routes
+// incoming replies to waiting goroutines via correlation ID.
+type ReplyRouter struct {
+    mu       sync.RWMutex
+    pending  map[string]chan *nats.Msg
+    sub      *nats.Subscription
 }
-```
 
-### Service-to-Service Query with Timeout and Error Handling
+func NewReplyRouter(js nats.JetStreamContext, serviceName string) (*ReplyRouter, error) {
+    r := &ReplyRouter{pending: make(map[string]chan *nats.Msg)}
+    sub, err := js.QueueSubscribe(
+        fmt.Sprintf("%s._reply.>", serviceName),
+        fmt.Sprintf("%s-reply-router", serviceName),
+        r.handleReply,
+        nats.ManualAck(),
+    )
+    if err != nil { return nil, err }
+    r.sub = sub
+    return r, nil
+}
 
-```go
-// RequestWithEnvelope performs a typed request-reply with the standard
-// CloudEvents envelope for both request and response payloads.
-func (c *Client) RequestWithEnvelope(ctx context.Context, subject string, req any) ([]byte, error) {
-    data, err := json.Marshal(req)
-    if err != nil {
-        return nil, fmt.Errorf("marshaling request: %w", err)
+func (r *ReplyRouter) handleReply(msg *nats.Msg) {
+    // Extract correlation ID from subject: {service}._reply.{correlationID}
+    parts := strings.SplitN(msg.Subject, "._reply.", 2)
+    if len(parts) != 2 { msg.Ack(); return }
+    correlationID := parts[1]
+
+    r.mu.RLock()
+    ch, ok := r.pending[correlationID]
+    r.mu.RUnlock()
+
+    if ok {
+        ch <- msg
     }
+    msg.Ack()
+}
 
-    msg := &nats.Msg{
-        Subject: subject,
-        Data:    data,
-        Header:  nats.Header{},
-    }
-    InjectTraceHeaders(ctx, msg.Header)
+// Request publishes a request to the target service via JetStream and waits
+// for a reply on the service's reply subject. The reply is routed back via
+// the in-memory correlation map.
+func (r *ReplyRouter) Request(
+    ctx context.Context,
+    js nats.JetStreamContext,
+    subject string,
+    data []byte,
+    headers nats.Header,
+    serviceName string,
+) (*nats.Msg, error) {
+    correlationID := uuid.New().String()
+    replySubject := fmt.Sprintf("%s._reply.%s", serviceName, correlationID)
+
+    ch := make(chan *nats.Msg, 1)
+    r.mu.Lock()
+    r.pending[correlationID] = ch
+    r.mu.Unlock()
+    defer func() {
+        r.mu.Lock()
+        delete(r.pending, correlationID)
+        r.mu.Unlock()
+    }()
+
+    if headers == nil { headers = nats.Header{} }
+    headers.Set("Reply-Subject", replySubject)
+    InjectTraceHeaders(ctx, headers)
     if tenantID, ok := tenant.IDFrom(ctx); ok {
-        msg.Header.Set("Tenant-ID", tenantID.String())
+        headers.Set("Tenant-ID", tenantID.String())
     }
 
-    // Use JetStream-aware request with configurable timeout
-    timeout := 5 * time.Second
-    reqCtx, cancel := context.WithTimeout(ctx, timeout)
-    defer cancel()
-
-    reply, err := c.conn.RequestMsgWithContext(reqCtx, msg)
-    if err != nil {
-        if errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
-            return nil, fmt.Errorf("request to %s timed out after %v: %w", subject, timeout, err)
-        }
-        return nil, fmt.Errorf("request to %s: %w", subject, err)
+    msg := &nats.Msg{Subject: subject, Data: data, Header: headers}
+    if _, err := js.PublishMsg(msg); err != nil {
+        return nil, fmt.Errorf("publishing request to %s: %w", subject, err)
     }
 
-    // Check for error responses in reply headers
-    if errCode := reply.Header.Get("X-Error-Code"); errCode != "" {
-        return nil, fmt.Errorf("service error on %s: %s: %s", subject, errCode, reply.Header.Get("X-Error-Message"))
+    select {
+    case reply := <-ch:
+        return reply, nil
+    case <-ctx.Done():
+        return nil, fmt.Errorf("request to %s timed out: %w", subject, ctx.Err())
     }
-
-    return reply.Data, nil
 }
 ```
 
-### NATS-Based RPC Responder
+### Request Responder — Handling Incoming Requests
+
+The responder subscribes to request subjects via queue group and publishes
+the response to the `Reply-Subject` header value via JetStream.
 
 ```go
-// HandleRequest registers a request-reply handler for a service endpoint.
-// This replaces gRPC service handlers for inter-service communication.
-func HandleRequest(nc *nats.Conn, subject string, handler func(ctx context.Context, data []byte) ([]byte, error), logger *zap.Logger) (*nats.Subscription, error) {
-    return nc.Subscribe(subject, func(msg *nats.Msg) {
+// HandleRequest registers a JetStream queue-group subscriber that processes
+// requests and publishes responses to the Reply-Subject header via JetStream.
+func HandleRequest(
+    js nats.JetStreamContext,
+    subject, service, handlerName, durable string,
+    handler func(ctx context.Context, data []byte) ([]byte, error),
+    logger *zap.Logger,
+) (*nats.Subscription, error) {
+    queueGroup := fmt.Sprintf("%s-%s", service, handlerName)
+    return SubscribeWithQueueGroup(js, subject, queueGroup, durable, func(msg *nats.Msg) {
         ctx := extractTraceContext(context.Background(), msg.Header)
 
         resp, err := handler(ctx, msg.Data)
-        if err != nil {
-            replyMsg := &nats.Msg{
-                Subject: msg.Reply,
-                Data:    []byte(`{}`),
-                Header:  nats.Header{},
-            }
-            replyMsg.Header.Set("X-Error-Code", "INTERNAL_ERROR")
-            replyMsg.Header.Set("X-Error-Message", err.Error())
-            if pubErr := msg.RespondMsg(replyMsg); pubErr != nil {
-                logger.Error("failed to send error reply", zap.Error(pubErr))
-            }
+
+        replySubject := msg.Header.Get("Reply-Subject")
+        if replySubject == "" {
+            logger.Warn("request missing Reply-Subject header", zap.String("subject", subject))
+            msg.Ack()
             return
         }
 
-        if pubErr := msg.Respond(resp); pubErr != nil {
-            logger.Error("failed to send reply", zap.Error(pubErr))
+        replyMsg := &nats.Msg{
+            Subject: replySubject,
+            Header:  nats.Header{},
         }
+
+        if err != nil {
+            replyMsg.Data = []byte(`{}`)
+            replyMsg.Header.Set("X-Error-Code", "INTERNAL_ERROR")
+            replyMsg.Header.Set("X-Error-Message", err.Error())
+        } else {
+            replyMsg.Data = resp
+        }
+
+        if _, pubErr := js.PublishMsg(replyMsg); pubErr != nil {
+            logger.Error("failed to publish reply", zap.String("reply_subject", replySubject), zap.Error(pubErr))
+        }
+        msg.Ack()
     })
 }
 ```
@@ -205,14 +351,18 @@ func HandleRequest(nc *nats.Conn, subject string, handler func(ctx context.Conte
 ### Request-Reply Subject Conventions
 
 ```
-# Query subjects use .query. segment to distinguish from events
-tenant.{tenant_id}.<domain>.query.<operation>
-  tenant.abc123.user.query.get_by_id
-  tenant.abc123.order.query.list_by_status
-  tenant.abc123.permission.query.check_access
+# Request subjects — target service's stream picks these up
+tenant.{tenant_id}.{target_service}.{entity}.request.{operation}
+  tenant.abc123.user-service.users.request.get_by_id
+  tenant.abc123.order-service.orders.request.list_by_status
+  tenant.abc123.auth-service.permissions.request.check_access
 
-# Wildcard responder subscribes to all queries for a domain
-tenant.*.user.query.>
+# Reply subjects — requester's stream picks these up
+{requester_service}._reply.{correlation_id}
+  api-gateway._reply.550e8400-e29b-41d4-a716-446655440000
+
+# Wildcard responder subscribes to all requests for a service
+tenant.*.order-service.*.request.>
 ```
 
 ## Trace Context Propagation
@@ -227,7 +377,11 @@ func extractTraceContext(ctx context.Context, headers nats.Header) context.Conte
 }
 ```
 
-## KV Store Operations
+## KV Store Operations (Optional Utility)
+
+KV Store is an **optional local utility** for caching, feature flags, and
+lightweight shared state. It is **NOT for inter-service communication**.
+All inter-service communication MUST use JetStream pub/sub or request-reply.
 
 ```go
 type KVStore struct { kv nats.KeyValue }
@@ -317,12 +471,68 @@ type EventEnvelope struct {
 }
 ```
 
+## Service Startup Initialization
+
+Every service follows this initialization sequence on startup:
+
+```go
+func InitNATS(ctx context.Context, nc *nats.Conn, serviceName string, logger *zap.Logger) (nats.JetStreamContext, *ReplyRouter, error) {
+    js, err := nc.JetStream()
+    if err != nil {
+        return nil, nil, fmt.Errorf("creating JetStream context: %w", err)
+    }
+
+    // 1. Ensure this service's stream exists (idempotent)
+    if err := EnsureStream(js, serviceName); err != nil {
+        return nil, nil, fmt.Errorf("ensuring stream for %s: %w", serviceName, err)
+    }
+
+    // 2. Ensure DLQ stream exists (idempotent)
+    if err := EnsureDLQStream(js); err != nil {
+        return nil, nil, fmt.Errorf("ensuring DLQ stream: %w", err)
+    }
+
+    // 3. Create reply router for request-reply pattern
+    router, err := NewReplyRouter(js, serviceName)
+    if err != nil {
+        return nil, nil, fmt.Errorf("creating reply router for %s: %w", serviceName, err)
+    }
+
+    logger.Info("NATS initialized",
+        zap.String("service", serviceName),
+        zap.String("stream", strings.ToUpper(strings.ReplaceAll(serviceName, "-", "_"))),
+    )
+    return js, router, nil
+}
+```
+
 ## Common Mistakes
 
-1. **Omitting tenant ID from subjects** -- Cross-tenant data leakage risk.
-2. **Push subscribe without queue groups** -- Causes duplicate delivery across instances.
-3. **Ignoring publish acknowledgments** -- Cannot detect failed persistence.
-4. **Not propagating trace context** -- Breaks distributed tracing.
-5. **Closing connection before draining** -- Call `sub.Drain()` before `nc.Close()`.
-6. **Using HTTP or gRPC for inter-service calls** -- ALL inter-service communication must use NATS JetStream (pub/sub for events, request-reply for queries). HTTP is only for the API Gateway's external endpoints.
-7. **Not handling request-reply timeouts** -- NATS request-reply can time out. Always use context deadlines and handle `nats.ErrTimeout` with circuit breaker patterns.
+1. **Using core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.Request`).** This is the #1 mistake.
+   ALL communication MUST go through JetStream APIs. Core NATS provides no persistence,
+   no replay, no acknowledgments. It is FORBIDDEN in this architecture.
+
+2. **Subscribing without a queue group.** Every `QueueSubscribe` call MUST include a queue
+   group name (`{service}-{handler-name}`). Without it, every service replica receives
+   every message, causing duplicate processing.
+
+3. **Using core NATS request-reply (`nc.Request`, `nc.RequestWithContext`).** Use the
+   JetStream ReplyRouter pattern instead. Core NATS request-reply has no persistence
+   and no retry on failure.
+
+4. **Omitting tenant ID from subjects.** Cross-tenant data leakage risk. Every subject
+   must follow `tenant.{tenant_id}.{service}.{entity}.{action}`.
+
+5. **Ignoring publish acknowledgments.** Cannot detect failed persistence. Always check
+   the error from `js.PublishMsg`.
+
+6. **Not propagating trace context.** Breaks distributed tracing. Always call
+   `InjectTraceHeaders` before publishing and `extractTraceContext` in handlers.
+
+7. **Closing connection before draining.** Call `sub.Drain()` before `nc.Close()`.
+
+8. **Not calling EnsureStream on startup.** Every service must auto-create its stream
+   on startup. Without it, the first publish or subscribe will fail.
+
+9. **Using HTTP or gRPC for inter-service calls.** ALL inter-service communication
+   must use NATS JetStream. HTTP is only for the API Gateway's external endpoints.

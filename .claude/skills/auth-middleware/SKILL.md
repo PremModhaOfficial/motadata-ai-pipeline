@@ -146,17 +146,19 @@ func buildHandler(jwks *auth.JWKSCache, appHandler http.Handler) http.Handler {
 }
 ```
 
-## Service-to-Service Auth via NATS Headers
+## Service-to-Service Auth via JetStream Message Headers
 
-For inter-service calls via NATS, auth context is propagated via NATS message
-headers instead of HTTP Authorization headers. There are no HTTP calls between
-services -- all inter-service communication uses NATS JetStream.
+For inter-service calls via NATS JetStream, auth context is propagated via
+JetStream message headers instead of HTTP Authorization headers. There are no
+HTTP calls between services -- all inter-service communication uses NATS
+JetStream exclusively (core NATS is FORBIDDEN).
 
 ### NATS Auth Context Propagation
 
 ```go
-// InjectAuthHeaders propagates auth context into NATS message headers.
+// InjectAuthHeaders propagates auth context into JetStream message headers.
 // This replaces HTTP Authorization headers for inter-service calls.
+// Used with js.PublishMsg -- headers are set on *nats.Msg before publishing.
 func InjectAuthHeaders(ctx context.Context, headers nats.Header) {
     if tenantID := authctx.TenantID(ctx); tenantID != uuid.Nil {
         headers.Set("Tenant-ID", tenantID.String())
@@ -169,8 +171,9 @@ func InjectAuthHeaders(ctx context.Context, headers nats.Header) {
     }
 }
 
-// ExtractAuthContext reads auth context from NATS message headers
+// ExtractAuthContext reads auth context from JetStream message headers
 // and returns a context with tenant, user, and permissions set.
+// Used in JetStream QueueSubscribe handlers to extract auth from incoming messages.
 func ExtractAuthContext(ctx context.Context, headers nats.Header) context.Context {
     if tid := headers.Get("Tenant-ID"); tid != "" {
         if id, err := uuid.Parse(tid); err == nil {
@@ -206,6 +209,7 @@ func IssueInternalToken(serviceName string, signingKey []byte, ttl time.Duration
 1. **Wrong middleware order** -- Auth before tenant; recovery wraps all; request ID outermost.
 2. **Not refreshing JWKS** -- Cognito rotates keys. Refresh every 1-6 hours.
 3. **Hardcoding signing keys** -- Load from env vars or secrets manager.
-4. **Skipping OPA on internal routes** -- Internal NATS calls still need authorization. Validate Tenant-ID and Permissions headers on NATS message handlers.
+4. **Skipping OPA on internal routes** -- Internal NATS JetStream calls still need authorization. Validate Tenant-ID and Permissions headers on JetStream QueueSubscribe message handlers.
 5. **Large objects in context** -- Store only UUIDs and strings, not full profiles.
-6. **Using HTTP Authorization headers between services** -- Inter-service auth context is propagated via NATS message headers (Tenant-ID, User-ID, Permissions), not HTTP headers. HTTP auth headers are only used at the API Gateway for external client requests.
+6. **Using HTTP Authorization headers between services** -- Inter-service auth context is propagated via JetStream message headers (Tenant-ID, User-ID, Permissions), not HTTP headers. HTTP auth headers are only used at the API Gateway for external client requests.
+7. **Using core NATS for auth propagation** -- Auth headers must be set on JetStream messages published via `js.PublishMsg`. Core NATS `nc.Publish` and `nc.Request` are FORBIDDEN -- they do not support the JetStream persistence and queue group delivery model.

@@ -107,16 +107,35 @@ func main() {
     js, err := nc.JetStream()
     if err != nil { logger.Fatal("creating jetstream context", zap.Error(err)) }
 
-    // Register NATS subscription handlers (inbound adapters)
-    sub, err := js.QueueSubscribe("tenant.*.orders.>", "order-service",
+    // Auto-create per-service JetStream stream (MUST be before subscriptions)
+    _, err = js.AddStream(&nats.StreamConfig{
+        Name:     "ORDER-SERVICE",
+        Subjects: []string{"tenant.*.order-service.>", "order-service._reply.>"},
+        Storage:  nats.FileStorage,
+        Replicas: 3,
+    })
+    if err != nil { logger.Fatal("creating stream", zap.Error(err)) }
+
+    // Initialize ReplyRouter for JetStream-based request-reply
+    replyRouter := NewReplyRouter(js, "order-service")
+    if err := replyRouter.Start(ctx); err != nil {
+        logger.Fatal("starting reply router", zap.Error(err))
+    }
+
+    // Register JetStream queue group subscription handlers (inbound adapters)
+    // ALL subscriptions MUST use QueueSubscribe -- bare Subscribe is FORBIDDEN
+    sub, err := js.QueueSubscribe("tenant.*.order-service.order.>", "order-service",
         orderHandler(pool, js, logger),
         nats.Durable("order-service-main"), nats.ManualAck(),
     )
     if err != nil { logger.Fatal("subscribing to orders", zap.Error(err)) }
 
-    // Register NATS request-reply handlers (replaces gRPC endpoints)
-    reqSub, err := nc.QueueSubscribe("tenant.*.order.query.>", "order-service",
-        orderQueryHandler(pool, logger))
+    // Register request-reply handlers via JetStream queue subscribe
+    // (NOT core NATS nc.QueueSubscribe -- use JetStream js.QueueSubscribe)
+    reqSub, err := js.QueueSubscribe("tenant.*.order-service.query.>", "order-service",
+        orderQueryHandler(pool, replyRouter, logger),
+        nats.Durable("order-service-queries"), nats.ManualAck(),
+    )
     if err != nil { logger.Fatal("subscribing to order queries", zap.Error(err)) }
 
     // HTTP only for health/readiness probes (NOT business endpoints)
@@ -132,9 +151,10 @@ func main() {
     <-ctx.Done()
     shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
     defer cancel()
-    _ = sub.Drain()
-    _ = reqSub.Drain()
-    nc.Close()
+    _ = sub.Drain()           // Drain JetStream subscriptions first
+    _ = reqSub.Drain()        // Drain JetStream query subscriptions
+    _ = replyRouter.Stop()    // Stop reply router
+    nc.Close()                // Close NATS connection
     _ = srv.Shutdown(shutdownCtx)
 }
 ```
@@ -153,16 +173,33 @@ func main() {
     logger, _ := zap.NewProduction()
     defer logger.Sync()
 
-    // NATS connection (for forwarding to domain services)
+    // NATS connection (for forwarding to domain services via JetStream)
     nc, err := nats.Connect(cfg.NATSUrl)
     if err != nil { logger.Fatal("connecting to nats", zap.Error(err)) }
     defer nc.Close()
+    js, err := nc.JetStream()
+    if err != nil { logger.Fatal("creating jetstream context", zap.Error(err)) }
 
-    // HTTP handlers that translate to NATS request-reply
+    // Auto-create API Gateway stream for reply routing
+    _, err = js.AddStream(&nats.StreamConfig{
+        Name:     "API-GATEWAY",
+        Subjects: []string{"api-gateway._reply.>"},
+        Storage:  nats.FileStorage,
+    })
+    if err != nil { logger.Fatal("creating gateway stream", zap.Error(err)) }
+
+    // Initialize ReplyRouter for JetStream-based request-reply
+    replyRouter := NewReplyRouter(js, "api-gateway")
+    if err := replyRouter.Start(ctx); err != nil {
+        logger.Fatal("starting reply router", zap.Error(err))
+    }
+    defer replyRouter.Stop()
+
+    // HTTP handlers that translate to JetStream request-reply via ReplyRouter
     mux := http.NewServeMux()
     mux.HandleFunc("GET /healthz", healthHandler(nil, nc))
-    mux.Handle("GET /api/v1/orders", gatewayHandler(nc, "order.query.list", logger))
-    mux.Handle("POST /api/v1/orders", gatewayPublishHandler(nc, "order.created", logger))
+    mux.Handle("GET /api/v1/orders", gatewayHandler(js, replyRouter, "tenant.*.order-service.query.list", logger))
+    mux.Handle("POST /api/v1/orders", gatewayPublishHandler(js, "tenant.*.order-service.order.created", logger))
     srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: mux}
 
     go func() {
@@ -237,9 +274,11 @@ ENTRYPOINT ["/server"]
 
 ## Common Mistakes
 
-1. **Missing graceful shutdown** -- The running server must drain NATS subscriptions before closing connections. Call `sub.Drain()` before `nc.Close()`.
+1. **Missing graceful shutdown** -- The running server must drain JetStream subscriptions before closing connections. Call `sub.Drain()` before `nc.Close()`.
 2. **Hardcoded config values** -- Load everything from environment variables.
 3. **Skipping health check** -- Every service needs `/healthz` for K8s probes, including NATS connectivity status.
 4. **Using `context.Background()` in handlers** -- Derive from the incoming context (request context for HTTP, extracted trace context for NATS messages).
 5. **Using HTTP handlers for inter-service communication** -- Domain services receive requests via NATS subscriptions, not HTTP handlers. Only the API Gateway exposes HTTP business endpoints.
-6. **Missing NATS connection setup in service bootstrap** -- Every domain service must establish a NATS connection and JetStream context during initialization, alongside the database pool.
+6. **Missing NATS connection setup in service bootstrap** -- Every domain service must establish a NATS connection, JetStream context, and auto-create its per-service stream during initialization, alongside the database pool.
+7. **Using core NATS subscribe/request** -- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups. Core NATS `nc.Subscribe`, `nc.QueueSubscribe`, `nc.Request`, and `nc.Publish` are FORBIDDEN. Use `js.QueueSubscribe` for subscriptions and the ReplyRouter pattern for request-reply.
+8. **Missing per-service stream creation** -- Every service must create its own JetStream stream on startup with subjects `["tenant.*.{service}.>", "{service}._reply.>"]`. This must happen after NATS connection but before registering any subscription handlers.

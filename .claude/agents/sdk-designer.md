@@ -33,20 +33,30 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - Service-level component design → owned by `component-designer`
 - Concurrency patterns using SDKs → owned by `concurrency-designer`
 
-## NON-NEGOTIABLE: NATS-Only Inter-Service Communication
-The SDK MUST provide NATS client wrappers as the SOLE mechanism for inter-service communication. **No HTTP client SDK for inter-service calls. No gRPC client SDK.** NATS is the only inter-service transport. The SDK provides: subject builders, message serialization/deserialization, request-reply helpers, pub/sub abstractions, and consumer group management.
+## NON-NEGOTIABLE: JetStream-Only NATS Communication
+The SDK MUST provide **JetStream-only** NATS client wrappers as the SOLE mechanism for inter-service communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream streams. **No HTTP client SDK for inter-service calls. No gRPC client SDK.**
+
+The SDK provides:
+- **EnsureStream** — per-service stream auto-creation on startup (each service owns one stream)
+- **ReplyRouter** — JetStream reply-topic request-reply pattern (replaces core NATS request-reply)
+- **QueueSubscribe** — ALL subscribers MUST use queue groups (no bare subscriptions)
+- Subject builders with tenant segment: `tenant.{tenant_id}.{service}.{entity}.{action}`
+- Message serialization/deserialization (CloudEvents envelope)
+- KV/Object Store wrappers as **optional utilities only** (NOT for inter-service communication)
 
 ## Responsibilities
 
-### 1. NATS JetStream SDK (`pkg/nats/`) — PRIMARY inter-service communication SDK
-- Publisher interface: `Publish(ctx, subject, payload) error`
-- Subscriber interface: `Subscribe(subject, handler, opts) (Subscription, error)`
-- Request-Reply: `Request(ctx, subject, payload) (reply, error)` — replaces all gRPC/HTTP inter-service calls
-- KV/Object Store wrappers with tenant prefix
-- Multi-tenant subject builder (with tenant segment in every subject)
-- Message serialization/deserialization (JSON/protobuf wire format, NOT gRPC)
+### 1. NATS JetStream SDK (`pkg/nats/`) — PRIMARY inter-service communication SDK (JetStream ONLY)
+- **EnsureStream**: Per-service stream auto-creation on startup — `EnsureStream(ctx, js, streamName, subjects) error`
+- **Publisher**: JetStream publish with retry and dead letter — `Publish(ctx, subject, payload) error` (via `js.Publish`, NOT `nc.Publish`)
+- **QueueSubscriber**: ALL subscriptions MUST use queue groups — `QueueSubscribe(subject, queue, handler, opts) (Subscription, error)` (no bare `Subscribe`)
+- **ReplyRouter**: JetStream reply-topic request-reply pattern — `RequestReply(ctx, subject, payload) (reply, error)` (NOT core NATS `nc.Request`)
+- KV/Object Store wrappers with tenant prefix — **optional utilities only, NOT for inter-service communication**
+- Multi-tenant subject builder: `tenant.{tenant_id}.{service}.{entity}.{action}`
+- Message serialization/deserialization (JSON wire format with CloudEvents envelope)
 - Connection management, structured logging, OTel trace propagation via NATS headers
 - Functional options pattern for configuration
+- **FORBIDDEN APIs**: `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` — the SDK MUST NOT expose or use core NATS APIs
 
 ### 2. Auth Middleware SDK (`pkg/auth/`)
 - JWT validation (Cognito JWKS), tenant extraction, OPA policy evaluation
@@ -117,6 +127,7 @@ If you encounter an error that prevents completion:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/multi-tenancy-patterns` — Tenant context propagation across SDK layers
 - `/asyncapi-nats-design` — NATS JetStream streams, consumers, CloudEvents envelope
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/go-error-handling-patterns` — AppError hierarchy, wrapping, error catalog
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering

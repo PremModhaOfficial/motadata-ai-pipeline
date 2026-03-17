@@ -116,9 +116,11 @@ pact-broker can-i-deploy --pacticipant=access-control-service --version=$(git re
 
 Version strategy: use git SHA as consumer/provider version, branch name as tag, `can-i-deploy` gates all deployments.
 
-## NATS Event Contracts
+## NATS JetStream Event Contracts
 
-Define expected event schemas as message pacts.
+Define expected event schemas as message pacts. Events are published to
+per-service JetStream streams using the subject convention
+`tenant.{tenant_id}.{service}.{entity}.{action}`.
 
 ```go
 func TestConsumer_UserCreatedEvent(t *testing.T) {
@@ -132,7 +134,8 @@ func TestConsumer_UserCreatedEvent(t *testing.T) {
         AddAsynchronousMessage().
         ExpectsToReceive("a user created event").
         WithMetadata(map[string]string{
-            "subject": "tenant.*.user.created",
+            "subject": "tenant.*.identity-service.user.created",
+            "stream":  "IDENTITY-SERVICE",
         }).
         WithJSONContent(matchers.Map{
             "event_type": matchers.Like("user.created"),
@@ -156,10 +159,13 @@ func TestConsumer_UserCreatedEvent(t *testing.T) {
 }
 ```
 
-## NATS Request-Reply Contracts
+## NATS JetStream Request-Reply Contracts
 
-In addition to event contracts, verify NATS request-reply message schemas
-for inter-service queries. These replace gRPC proto contracts.
+In addition to event contracts, verify JetStream request-reply message
+schemas for inter-service queries. These replace gRPC proto contracts.
+Request-reply uses JetStream reply topics (not core NATS `nc.Request`):
+the requester publishes with a `Reply-Subject` header, and the responder
+publishes the response to that subject on the requester's reply stream.
 
 ```go
 func TestConsumer_GetOrderQuery(t *testing.T) {
@@ -173,7 +179,9 @@ func TestConsumer_GetOrderQuery(t *testing.T) {
         AddAsynchronousMessage().
         ExpectsToReceive("a get order query response").
         WithMetadata(map[string]string{
-            "subject": "tenant.*.order.query.get_by_id",
+            "subject": "tenant.*.order-service.query.get_by_id",
+            "stream":  "ORDER-SERVICE",
+            "reply_pattern": "api-gateway._reply.{correlation_id}",
         }).
         WithJSONContent(matchers.Map{
             "id":        matchers.Like("order-123"),

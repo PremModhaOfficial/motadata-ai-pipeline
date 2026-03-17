@@ -1,21 +1,22 @@
 ---
 name: guardrail-validation
 description: >
-  Defines 10 automated quality checks with PASS/FAIL criteria for the
-  multi-tenant platform detailed design phase. Covers Go naming conventions
+  Defines 13 automated quality checks with PASS/FAIL criteria for the
+  multi-tenant platform detailed design and implementation phases. Covers Go naming conventions
   (no stuttering, acronym casing), TenantID presence in domain structs,
   context.Context as first parameter, database-per-tenant isolation
   verification on tenant-scoped tables, godoc comments on public types,
   error wrapping with fmt.Errorf %w, no init() functions, no global mutable
-  state, migration file up/down pairs, and dependency cycle detection between
-  services. Includes guardrail report format, script mapping in
+  state, migration file up/down pairs, dependency cycle detection between
+  services, no inter-service HTTP imports, no core NATS usage (JetStream only),
+  and stream-per-service validation. Includes guardrail report format, script mapping in
   scripts/guardrails/, severity classification (BLOCKER/WARNING), and
   auto-fix suggestions for common failures.
 ---
 
 # Guardrail Validation
 
-Defines the 10 automated quality checks that the guardrail-validator agent runs against all detailed design outputs. Each check has deterministic PASS/FAIL criteria, a severity level, and an auto-fix suggestion.
+Defines the 13 automated quality checks that the guardrail-validator agent runs against all detailed design and implementation outputs. Each check has deterministic PASS/FAIL criteria, a severity level, and an auto-fix suggestion.
 
 ## When to Activate
 - When the guardrail-validator agent runs its validation pass
@@ -327,6 +328,174 @@ for f in $(find "$1" -name "*.go" -path "*/internal/*"); do
 done | sort -u | tsort 2>&1 | grep -i "cycle" && exit 1 || exit 0
 ```
 
+### GR-012: No Core NATS Usage (JetStream Only)
+
+**What to look for:** Any usage of core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.QueueSubscribe`, `nc.Request`, `nc.RequestWithContext`, `nc.RequestMsg`, `msg.Respond`) or JetStream subscribe without queue group (`js.Subscribe`). All inter-service communication MUST use JetStream APIs exclusively: `js.Publish`/`js.PublishMsg` for publishing, `js.QueueSubscribe` for subscribing, and the ReplyRouter pattern for request-reply.
+
+**PASS criteria:**
+- No calls to `nc.Publish(`, `nc.Subscribe(`, `nc.QueueSubscribe(`, `nc.Request(`, `nc.RequestWithContext(`, `nc.RequestMsg(`, or `msg.Respond(`
+- No `js.Subscribe(` without queue group (all subscribes use `js.QueueSubscribe`)
+- All publish calls use `js.Publish()` or `js.PublishMsg()`
+- All request-reply uses the ReplyRouter pattern (publish to subject with Reply-Subject header, subscribe to reply subject via JetStream)
+
+**FAIL criteria:**
+- Any core NATS publish: `nc.Publish(`
+- Any core NATS subscribe: `nc.Subscribe(`, `nc.QueueSubscribe(`
+- Any core NATS request-reply: `nc.Request(`, `nc.RequestWithContext(`, `nc.RequestMsg(`
+- Any core NATS respond: `msg.Respond(`
+- Any JetStream subscribe without queue group: `js.Subscribe(` (must use `js.QueueSubscribe`)
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Replace `nc.Publish()` with `js.PublishMsg()`. Replace `nc.Subscribe()`/`nc.QueueSubscribe()` with `js.QueueSubscribe()`. Replace `nc.Request()`/`nc.RequestWithContext()`/`nc.RequestMsg()` with `ReplyRouter.Request()`. Replace `msg.Respond()` with `js.PublishMsg()` to the reply subject. Replace `js.Subscribe()` with `js.QueueSubscribe()` and add a queue group name.
+
+**Script:** `scripts/guardrails/no-core-nats.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-012: Detect forbidden core NATS API usage in Go source files
+# All inter-service communication must use JetStream APIs exclusively.
+set -euo pipefail
+
+DIR="${1:-src/}"
+FAIL=0
+
+# Forbidden core NATS patterns (bypass JetStream persistence, ack, and dedup)
+CORE_PATTERNS=(
+  'nc\.Publish\('
+  'nc\.Subscribe\('
+  'nc\.QueueSubscribe\('
+  'nc\.Request\('
+  'nc\.RequestWithContext\('
+  'nc\.RequestMsg\('
+  'msg\.Respond\('
+)
+
+for pattern in "${CORE_PATTERNS[@]}"; do
+  while IFS= read -r match; do
+    if [ -n "$match" ]; then
+      echo "FAIL: $match — core NATS API usage detected (use JetStream equivalent)"
+      FAIL=1
+    fi
+  done < <(grep -rPn "$pattern" "$DIR" --include="*.go" 2>/dev/null || true)
+done
+
+# Detect js.Subscribe without queue group (must use js.QueueSubscribe)
+while IFS= read -r match; do
+  if [ -n "$match" ]; then
+    echo "FAIL: $match — js.Subscribe without queue group (use js.QueueSubscribe)"
+    FAIL=1
+  fi
+done < <(grep -rPn 'js\.Subscribe\(' "$DIR" --include="*.go" 2>/dev/null | \
+  grep -v 'QueueSubscribe' || true)
+
+if [ "$FAIL" -eq 0 ]; then
+  echo "PASS: No core NATS API usage found"
+  exit 0
+else
+  exit 1
+fi
+```
+
+---
+
+### GR-013: Stream-Per-Service Validation
+
+**What to look for:** Every microservice in `src/services/` must bootstrap its own JetStream stream at startup by calling `EnsureStream`. The stream name must follow the UPPER_SNAKE_CASE convention derived from the service name. Stream subjects must include both domain event subjects (`tenant.*.{service}.>`) and reply subjects (`{service}._reply.>`). All `QueueSubscribe` calls must specify a non-empty queue group name.
+
+**PASS criteria:**
+- Every service directory in `src/services/` has at least one `.go` file containing an `EnsureStream` call
+- Stream name in the config matches UPPER_SNAKE_CASE of the service directory name (e.g., `identity` -> `IDENTITY`, `api-gateway` -> `API_GATEWAY`)
+- Stream subjects include `tenant.*.{service}.>` pattern for domain events
+- Stream subjects include `{service}._reply.>` pattern for request-reply
+- All `QueueSubscribe` calls have a non-empty queue group argument (second parameter is not `""`)
+
+**FAIL criteria:**
+- Service directory exists in `src/services/` but has no `EnsureStream` call
+- Stream name does not match the expected UPPER_SNAKE_CASE convention
+- Missing `tenant.*.{service}.>` subject in stream config
+- Missing `{service}._reply.>` subject in stream config
+- Any `QueueSubscribe` call with an empty string `""` as queue group
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Add `EnsureStream()` call in the service's `main()` or initialization function using `ServiceStreamConfig` with the correct service name, subjects, and retention policy. For empty queue groups, assign the conventional name `{service}-{handler-name}`.
+
+**Script:** `scripts/guardrails/stream-per-service.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-013: Validate that every service bootstraps its own JetStream stream
+# and all QueueSubscribe calls use non-empty queue groups.
+set -euo pipefail
+
+DIR="${1:-src/services/}"
+FAIL=0
+
+# Check each service directory for EnsureStream call
+if [ -d "$DIR" ]; then
+  for svc_dir in "$DIR"/*/; do
+    [ -d "$svc_dir" ] || continue
+    svc_name=$(basename "$svc_dir")
+
+    # Check for EnsureStream call
+    if ! grep -rq 'EnsureStream' "$svc_dir" --include="*.go" 2>/dev/null; then
+      echo "FAIL: $svc_dir — service '$svc_name' has no EnsureStream call (must bootstrap its JetStream stream at startup)"
+      FAIL=1
+      continue
+    fi
+
+    # Derive expected stream name (UPPER_SNAKE_CASE)
+    expected_stream=$(echo "$svc_name" | tr '[:lower:]-' '[:upper:]_')
+
+    # Check stream name matches convention
+    if ! grep -rPq "(\"$expected_stream\"|toStreamName|StreamName.*$expected_stream)" "$svc_dir" --include="*.go" 2>/dev/null; then
+      # Also accept dynamic derivation via toStreamName or ServiceStreamConfig with service name
+      if ! grep -rPq "ServiceName:\s*\"$svc_name\"" "$svc_dir" --include="*.go" 2>/dev/null; then
+        echo "FAIL: $svc_dir — stream name should be '$expected_stream' (UPPER_SNAKE_CASE of '$svc_name')"
+        FAIL=1
+      fi
+    fi
+
+    # Check for tenant domain subject pattern
+    if ! grep -rPq "tenant\.\*\.$svc_name\.>" "$svc_dir" --include="*.go" 2>/dev/null; then
+      # Accept if using ServiceStreamConfig (EnsureStream auto-generates subjects)
+      if ! grep -rPq "ServiceName:\s*\"$svc_name\"" "$svc_dir" --include="*.go" 2>/dev/null; then
+        echo "FAIL: $svc_dir — missing tenant.*.${svc_name}.> subject in stream config"
+        FAIL=1
+      fi
+    fi
+
+    # Check for reply subject pattern
+    if ! grep -rPq "$svc_name\._reply\.>" "$svc_dir" --include="*.go" 2>/dev/null; then
+      # Accept if using ServiceStreamConfig (EnsureStream auto-generates subjects)
+      if ! grep -rPq "ServiceName:\s*\"$svc_name\"" "$svc_dir" --include="*.go" 2>/dev/null; then
+        echo "FAIL: $svc_dir — missing ${svc_name}._reply.> subject in stream config"
+        FAIL=1
+      fi
+    fi
+  done
+fi
+
+# Check for empty queue group in QueueSubscribe calls across all source
+SCAN_DIR="${2:-src/}"
+while IFS= read -r match; do
+  if [ -n "$match" ]; then
+    echo "FAIL: $match — QueueSubscribe with empty queue group (must specify a non-empty queue group name)"
+    FAIL=1
+  fi
+done < <(grep -rPn 'QueueSubscribe\([^,]+,\s*""' "$SCAN_DIR" --include="*.go" 2>/dev/null || true)
+
+if [ "$FAIL" -eq 0 ]; then
+  echo "PASS: All services have stream bootstrap and valid queue groups"
+  exit 0
+else
+  exit 1
+fi
+```
+
+---
+
 ## Guardrail Report Format
 
 The guardrail-validator agent produces a report in this exact format:
@@ -337,8 +506,8 @@ guardrail_report:
   timestamp: "<ISO-8601>"
   agent: "guardrail-validator"
   summary:
-    total_checks: 10
-    passed: 8
+    total_checks: 13
+    passed: 11
     failed: 2
     blockers: 1
     warnings: 1
@@ -379,6 +548,8 @@ guardrail_report:
 | GR-008 | `scripts/guardrails/check_global_state.sh` | `bash scripts/guardrails/check_global_state.sh docs/detailed-design/` |
 | GR-009 | `scripts/guardrails/check_migrations.sh` | `bash scripts/guardrails/check_migrations.sh docs/detailed-design/` |
 | GR-010 | `scripts/guardrails/check_cycles.sh` | `bash scripts/guardrails/check_cycles.sh docs/detailed-design/` |
+| GR-012 | `scripts/guardrails/no-core-nats.sh` | `bash scripts/guardrails/no-core-nats.sh src/` |
+| GR-013 | `scripts/guardrails/stream-per-service.sh` | `bash scripts/guardrails/stream-per-service.sh src/services/` |
 
 All scripts accept a directory path as the first argument and exit with code 0 (PASS) or 1 (FAIL). Output is one finding per line in the format: `FAIL: <file>:<line> <description>`.
 
@@ -392,8 +563,8 @@ guardrail_report:
   timestamp: "2026-03-09T18:00:00Z"
   agent: "guardrail-validator"
   summary:
-    total_checks: 10
-    passed: 10
+    total_checks: 13
+    passed: 13
     failed: 0
     blockers: 0
     warnings: 0
@@ -408,7 +579,7 @@ guardrail_report:
       severity: BLOCKER
       status: PASS
       findings: []
-    # ... all 10 checks with status PASS
+    # ... all 13 checks with status PASS
   verdict: PASS
   verdict_rule: "All checks passed."
 ```
@@ -423,7 +594,7 @@ guardrail_report:
   verdict: PASS
 ```
 
-Why it is wrong: A BLOCKER check (GR-002) has status FAIL, but the verdict is PASS. When any BLOCKER fails, the verdict must be BLOCK. Also, the report is missing run_id, timestamp, summary counts, finding details, and 9 of 10 checks.
+Why it is wrong: A BLOCKER check (GR-002) has status FAIL, but the verdict is PASS. When any BLOCKER fails, the verdict must be BLOCK. Also, the report is missing run_id, timestamp, summary counts, finding details, and 12 of 13 checks.
 
 ### BAD
 
@@ -440,11 +611,11 @@ guardrail_report:
   verdict: PASS
 ```
 
-Why it is wrong: Only 5 of 10 checks were run. All 10 guardrail checks are mandatory. Skipping checks does not mean they pass.
+Why it is wrong: Only 5 of 13 checks were run. All 13 guardrail checks are mandatory. Skipping checks does not mean they pass.
 
 ## Common Mistakes
 
-1. **Running only a subset of checks** -- All 10 guardrail checks must be executed on every validation pass. Skipping checks because "they probably pass" masks regressions. The report must show all 10 checks with explicit PASS/FAIL status.
+1. **Running only a subset of checks** -- All 13 guardrail checks must be executed on every validation pass. Skipping checks because "they probably pass" masks regressions. The report must show all 13 checks with explicit PASS/FAIL status.
 
 2. **Classifying GR-002 (TenantID) as WARNING instead of BLOCKER** -- Missing TenantID in a domain struct breaks multi-tenancy at the application layer. This is always a BLOCKER because downstream connection routing, NATS subjects, and logging depend on it.
 
@@ -455,6 +626,10 @@ Why it is wrong: Only 5 of 10 checks were run. All 10 guardrail checks are manda
 5. **Treating an empty .down.sql as a PASS for GR-009** -- A down migration file that exists but contains no SQL statements is functionally equivalent to a missing file. Both are FAIL conditions.
 
 6. **Missing the database isolation check in GR-004** -- Verifying that repositories use tenant-routed connections (via TenantRouter) rather than a single shared pool is critical. Without this check, tenant data could be written to the wrong database.
+
+7. **Allowing core NATS API usage (GR-012)** -- Any `nc.Publish`, `nc.Subscribe`, `nc.Request`, or `msg.Respond` call bypasses JetStream persistence, acknowledgment, and deduplication. These are always BLOCKERS because messages can be silently lost when no subscriber is listening, and request-reply creates ephemeral inbox subjects outside JetStream.
+
+8. **Not verifying stream bootstrap per service (GR-013)** -- Every service must call `EnsureStream` at startup. Without this, publishes and subscribes fail silently or target the wrong stream. The stream name must match the UPPER_SNAKE_CASE convention, and subjects must include both domain and reply patterns.
 
 ## GR-011: No Inter-Service HTTP Imports (Communication Guardrail)
 

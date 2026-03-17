@@ -1,0 +1,98 @@
+# Skill-Agent Mapping
+
+## How Agents Use Skills
+1. Skills are automatically discovered when their description matches the agent's task context
+2. Agents list their relevant skills in their `## Skills` section
+3. Agents invoke `/skill-name` when they need specific domain guidance
+4. Skills are passive knowledge — they inform decisions but don't produce output files
+
+## Cross-Phase Skills (used by ALL agents)
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/decision-logging` | Decision & lifecycle log format, entry limits | All agents |
+| `/context-summary-writing` | Context summary format, 200-line limit, revision history | All design agents |
+| `/lifecycle-events` | Startup, completion, failure protocols | All agents |
+| `/conflict-resolution` | Ownership matrix lookup, escalation format | Wave 2 agents, leads |
+| `/multi-tenancy-patterns` | TenantID, database-per-tenant, NATS subjects, context propagation | All design agents |
+
+## Architecture Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/ddd-decomposition` | Bounded contexts, service boundaries, aggregates | system-decomposer, architecture-lead |
+| `/openapi-spec-design` | OpenAPI 3.1 for API Gateway external endpoints ONLY | api-designer |
+| `/asyncapi-nats-design` | AsyncAPI 2.6, per-service JetStream streams, queue group consumers, reply topic patterns — PRIMARY contract format | api-designer, infrastructure-architect, sdk-designer, interface-designer |
+| `/aws-infrastructure-design` | EKS, VPC, RDS, ElastiCache, cost estimation | infrastructure-architect, simulated-cto, simulated-sre |
+| `/postgresql-schema-design` | Table template, data types, indexing, naming | database-architect, data-model-designer, simulated-dba |
+| `/security-threat-modeling` | STRIDE per service, risk scoring, mitigations | simulated-security-architect, simulated-security-engineer |
+
+## Detailed Design Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/go-hexagonal-architecture` | Package structure, ports/adapters, DI wiring | component-designer, simulated-senior-developer |
+| `/go-struct-interface-design` | Struct tags, constructors, interface naming, godoc | component-designer, interface-designer |
+| `/go-error-handling-patterns` | AppError hierarchy, wrapping, sentinel errors | sdk-designer, interface-designer, component-designer |
+| `/go-concurrency-patterns` | Worker pools, channels, graceful shutdown | concurrency-designer, sdk-designer |
+| `/postgresql-rls-migration` | Database-per-tenant provisioning, golang-migrate files, zero-downtime | data-model-designer, simulated-dba |
+| `/sdk-library-design` | Functional options, SDK boundaries, init ordering | sdk-designer, component-designer |
+| `/workflow-state-machine-design` | State machine lifecycle, guards, side effects | algorithm-designer, component-designer |
+| `/dto-validation-design` | DTO structs, validation tags, response envelope | interface-designer, api-designer |
+
+## Review & Validation Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/architecture-review-criteria` | Verdict format, blocker classification, risk register | All Wave 3 review agents |
+| `/code-design-review-criteria` | Go idiom checks, testability, DBA criteria | All Wave 4 review agents |
+| `/guardrail-validation` | 13 automated checks with PASS/FAIL criteria | guardrail-validator, leads |
+
+## Implementation Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/tdd-patterns` | TDD cycle, skeleton->RED->GREEN->VERIFY, fix loop, assertion-first | test-spec-generator, code-generator, implementation-lead |
+| `/go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown | code-generator, sdk-implementor |
+| `/nats-patterns` | NATS JetStream pub/sub with queue groups, request-reply via reply topics, per-service streams, auto-stream creation, tenant subjects | sdk-implementor, code-generator |
+| `/nats-jetstream-impl` | Concrete Go implementation patterns for JetStream-only communication: reply router, stream bootstrapping, queue group subscribers, no core NATS | sdk-implementor, code-generator, test-spec-generator |
+| `/testing-patterns` | Table-driven tests, testcontainers, mocks, httptest | test-spec-generator, simulated-qa-engineer |
+| `/error-handling` | Error wrapping, AppError, sentinel errors, error catalog | sdk-implementor, code-generator |
+| `/postgres-patterns` | Repository pattern, tenant-aware connections, transactions, migrations | code-generator, migration-generator |
+| `/auth-middleware` | Cognito JWT, JWKS caching, OPA integration, tenant extraction | sdk-implementor, code-generator |
+| `/go-module-paths` | Go module import path derivation from go.mod | code-generator, sdk-implementor, build-config-generator |
+| `/dev-mode-patterns` | Dev-mode fallbacks for Cognito, encryption, SMTP, OTel | code-generator, deployment-generator |
+| `/cross-service-migration-coordination` | Table name collisions, per-service migration tracking | migration-generator, deployment-generator |
+
+## Testing Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/table-driven-tests` | Go table-driven test patterns, subtests, naming | unit-test-agent, integration-test-agent |
+| `/testcontainers-setup` | PostgreSQL, NATS, Redis testcontainers lifecycle | integration-test-agent, e2e-test-agent |
+| `/mock-patterns` | gomock usage, custom matchers, mock vs fake vs stub | unit-test-agent, contract-test-agent |
+| `/k6-load-tests` | k6 script patterns, ramping VUs, thresholds, tenant-scoped load | performance-test-agent |
+| `/pact-contracts` | Pact consumer/provider tests, broker integration, versioning | contract-test-agent |
+| `/e2e-patterns` | Multi-service E2E orchestration, API chaining, cleanup | e2e-test-agent |
+| `/fuzz-patterns` | Go native fuzzing, corpus management, crash triage | security-test-agent, unit-test-agent |
+
+## Frontend Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
+| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton->RED->GREEN->VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
+| `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
+| `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
+| `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
+| `/react-hook-form-zod` | Form setup, Zod schemas, field arrays, validation timing | form-generator |
+| `/redux-toolkit-patterns` | Slice design, selectors, listener middleware, persistence | state-architect |
+| `/react-router-patterns` | Route config, nested layouts, lazy routes, guards | page-generator, ui-architect |
+| `/duckdb-patterns` | DuckDB WASM init, table schemas, batch inserts, sync_metadata | state-architect, page-generator |
+| `/websocket-patterns` | Connection lifecycle, reconnect, heartbeat, event routing | websocket-handler, state-architect |
+| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-spec-generator, frontend-test-generator |
+| `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking, visual regression | frontend-test-generator |
+| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | frontend-test-planner, a11y-auditor, frontend-code-reviewer |
+| `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | frontend-code-reviewer |
+| `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
+| `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
+| `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
+| `/library-sop` | Library SOP: export verification, import rules, hallucination prevention | ALL frontend agents that generate or review code |
+
+## Feedback Phase Skills
+| Skill | Purpose | Primary Users |
+|---|---|---|
+| `/feedback-analysis` | Quality scoring, pattern detection, root-cause tracing, baseline comparison | metrics-collector, root-cause-tracer, learning-engine |

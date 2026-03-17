@@ -169,19 +169,28 @@ func main() {
     js, _ := nc.JetStream()
     pool, _ := pgxpool.New(ctx, connString)
 
-    // Phase 3: Start consumers and workers (pass ctx).
-    sub, _ := js.Subscribe("tenant.>", handler, nats.Durable("worker"))
+    // Phase 2a: Auto-create per-service JetStream stream.
+    js.AddStream(&nats.StreamConfig{
+        Name:     "MY-SERVICE",
+        Subjects: []string{"tenant.*.my-service.>", "my-service._reply.>"},
+    })
+
+    // Phase 3: Start consumers with JetStream queue group subscriptions (pass ctx).
+    // ALL subscriptions MUST use js.QueueSubscribe -- core NATS subscribe is FORBIDDEN.
+    sub, _ := js.QueueSubscribe("tenant.*.my-service.>", "my-service",
+        handler, nats.Durable("my-service-worker"), nats.ManualAck(),
+    )
     workerCancel := startWorkers(ctx, pool, logger)
 
     // Phase 4: Block until signal.
     <-ctx.Done()
     logger.Info("shutdown signal received")
 
-    // Phase 5: Drain in reverse-dependency order with deadline.
+    // Phase 5: Drain JetStream subscriptions in reverse-dependency order.
     shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
     defer cancel()
 
-    _ = sub.Drain()          // Stop new NATS messages
+    _ = sub.Drain()          // Drain JetStream subscriptions (stops new messages)
     workerCancel()           // Cancel in-flight jobs
     _ = shutdownCtx          // Available for timed drain steps
     nc.Close()               // Close NATS connection
@@ -192,8 +201,11 @@ func main() {
 
 ## NATS JetStream Consumer Goroutine Management
 
-Each JetStream pull consumer runs a fixed number of fetch goroutines
-tracked by an errgroup for clean lifecycle management.
+JetStream queue group subscribers are the ONLY consumer pattern. Core NATS
+`nc.Subscribe` is FORBIDDEN. All subscribers MUST use `js.QueueSubscribe`
+with a queue group matching the service name.
+
+### Push Consumer with Queue Group (Primary Pattern)
 
 ```go
 // internal/adapters/nats/consumer.go
@@ -204,11 +216,54 @@ import (
     "time"
 
     "github.com/nats-io/nats.go"
-    "golang.org/x/sync/errgroup"
     "go.uber.org/zap"
 )
 
 type ConsumerConfig struct {
+    Subject    string
+    QueueGroup string // MUST be set -- bare Subscribe is FORBIDDEN
+    Durable    string
+    AckWait    time.Duration
+    MaxDeliver int
+}
+
+// RunConsumer creates a JetStream queue group subscription.
+// ALL subscriptions MUST use QueueSubscribe with a queue group.
+func RunConsumer(
+    ctx context.Context,
+    js nats.JetStreamContext,
+    cfg ConsumerConfig,
+    handler func(ctx context.Context, msg *nats.Msg) error,
+    logger *zap.Logger,
+) (*nats.Subscription, error) {
+    sub, err := js.QueueSubscribe(cfg.Subject, cfg.QueueGroup,
+        func(msg *nats.Msg) {
+            if err := handler(ctx, msg); err != nil {
+                logger.Error("handle failed", zap.Error(err))
+                _ = msg.Nak()
+                return
+            }
+            _ = msg.Ack()
+        },
+        nats.Durable(cfg.Durable),
+        nats.ManualAck(),
+        nats.AckWait(cfg.AckWait),
+        nats.MaxDeliver(cfg.MaxDeliver),
+    )
+    if err != nil {
+        return nil, fmt.Errorf("queue subscribe %s (group: %s): %w", cfg.Subject, cfg.QueueGroup, err)
+    }
+    return sub, nil
+}
+```
+
+### Pull Consumer with Fetch (Batch Processing Only)
+
+Use pull consumers only when backpressure control is needed (analytics,
+reporting). Still requires JetStream -- core NATS is never used.
+
+```go
+type PullConsumerConfig struct {
     Subject     string
     Durable     string
     FetchBatch  int
@@ -217,12 +272,12 @@ type ConsumerConfig struct {
     Concurrency int
 }
 
-// RunConsumer launches fetch goroutines managed by errgroup.
+// RunPullConsumer launches fetch goroutines managed by errgroup.
 // Returns when ctx is cancelled; all goroutines are guaranteed stopped.
-func RunConsumer(
+func RunPullConsumer(
     ctx context.Context,
     js nats.JetStreamContext,
-    cfg ConsumerConfig,
+    cfg PullConsumerConfig,
     handler func(ctx context.Context, msg *nats.Msg) error,
     logger *zap.Logger,
 ) error {
@@ -425,16 +480,17 @@ consumer patterns are essential for all domain services.
 | Push (QueueSubscribe) | Low-latency event processing, auto-delivery | Domain event handlers |
 | Pull (PullSubscribe + Fetch) | Batch processing, backpressure control | Analytics, reporting |
 
-### Queue Groups for Load Balancing
+### Queue Groups for Load Balancing (MANDATORY)
 
-All service replicas MUST use queue groups to ensure only one replica
-processes each message. Without queue groups, every replica receives
-every message.
+All service replicas MUST use JetStream queue groups to ensure only one
+replica processes each message. Without queue groups, every replica
+receives every message. Core NATS `nc.Subscribe`/`nc.QueueSubscribe` is
+FORBIDDEN -- always use `js.QueueSubscribe`.
 
 ```go
-// GOOD: Queue group ensures one replica processes each message
+// GOOD: JetStream queue group ensures one replica processes each message
 sub, err := js.QueueSubscribe(
-    "tenant.*.orders.>",
+    "tenant.*.order-service.order.>",
     "order-service",          // queue group = service name
     handler,
     nats.Durable("order-service-main"),
@@ -536,5 +592,10 @@ go func() { close(out) }()
    are not safe for concurrent access. Use `sync.RWMutex` or `sync.Map`.
 
 6. **Draining NATS after closing the connection** -- Always call
-   `sub.Drain()` before `nc.Close()`. Reversing the order drops
-   in-flight messages silently.
+   `sub.Drain()` on JetStream subscriptions before `nc.Close()`.
+   Reversing the order drops in-flight messages silently.
+
+7. **Using core NATS subscribe instead of JetStream** -- Core NATS
+   `nc.Subscribe` and `nc.QueueSubscribe` are FORBIDDEN. All
+   subscriptions must use JetStream `js.QueueSubscribe` with queue
+   groups for proper message persistence and load balancing.

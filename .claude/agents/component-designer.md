@@ -33,8 +33,8 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - DTO definitions → owned by `interface-designer`
 - SDK library APIs → owned by `sdk-designer`
 
-## NON-NEGOTIABLE: NATS-Only Inter-Service Communication
-All service components use NATS adapters for inbound (subscriptions) and outbound (publish/request) communication. **No HTTP handlers for inter-service endpoints.** The only HTTP handler is the API Gateway. No gRPC adapters anywhere. Every service's primary inbound adapter is a NATS subscriber, not an HTTP server.
+## NON-NEGOTIABLE: JetStream-Only NATS Communication
+All service components use JetStream adapters for inbound (QueueSubscribe with queue groups) and outbound (JetStream publish / ReplyRouter) communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN**. **No HTTP handlers for inter-service endpoints.** The only HTTP handler is the API Gateway. No gRPC adapters anywhere. Every service's primary inbound adapter is a JetStream QueueSubscriber, not an HTTP server. Every service owns one per-service stream, auto-created on startup via EnsureStream.
 
 ## Responsibilities
 For EACH microservice identified in the service map, produce:
@@ -58,7 +58,7 @@ services/<service-name>/
 │   │   └── external.go     # External service client interfaces
 │   ├── adapters/           # Interface implementations
 │   │   ├── postgres/       # PostgreSQL repository implementations
-│   │   ├── nats/           # NATS adapter implementations (inbound subscriptions + outbound publish/request)
+│   │   ├── nats/           # JetStream adapter implementations (inbound QueueSubscribe + outbound JetStream publish/ReplyRouter)
 │   │   └── http/           # HTTP handler implementations (API Gateway ONLY — no HTTP handlers for inter-service)
 │   └── config/             # Service configuration
 ├── migrations/             # Database migrations
@@ -76,11 +76,13 @@ Define Go structs for every entity with:
 ### 3. Interface Definitions (Ports)
 For every external dependency, define a Go interface:
 - Repository interfaces (CRUD + domain-specific queries)
-- Messaging interfaces (Publish, Subscribe, RequestReply) — ALL inter-service communication via NATS
+- Messaging interfaces (JetStream Publish, QueueSubscribe, ReplyRouter RequestReply) — ALL inter-service communication via JetStream only
+- EnsureStream interface for per-service stream creation on startup
 - External service client interfaces (for third-party APIs only, NOT for inter-service)
 - Cache interfaces
 - Every method takes `context.Context` as first param
-- No HTTP client interfaces for calling other internal services — use NATS request-reply instead
+- No HTTP client interfaces for calling other internal services — use JetStream ReplyRouter instead
+- No core NATS interfaces (`nc.Publish`, `nc.Subscribe`, `nc.Request`) — JetStream only
 
 ### 4. Application Service Layer
 - Service struct with injected dependencies (constructor injection)

@@ -1,33 +1,36 @@
 ---
 name: asyncapi-nats-design
 description: >
-  AsyncAPI 2.6 specification and NATS JetStream messaging patterns for
-  multi-tenant microservice platforms. Covers subject hierarchy design
-  with tenant scoping (tenant.{id}.<domain>.<event_type>), JetStream
-  stream definitions (retention policies, replica count, max age),
-  consumer patterns (queue groups, durable consumers, MaxAckPending,
-  ack wait), CloudEvents envelope format for all domain events, event
-  naming conventions, dead letter subject handling, and idempotency
-  strategies. Targets Go 1.22+ microservices on AWS EKS with NATS
-  cluster deployed via Helm. Keywords: AsyncAPI, NATS, JetStream,
-  event-driven, CloudEvents, pub/sub, queue group, durable consumer,
-  dead letter, multi-tenant, microservices.
+  AsyncAPI 2.6 specification and NATS JetStream-ONLY messaging patterns for
+  multi-tenant microservice platforms. Covers per-service stream definitions
+  with auto-creation, subject hierarchy design with tenant scoping
+  (tenant.{tenant_id}.{service}.{entity}.{action}), JetStream reply-topic
+  request-reply pattern, mandatory queue-group consumers, CloudEvents
+  envelope format, event naming conventions, dead letter subject handling,
+  and idempotency strategies. JetStream is the SOLE inter-service transport
+  — core NATS APIs are FORBIDDEN. Targets Go 1.22+ microservices on AWS
+  EKS with NATS cluster deployed via Helm. Keywords: AsyncAPI, NATS,
+  JetStream, event-driven, CloudEvents, pub/sub, queue group, durable
+  consumer, dead letter, multi-tenant, microservices, reply topic,
+  request-reply.
 ---
 
-## NON-NEGOTIABLE: Primary Inter-Service Contract Format
+## NON-NEGOTIABLE: JetStream-Only Communication
 
 This is the PRIMARY inter-service contract format. ALL service-to-service
-communication uses NATS JetStream exclusively. No HTTP or gRPC between
-services. HTTP is ONLY for the API Gateway's external-facing endpoints.
-AsyncAPI 2.6 is the authoritative contract specification for all inter-service
-communication -- both pub/sub events and request-reply queries.
+communication uses NATS JetStream exclusively. **Core NATS APIs
+(`nc.Publish`, `nc.Subscribe`, `nc.Request`) are FORBIDDEN.** Only
+JetStream APIs are allowed. HTTP is ONLY for the API Gateway's
+external-facing endpoints. AsyncAPI 2.6 is the authoritative contract
+specification for all inter-service communication -- both pub/sub events
+and JetStream reply-topic request-reply.
 
 ## When to Activate
 
 Activate when designing event-driven communication between services,
 defining NATS subjects and streams, writing AsyncAPI specs, implementing
-publisher/subscriber patterns, or replacing synchronous inter-service
-calls with NATS request-reply.
+publisher/subscriber patterns, or designing JetStream reply-topic
+request-reply flows.
 
 Used by: api-designer, infrastructure-architect, sdk-designer.
 
@@ -36,106 +39,128 @@ Used by: api-designer, infrastructure-architect, sdk-designer.
 ### Naming Convention
 
 ```
-tenant.{tenant_id}.{domain}.{event_type}
+# Events (domain events, notifications, audit)
+tenant.{tenant_id}.{service}.{entity}.{action}
+
+# Requests (synchronous-style queries via JetStream)
+tenant.{tenant_id}.{target_service}.{entity}.request.{operation}
+
+# Replies (routed back to requester via JetStream)
+{requester_service}._reply.{correlation_id}
 ```
 
 | Segment | Rule | Example |
 |---------|------|---------|
 | tenant | Literal prefix | `tenant` |
 | {tenant_id} | UUID, enables per-tenant filtering | `a1b2c3d4-...` |
-| {domain} | Bounded context, plural noun | `orders`, `products`, `patients` |
-| {event_type} | Past tense verb describing what happened | `created`, `status_changed` |
+| {service} | Service name, kebab-case | `order-service`, `user-service` |
+| {entity} | Entity/resource, plural noun | `orders`, `users`, `patients` |
+| {action} | Past tense for events, operation name for requests | `created`, `get_by_id` |
 
 ### Subject Catalog Template
 
-Define subjects per bounded context. Examples across domains:
+Define subjects per service. Examples:
 
-**E-commerce:**
+**Order Service:**
 ```
-tenant.{id}.orders.created
-tenant.{id}.orders.updated
-tenant.{id}.orders.status_changed
-tenant.{id}.orders.cancelled
-tenant.{id}.orders.refunded
+# Events
+tenant.{id}.order-service.orders.created
+tenant.{id}.order-service.orders.updated
+tenant.{id}.order-service.orders.status_changed
+tenant.{id}.order-service.orders.cancelled
 
-tenant.{id}.products.created
-tenant.{id}.products.updated
-tenant.{id}.products.discontinued
-
-tenant.{id}.inventory.adjusted
-tenant.{id}.inventory.reserved
-tenant.{id}.inventory.released
-
-tenant.{id}.payments.processed
-tenant.{id}.payments.failed
-tenant.{id}.payments.refunded
+# Request endpoints (served by order-service)
+tenant.{id}.order-service.orders.request.get_by_id
+tenant.{id}.order-service.orders.request.list_by_status
 ```
 
-**Healthcare:**
+**User Service:**
 ```
-tenant.{id}.appointments.scheduled
-tenant.{id}.appointments.cancelled
-tenant.{id}.appointments.completed
+# Events
+tenant.{id}.user-service.users.created
+tenant.{id}.user-service.users.updated
+tenant.{id}.user-service.users.deactivated
 
-tenant.{id}.patients.registered
-tenant.{id}.patients.updated
+# Request endpoints (served by user-service)
+tenant.{id}.user-service.users.request.get_by_id
+tenant.{id}.user-service.users.request.get_by_email
 ```
 
-**Cross-cutting (all domains):**
+**Notification Service:**
 ```
-tenant.{id}.notifications.requested
-tenant.{id}.notifications.delivered
-tenant.{id}.notifications.failed
+# Events
+tenant.{id}.notification-service.notifications.requested
+tenant.{id}.notification-service.notifications.delivered
+tenant.{id}.notification-service.notifications.failed
+```
 
+**Cross-cutting (shared):**
+```
 _system.dlq.{original_subject}
-_system.audit.{domain}.{event_type}
+_system.audit.{service}.{entity}.{action}
 ```
 
-Adapt the `{domain}` and `{event_type}` segments to your bounded contexts.
+Adapt the `{service}`, `{entity}`, and `{action}` segments to your bounded contexts.
 
-## Stream Definitions
+## Stream Definitions — Per-Service Model
 
 ### Stream Design Rules
 
-1. One stream per bounded context (domain).
-2. Stream name is UPPER_SNAKE_CASE of the domain.
-3. Retention is `limits` for event sourcing subjects, `workqueue` for
-   task-style subjects.
-4. Replicas = 3 in production (one per AZ), 1 in dev/test.
-5. Max age aligns with data retention policy (default 30 days).
+1. **One stream per service** (NOT per domain or bounded context).
+2. Stream name = `UPPER_SNAKE_CASE(service-name)` (e.g., `ORDER_SERVICE`).
+3. Subjects include both event/request subjects AND reply subjects:
+   `["tenant.*.{service}.>", "{service}._reply.>"]`.
+4. Retention = `WorkQueuePolicy` for task-style processing.
+5. Replicas = 3 in production (one per AZ), 1 in dev/test.
+6. **Auto-creation on startup** — each service ensures its stream exists
+   via an idempotent `EnsureStream` call at boot time.
 
 ### Stream Configuration
 
 ```yaml
-# nats/streams/<domain>.yaml
-# Example: Orders stream for an e-commerce platform
-name: ORDERS
+# Per-service stream — auto-created by order-service on startup
+name: ORDER_SERVICE
 subjects:
-  - "tenant.*.orders.>"
-retention: limits
-max_msgs_per_subject: 100000
-max_age: 720h        # 30 days
-max_bytes: 10737418240  # 10 GB
-storage: file
-num_replicas: 3
-discard: old
-duplicate_window: 120s  # dedup window for idempotent publish
-```
-
-```yaml
-# nats/streams/notifications.yaml
-name: NOTIFICATIONS
-subjects:
-  - "tenant.*.notifications.>"
+  - "tenant.*.order-service.>"
+  - "order-service._reply.>"
 retention: workqueue
 max_age: 168h        # 7 days
 storage: file
-num_replicas: 3
+num_replicas: 3      # 1 in dev
 discard: old
+duplicate_window: 120s
 ```
 
 ```yaml
-# nats/streams/dlq.yaml
+# Per-service stream — auto-created by user-service on startup
+name: USER_SERVICE
+subjects:
+  - "tenant.*.user-service.>"
+  - "user-service._reply.>"
+retention: workqueue
+max_age: 168h
+storage: file
+num_replicas: 3
+discard: old
+duplicate_window: 120s
+```
+
+```yaml
+# Per-service stream — auto-created by notification-service on startup
+name: NOTIFICATION_SERVICE
+subjects:
+  - "tenant.*.notification-service.>"
+  - "notification-service._reply.>"
+retention: workqueue
+max_age: 168h
+storage: file
+num_replicas: 3
+discard: old
+duplicate_window: 120s
+```
+
+```yaml
+# Shared DLQ stream — created by any service (idempotent)
 name: DLQ
 subjects:
   - "_system.dlq.>"
@@ -145,37 +170,52 @@ storage: file
 num_replicas: 3
 ```
 
-## Consumer Patterns
+### Auto-Stream Creation (Go)
 
-### Durable Push Consumer (Primary Pattern)
+Every service calls this on startup:
 
-Used for service-to-service event processing.
-
-```yaml
-# nats/consumers/<consumer-name>.yaml
-# Example: notification service consuming order events
-stream: ORDERS
-durable_name: notification-order-watcher
-deliver_subject: _inbox.notification.order-events
-filter_subject: "tenant.*.orders.status_changed"
-ack_policy: explicit
-ack_wait: 30s
-max_deliver: 5
-max_ack_pending: 1000
-deliver_policy: last_per_subject
+```go
+func EnsureStream(js nats.JetStreamContext, serviceName string) error {
+    streamName := strings.ToUpper(strings.ReplaceAll(serviceName, "-", "_"))
+    _, err := js.StreamInfo(streamName)
+    if err == nil {
+        return nil // stream already exists
+    }
+    _, err = js.AddStream(&nats.StreamConfig{
+        Name:       streamName,
+        Subjects:   []string{
+            fmt.Sprintf("tenant.*.%s.>", serviceName),
+            fmt.Sprintf("%s._reply.>", serviceName),
+        },
+        Retention:  nats.WorkQueuePolicy,
+        Storage:    nats.FileStorage,
+        Replicas:   3, // 1 in dev
+        MaxAge:     7 * 24 * time.Hour,
+        Discard:    nats.DiscardOld,
+        Duplicates: 2 * time.Minute,
+    })
+    return err
+}
 ```
 
-### Queue Group Consumer (Scaling Pattern)
+## Consumer Patterns — Queue Groups MANDATORY
 
-Used when multiple replicas of a service must load-balance messages.
+ALL consumers MUST use queue groups for load balancing. There is no valid
+use case for subscribing without a queue group.
+
+Queue group naming: `{service}-{handler-name}`.
+
+### Queue Group Consumer (Primary Pattern)
+
+Used for ALL event processing. Every subscriber is a queue group subscriber.
 
 ```go
 // GOOD: Queue group ensures only one replica processes each message
 sub, err := js.QueueSubscribe(
-    "tenant.*.orders.created",
-    "notification-workers",
+    "tenant.*.order-service.orders.created",
+    "notification-service-order-watcher",  // queue group = {service}-{handler}
     handler,
-    nats.Durable("notification-order-created"),
+    nats.Durable("notification-service-order-created"),
     nats.ManualAck(),
     nats.AckWait(30*time.Second),
     nats.MaxDeliver(5),
@@ -183,20 +223,180 @@ sub, err := js.QueueSubscribe(
 )
 ```
 
+### Consumer YAML Definition
+
+```yaml
+# nats/consumers/notification-order-watcher.yaml
+stream: ORDER_SERVICE
+durable_name: notification-service-order-watcher
+filter_subject: "tenant.*.order-service.orders.status_changed"
+ack_policy: explicit
+ack_wait: 30s
+max_deliver: 5
+max_ack_pending: 1000
+deliver_policy: last_per_subject
+# Queue group is set in code via js.QueueSubscribe, not in YAML
+```
+
 ### Pull Consumer (Batch Processing)
 
 Used for analytics and reporting that process events in batches.
+Still uses queue group semantics via durable name.
 
 ```go
-// GOOD: Pull consumer for batch analytics processing
 sub, err := js.PullSubscribe(
-    "tenant.*.orders.>",
-    "analytics-batch",
+    "tenant.*.order-service.orders.>",
+    "analytics-batch-processor",
     nats.MaxAckPending(2000),
 )
 
 // Fetch batch of 100 messages with 5s timeout
 msgs, err := sub.Fetch(100, nats.MaxWait(5*time.Second))
+```
+
+## JetStream Reply-Topic Request-Reply
+
+This pattern replaces core NATS request-reply. The requester publishes to
+a request subject with a `Reply-Subject` header. The responder processes
+the request and publishes the response to the reply subject via JetStream.
+The requester maintains a single JetStream subscription on
+`{service}._reply.>` with an in-memory correlation map.
+
+### Request Flow
+
+```
+1. api-gateway publishes to:
+     tenant.abc123.user-service.users.request.get_by_id
+   with header: Reply-Subject: api-gateway._reply.{correlation-id}
+
+2. user-service (queue group: user-service-get-user) receives request
+
+3. user-service publishes response to:
+     api-gateway._reply.{correlation-id}
+
+4. api-gateway's ReplyRouter routes reply to waiting goroutine
+   via in-memory correlation map
+```
+
+### AsyncAPI Spec for Reply-Topic Pattern
+
+```yaml
+asyncapi: "2.6.0"
+info:
+  title: User Service Request-Reply API
+  version: "1.0.0"
+  description: JetStream reply-topic request-reply channels for User Service.
+
+channels:
+  tenant.{tenantId}.user-service.users.request.get_by_id:
+    parameters:
+      tenantId:
+        schema:
+          type: string
+          format: uuid
+    publish:
+      operationId: requestGetUserById
+      summary: Request a user by ID. Requester sets Reply-Subject header.
+      message:
+        $ref: "#/components/messages/GetUserByIdRequest"
+    subscribe:
+      operationId: handleGetUserById
+      summary: User service handles get-by-id requests.
+      bindings:
+        nats:
+          queue: user-service-get-user
+      message:
+        $ref: "#/components/messages/GetUserByIdRequest"
+
+  # Reply channel — lives on the REQUESTER's stream
+  "{requesterService}._reply.{correlationId}":
+    parameters:
+      requesterService:
+        schema:
+          type: string
+      correlationId:
+        schema:
+          type: string
+          format: uuid
+    subscribe:
+      operationId: onGetUserByIdReply
+      summary: Requester receives the reply via its ReplyRouter.
+      message:
+        $ref: "#/components/messages/GetUserByIdResponse"
+
+components:
+  messages:
+    GetUserByIdRequest:
+      name: GetUserByIdRequest
+      contentType: application/json
+      headers:
+        type: object
+        required: [Reply-Subject]
+        properties:
+          Reply-Subject:
+            type: string
+            description: >
+              JetStream subject for the reply. Format:
+              {requester-service}._reply.{correlation-id}
+          Tenant-ID:
+            type: string
+            format: uuid
+          Nats-Msg-Id:
+            type: string
+            format: uuid
+      payload:
+        $ref: "#/components/schemas/GetUserByIdPayload"
+
+    GetUserByIdResponse:
+      name: GetUserByIdResponse
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          X-Error-Code:
+            type: string
+            description: Present only on error responses.
+          X-Error-Message:
+            type: string
+      payload:
+        $ref: "#/components/schemas/UserPayload"
+
+  schemas:
+    GetUserByIdPayload:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+
+    UserPayload:
+      type: object
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+        type:
+          type: string
+        tenantid:
+          type: string
+          format: uuid
+        data:
+          type: object
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+            display_name:
+              type: string
 ```
 
 ## CloudEvents Envelope
@@ -238,16 +438,158 @@ type CloudEvent struct {
 ### Event Naming Conventions
 
 - **Type field**: `com.<org>.{domain}.{past_tense_verb}`
-- **NATS subject**: `tenant.{id}.{domain}.{past_tense_verb}`
+- **NATS subject**: `tenant.{id}.{service}.{entity}.{past_tense_verb}`
 - Always past tense (something happened), never imperative (do something).
 - Use snake_case for multi-word events: `status_changed`, not `statusChanged`.
+
+## AsyncAPI Spec — Event Channel Example
+
+```yaml
+asyncapi: "2.6.0"
+info:
+  title: Order Service Events API
+  version: "1.0.0"
+  description: Domain events emitted by the Order Service.
+
+servers:
+  production:
+    url: nats://nats.infrastructure:4222
+    protocol: nats
+    description: NATS JetStream cluster
+
+channels:
+  tenant.{tenantId}.order-service.orders.created:
+    parameters:
+      tenantId:
+        schema:
+          type: string
+          format: uuid
+    subscribe:
+      operationId: onOrderCreated
+      summary: Receive notification when an order is created.
+      bindings:
+        nats:
+          queue: "{subscriberService}-order-created"
+      message:
+        $ref: "#/components/messages/OrderCreated"
+
+  tenant.{tenantId}.order-service.orders.status_changed:
+    parameters:
+      tenantId:
+        schema:
+          type: string
+          format: uuid
+    subscribe:
+      operationId: onOrderStatusChanged
+      summary: Receive notification when an order status changes.
+      bindings:
+        nats:
+          queue: "{subscriberService}-order-status-changed"
+      message:
+        $ref: "#/components/messages/OrderStatusChanged"
+
+components:
+  messages:
+    OrderCreated:
+      name: OrderCreated
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          Nats-Msg-Id:
+            type: string
+            format: uuid
+      payload:
+        $ref: "#/components/schemas/OrderCreatedPayload"
+
+    OrderStatusChanged:
+      name: OrderStatusChanged
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          Nats-Msg-Id:
+            type: string
+            format: uuid
+      payload:
+        $ref: "#/components/schemas/OrderStatusChangedPayload"
+
+  schemas:
+    OrderCreatedPayload:
+      type: object
+      required: [specversion, id, source, type, time, tenantid, data]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+        type:
+          type: string
+          const: "com.example.orders.created"
+        time:
+          type: string
+          format: date-time
+        tenantid:
+          type: string
+          format: uuid
+        data:
+          type: object
+          properties:
+            order_id:
+              type: string
+              format: uuid
+            total_amount:
+              type: number
+            status:
+              type: string
+              enum: [pending, processing, shipped, delivered, cancelled]
+
+    OrderStatusChangedPayload:
+      type: object
+      required: [specversion, id, source, type, time, tenantid, data]
+      properties:
+        specversion:
+          type: string
+          const: "1.0"
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+        type:
+          type: string
+          const: "com.example.orders.status_changed"
+        time:
+          type: string
+          format: date-time
+        tenantid:
+          type: string
+          format: uuid
+        data:
+          type: object
+          properties:
+            order_id:
+              type: string
+              format: uuid
+            previous_status:
+              type: string
+            new_status:
+              type: string
+```
+
+**IMPORTANT:** Every `subscribe` operation MUST include `bindings.nats.queue`
+to enforce queue group load balancing. Specs without queue bindings will
+fail guardrail validation.
 
 ## Dead Letter Handling
 
 Messages that exceed `max_deliver` are republished to the DLQ stream.
 
 ```go
-// GOOD: Dead letter publisher with full context
 func (h *EventHandler) handleWithDLQ(msg *nats.Msg) {
     err := h.process(msg)
     if err == nil {
@@ -308,7 +650,12 @@ func (p *Publisher) Publish(ctx context.Context, event CloudEvent) error {
         return fmt.Errorf("marshal event: %w", err)
     }
 
-    subject := fmt.Sprintf("tenant.%s.%s.%s", event.TenantID, eventDomain(event.Type), eventVerb(event.Type))
+    subject := fmt.Sprintf("tenant.%s.%s.%s.%s",
+        event.TenantID,
+        p.serviceName,
+        eventEntity(event.Type),
+        eventVerb(event.Type),
+    )
     msg := &nats.Msg{
         Subject: subject,
         Data:    data,
@@ -336,128 +683,53 @@ DELETE FROM <schema>.processed_events
 WHERE processed_at < now() - INTERVAL '48 hours';
 ```
 
-## Examples
-
-### GOOD: AsyncAPI Channel Definition
-
-```yaml
-asyncapi: "2.6.0"
-info:
-  title: Order Events API
-  version: "1.0.0"
-  description: Domain events emitted by the Ordering bounded context.
-
-channels:
-  tenant.{tenantId}.orders.created:
-    parameters:
-      tenantId:
-        schema:
-          type: string
-          format: uuid
-    subscribe:
-      operationId: onOrderCreated
-      summary: Receive notification when an order is created.
-      message:
-        $ref: "#/components/messages/OrderCreated"
-
-  tenant.{tenantId}.orders.status_changed:
-    parameters:
-      tenantId:
-        schema:
-          type: string
-          format: uuid
-    subscribe:
-      operationId: onOrderStatusChanged
-      message:
-        $ref: "#/components/messages/OrderStatusChanged"
-
-components:
-  messages:
-    OrderCreated:
-      name: OrderCreated
-      contentType: application/json
-      headers:
-        type: object
-        properties:
-          Nats-Msg-Id:
-            type: string
-            format: uuid
-      payload:
-        $ref: "#/components/schemas/OrderCreatedPayload"
-
-  schemas:
-    OrderCreatedPayload:
-      type: object
-      required: [specversion, id, source, type, time, tenantid, data]
-      properties:
-        specversion:
-          type: string
-          const: "1.0"
-        id:
-          type: string
-          format: uuid
-        source:
-          type: string
-        type:
-          type: string
-          const: "com.example.orders.created"
-        time:
-          type: string
-          format: date-time
-        tenantid:
-          type: string
-          format: uuid
-        data:
-          type: object
-          properties:
-            order_id:
-              type: string
-              format: uuid
-            total_amount:
-              type: number
-            status:
-              type: string
-              enum: [pending, processing, shipped, delivered, cancelled]
-```
-
-### BAD: No Tenant Scoping in Subjects
-
-```yaml
-# BAD: Subject has no tenant isolation
-channels:
-  orders.created:
-    subscribe:
-      message:
-        payload:
-          type: object
-          properties:
-            orderId:
-              type: string
-```
-
 ## Common Mistakes
 
-1. **Flat subject namespace without tenant scoping.** Every subject must
-   include `tenant.{id}` prefix. Without it, consumers cannot filter by
-   tenant and cross-tenant message leaks become possible.
+1. **Using core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.Request`).** This is the
+   #1 mistake. ALL communication MUST go through JetStream APIs. Core NATS provides
+   no persistence, no replay, no acknowledgments. It is FORBIDDEN.
 
-2. **Using `auto` ack policy.** Auto-ack marks messages as delivered before
+2. **Flat subject namespace without tenant and service scoping.** Every subject must
+   follow `tenant.{id}.{service}.{entity}.{action}`. Without it, consumers cannot
+   filter by tenant and cross-tenant message leaks become possible.
+
+3. **Subscribing without a queue group.** ALL subscribers MUST use queue groups.
+   Without a queue group, every service replica receives every message, causing
+   duplicate processing. Queue group name = `{service}-{handler-name}`.
+
+4. **Using core NATS request-reply for inter-service queries.** Use the JetStream
+   reply-topic pattern instead: publish request with `Reply-Subject` header,
+   responder publishes reply to that subject via JetStream.
+
+5. **Defining streams per domain instead of per service.** Each service owns exactly
+   one stream. Stream name = `UPPER_SNAKE_CASE(service-name)`. Subjects include
+   `["tenant.*.{service}.>", "{service}._reply.>"]`.
+
+6. **Using `auto` ack policy.** Auto-ack marks messages as delivered before
    processing completes. If the handler crashes, the message is lost.
    Always use `explicit` ack with `ManualAck()`.
 
-3. **Setting MaxAckPending too high.** A crashed consumer with 10,000
+7. **Setting MaxAckPending too high.** A crashed consumer with 10,000
    pending acks blocks redelivery for `ack_wait` duration. Keep
    MaxAckPending between 500-1000 for event handlers.
 
-4. **Missing Nats-Msg-Id for deduplication.** Without the dedup header,
+8. **Missing Nats-Msg-Id for deduplication.** Without the dedup header,
    retries or publisher restarts cause duplicate messages. Always set
    `Nats-Msg-Id` to the CloudEvent `id`.
 
-5. **Using request-reply for fire-and-forget events.** Domain events are
-   one-way notifications. Use JetStream publish, not NATS request-reply.
-   Request-reply is for synchronous RPC-style service-to-service queries
-   (replacing HTTP/gRPC inter-service calls).
+9. **Using request-reply for fire-and-forget events.** Domain events are
+   one-way notifications. Use JetStream publish, not request-reply.
+   Request-reply (via JetStream reply topics) is for synchronous-style
+   service-to-service queries only.
 
-6. **No dead letter strategy.** Messages that fail `max_deliver` times
-   vanish silently. Always implement DLQ republishing with failure context
-   headers for debugging and reprocessing.
+10. **No dead letter strategy.** Messages that fail `max_deliver` times
+    vanish silently. Always implement DLQ republishing with failure context
+    headers for debugging and reprocessing.
+
+11. **Not calling EnsureStream on service startup.** Every service must
+    auto-create its stream on startup. Without it, the first publish or
+    subscribe will fail.
+
+12. **Missing queue binding in AsyncAPI specs.** Every `subscribe` operation
+    in AsyncAPI must include `bindings.nats.queue` to document the required
+    queue group. Specs without this fail guardrail validation.

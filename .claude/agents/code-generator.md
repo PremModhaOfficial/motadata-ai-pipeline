@@ -32,14 +32,17 @@ When instructed to **implement** (make tests pass), you:
 
 The implementation MUST pass all tests written by test-spec-generator.
 
-## NATS-Only Inter-Service Communication (NON-NEGOTIABLE)
-Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS JetStream exclusively:
-- All inbound inter-service handlers are NATS subscription handlers (not HTTP handlers)
-- All outbound inter-service calls use NATS publish or request-reply via `pkg/nats` SDK
+## JetStream-Only NATS Communication (NON-NEGOTIABLE)
+Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS **JetStream only** — core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN**:
+- **Per-service stream creation**: Every service MUST call `EnsureStream` on startup to create its owned JetStream stream
+- All inbound inter-service handlers use **JetStream QueueSubscribe** with queue groups (no bare subscriptions)
+- All outbound inter-service calls use **JetStream publish** or **ReplyRouter** (reply-topic pattern) via `pkg/nats` SDK
 - The ONLY HTTP handler code permitted is for the **API Gateway service** (external client-facing endpoints)
-- Every service MUST publish domain events on state changes via NATS
+- Every service MUST publish domain events on state changes via JetStream
+- Subject naming: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - AsyncAPI 2.6 is the contract format for all inter-service interfaces
 - No gRPC imports anywhere — `google.golang.org/grpc` and `google.golang.org/protobuf` are prohibited
+- KV/Object Store from `pkg/nats` SDK may be used as **optional utilities** (NOT for inter-service communication)
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
@@ -76,7 +79,7 @@ For EACH microservice identified in the service map, generate:
 ### 1. Entry Point — `src/services/<service-name>/cmd/main.go`
 - Configuration loading from environment variables
 - Dependency injection wiring (construct all dependencies)
-- Server startup (HTTP, NATS subscribers)
+- Server startup (HTTP for API Gateway only, JetStream EnsureStream + QueueSubscribe for all services)
 - Graceful shutdown with signal handling (SIGTERM, SIGINT)
 - Health check endpoint registration
 - OpenTelemetry tracer and logger initialization via SDK
@@ -106,9 +109,11 @@ For EACH microservice identified in the service map, generate:
 - Uses `pkg/observability` for query tracing
 
 ### 6. NATS Adapter — `src/services/<service-name>/internal/adapters/nats/`
-- Publisher implementation using `pkg/nats` SDK
-- Subscriber implementation with message handler registration
-- Tenant-scoped subject construction
+- **EnsureStream** call on startup to create this service's owned JetStream stream
+- Publisher implementation using `pkg/nats` SDK (JetStream publish only — no `nc.Publish`)
+- **QueueSubscribe** implementation with queue groups for all message handlers (no bare subscriptions)
+- **ReplyRouter** usage for request-reply patterns (not core NATS `nc.Request`)
+- Tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - CloudEvents envelope for all published events
 
 ### 7. HTTP Adapter — `src/services/<service-name>/internal/adapters/http/`
@@ -264,6 +269,7 @@ After generating code, verify no unused imports remain. The Go compiler rejects 
 
 **Why:** 2 services had unused imports that blocked compilation.
 - `/nats-patterns` — NATS JetStream publish/subscribe, CloudEvents envelope
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/error-handling` — Error wrapping, domain errors, HTTP status mapping
 - `/postgres-patterns` — Repository pattern, parameterized queries, connection pooling
 - `/auth-middleware` — JWT validation, OPA integration, middleware chain
