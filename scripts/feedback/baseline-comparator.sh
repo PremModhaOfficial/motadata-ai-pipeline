@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 echo "=== Baseline Comparator ==="
-BASELINES="docs/feedback/baselines/quality-baselines.json"
-TELEMETRY="docs/metrics/agent-telemetry.jsonl"
+BASELINES=".feedback/learning/baselines/quality-baselines.json"
+TELEMETRY=".feedback/metrics/agent-telemetry.jsonl"
 
 if [ ! -f "$BASELINES" ]; then
   echo "INFO: No baselines found — first run, nothing to compare"

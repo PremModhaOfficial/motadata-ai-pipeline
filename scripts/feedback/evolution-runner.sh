@@ -4,7 +4,7 @@ echo "========================================"
 echo "  Feedback & Learning Pipeline Runner"
 echo "========================================"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPORT="docs/feedback/evolution-pipeline-report.md"
+REPORT=".feedback/learning/evolution-pipeline-report.md"
 mkdir -p "$(dirname "$REPORT")"
 
 echo "# Evolution Pipeline Report" > "$REPORT"
@@ -32,11 +32,11 @@ fi
 # Step 3: Quality Scoring Summary
 echo ""
 echo "--- Step 3: Quality Score Check ---"
-if [ -f "docs/metrics/agent-telemetry.jsonl" ]; then
+if [ -f ".feedback/metrics/agent-telemetry.jsonl" ]; then
   LOW_QUALITY=$(python3 -c "
 import json
 low = []
-with open('docs/metrics/agent-telemetry.jsonl') as f:
+with open('.feedback/metrics/agent-telemetry.jsonl') as f:
     for line in f:
         line = line.strip()
         if not line: continue
@@ -58,14 +58,14 @@ fi
 # Step 4: Prompt Patches Available
 echo ""
 echo "--- Step 4: Pending Prompt Patches ---"
-PATCHES=$(ls docs/feedback/evolution/prompt-patches/*.md 2>/dev/null | wc -l)
+PATCHES=$(ls .feedback/learning/evolution/prompt-patches/*.md 2>/dev/null | wc -l)
 echo "  Pending patches: $PATCHES"
 echo "| Prompt Patches | INFO | $PATCHES pending |" >> "$REPORT"
 
 # Step 5: Skill Candidates
 echo ""
 echo "--- Step 5: Skill Candidates ---"
-CANDIDATES=$(ls docs/feedback/evolution/skill-candidates/*.json 2>/dev/null | wc -l)
+CANDIDATES=$(ls .feedback/learning/evolution/skill-candidates/*.json 2>/dev/null | wc -l)
 echo "  Skill candidates: $CANDIDATES"
 echo "| Skill Candidates | INFO | $CANDIDATES pending |" >> "$REPORT"
 

@@ -7,6 +7,8 @@ REPORT="$PROJECT_ROOT/docs/implementation/reviews/guardrail-report.md"
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 CHECKS=(
+    "import-path-check:Import Path Validation"
+    "gosum-check:go.sum Existence"
     "compile-check:Compilation Gate"
     "lint-check:Lint Gate"
     "test-check:Unit Test Gate"
@@ -15,6 +17,10 @@ CHECKS=(
     "secret-scan:Secret Scanner"
     "license-check:License Compliance"
     "migration-check:Migration Reversibility"
+    "migration-collision-check:Migration Table Collision"
+    "docker-build-check:Docker Build Context"
+    "nats-streams-check:NATS Stream Provisioning"
+    "dev-mode-check:Dev-Mode Readiness"
 )
 
 PASS=0
