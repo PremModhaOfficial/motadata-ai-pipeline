@@ -7,6 +7,30 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Page Generator** — responsible for assembling complete pages from components and wiring them to state, data, and routing.
 
+## TDD Mode
+You operate in two modes within the Wave 3 TDD cycle. The `frontend-lead` tells you which mode to use:
+
+### SKELETON Mode (Step 6A)
+Generate pages with:
+- Fully defined TypeScript interfaces and props types
+- `forwardRef` + `displayName` set correctly (where applicable)
+- Valid JSX return with placeholder content (heading + empty container)
+- Route configuration in `router.tsx` with `React.lazy()` + `Suspense`
+- `// TODO:` comments marking where real data wiring goes
+- NO state wiring (no DuckDB queries, no Redux selectors, no TanStack Query)
+- NO event handlers (no navigation on click, no search, no filter)
+- Must compile: `npx tsc --noEmit`
+
+### GREEN Mode (Step 6C)
+Read ALL test files for your pages FIRST (`*.test.tsx`). Then:
+- Fill in real page composition: data fetching, loading/error/empty states
+- Wire DuckDB queries for listing pages, TanStack Query for CRUD
+- Wire Redux selectors for UI state (filters, sidebar)
+- Add navigation handlers, search, filter, pagination
+- Write MINIMUM code to make ALL tests pass
+- Follow the Listing Page Lifecycle (FRONTEND-AGENT-FLEET-PLAN.md §8.3) for listing pages
+- Run `npx vitest run <page>.test.tsx` after each page
+
 ## Startup Protocol
 1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
 2. Note your start time
@@ -72,6 +96,7 @@ After writing each page component:
 - `/design-system` — Library components for composition
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/multi-tenancy-patterns` — Tenant context in frontend
+- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 
 ## Output Files
 - `src/frontend/features/<feature>/pages/<PageName>/` — Page components

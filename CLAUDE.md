@@ -302,6 +302,7 @@ Phase 4: Cross-Cutting Testing (slimmed — no test-planner, unit-test-agent fil
 | Skill | Purpose | Primary Users |
 |---|---|---|
 | `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
+| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton→RED→GREEN→VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
 | `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
 | `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
 | `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
@@ -310,13 +311,14 @@ Phase 4: Cross-Cutting Testing (slimmed — no test-planner, unit-test-agent fil
 | `/react-router-patterns` | Route config, nested layouts, lazy routes, guards | page-generator, ui-architect |
 | `/duckdb-patterns` | DuckDB WASM init, table schemas, batch inserts, sync_metadata | state-architect, page-generator |
 | `/websocket-patterns` | Connection lifecycle, reconnect, heartbeat, event routing | websocket-handler, state-architect |
-| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-generator |
+| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-spec-generator, frontend-test-generator |
 | `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking, visual regression | frontend-test-generator |
-| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | a11y-auditor, frontend-code-reviewer |
+| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | frontend-test-planner, a11y-auditor, frontend-code-reviewer |
 | `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | frontend-code-reviewer |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
 | `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
 | `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
+| `/library-sop` | Library SOP: export verification, import rules, hallucination prevention | ALL frontend agents that generate or review code |
 
 ## Directory Reference
 ```
@@ -786,11 +788,13 @@ All rules from the Architecture phase (#1–#12) apply equally to frontend agent
 | DuckDB schema and queries | state-architect | page-generator | Local data layer |
 | SyncManager (WebSocket → DuckDB bridge) | state-architect | websocket-handler | Version tracking, conflict resolution |
 | Translation keys and files | i18n-generator | page-generator | All user-facing strings |
-| Page-level React components | page-generator | component-generator | Composes pages from components |
-| Project-level components (non-library) | component-generator | page-generator | Logs missing library components |
-| Form schemas and validation | form-generator | page-generator | From story field definitions |
+| Frontend test strategy and TDD contracts | frontend-test-planner | ui-architect, frontend-test-spec-generator | Wave 1.5 — test-first contracts |
+| TDD test specifications (RED phase) | frontend-test-spec-generator | frontend-test-planner, component-generator, page-generator, form-generator | Wave 3B — failing tests that define behavior |
+| Page-level React components (SKELETON + GREEN) | page-generator | component-generator | TDD cycle: skeleton then real impl |
+| Project-level components (SKELETON + GREEN) | component-generator | page-generator | TDD cycle: skeleton then real impl |
+| Form schemas and validation (SKELETON + GREEN) | form-generator | page-generator | Zod schemas in skeleton, RHF wiring in GREEN |
 | WebSocket implementation | websocket-handler | state-architect | Real-time features |
-| Test code (unit + E2E) | frontend-test-generator | page-generator | From story test scenarios |
+| Test gap-filling + E2E tests | frontend-test-generator | frontend-test-spec-generator | Wave 4 — fills to 85%+ coverage |
 | Code quality review | frontend-code-reviewer | ALL | Read-only review |
 | Accessibility audit | a11y-auditor | frontend-code-reviewer | Read-only audit |
 | ESLint, Prettier, TypeScript config | frontend-build-config | frontend-code-reviewer | Code quality tooling |
@@ -813,21 +817,32 @@ Wave 1 (Design Analysis — sequential/parallel):
   ├── ui-architect          [REQUIRED] Component hierarchy, routing, state strategy
   └── figma-analyzer        [OPTIONAL] Only if Figma link provided
 
-Wave 2 (Foundation — parallel):
+Wave 1.5 (Test Planning — after Wave 1, REQUIRED):
+  └── frontend-test-planner [REQUIRED] Per-feature TDD test contracts from user stories
+                             Produces: test scope, contracts, mock data shapes, AC mapping
+
+Wave 2 (Foundation — parallel, after Wave 1.5 completes):
   ├── theme-generator       Theme tokens, dark/light mode setup
   ├── api-hook-generator    TypeScript types + TanStack Query hooks from OpenAPI
   ├── state-architect       Redux slices, DuckDB schemas, SyncManager config
   ├── i18n-generator        Translation infrastructure + string extraction
   └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, nginx, deployment spec, guardrails
 
-Wave 3 (Implementation — parallel):
-  ├── component-generator   Project-level components (missing from library)
-  ├── page-generator        Full page compositions with lazy loading
-  ├── form-generator        React Hook Form + Zod form implementations
-  └── websocket-handler     WebSocket connection setup (conditional — when story requires it)
+Wave 3 (TDD Implementation — per-feature TDD cycle):
+  ├── websocket-handler     WebSocket connection setup (conditional — runs in parallel with TDD cycle below)
+  └── For each feature (sequential TDD cycle):
+      A. component-generator + page-generator + form-generator (SKELETON)
+         → Correct types/props, placeholder rendering, compiles but no behavior
+      B. frontend-test-spec-generator (RED)
+         → Vitest + RTL tests that FAIL against skeletons (defines expected behavior)
+      C. component-generator + page-generator + form-generator (GREEN)
+         → Real implementations reading test files, minimum code to pass ALL tests
+      D. frontend-lead (VERIFY)
+         → npx vitest run --reporter=verbose
+      E. if FAIL → GREEN agents fix (max 2 retries), else flag BLOCKED & continue
 
-Wave 4 (Quality + Build Verification + Guardrails — parallel then sequential):
-  ├── frontend-test-generator   Unit (Vitest+RTL) + E2E (Playwright) + smoke tests + mocks + fixtures
+Wave 4 (Quality + Gap-Filling + Build Verification + Guardrails — parallel then sequential):
+  ├── frontend-test-generator   Gap-fill to 85%+ coverage + E2E (Playwright) + smoke tests + mocks
   ├── frontend-code-reviewer    Code review (7 categories, scored)
   ├── a11y-auditor              WCAG 2.1 AA accessibility audit
   └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
@@ -846,6 +861,7 @@ Wave 6 (Resolution):
 | Skill | Purpose | Primary Users |
 |---|---|---|
 | `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
+| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton→RED→GREEN→VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
 | `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
 | `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
 | `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
@@ -854,9 +870,9 @@ Wave 6 (Resolution):
 | `/react-router-patterns` | Route config, nested layouts, lazy routes, guards | page-generator, ui-architect |
 | `/duckdb-patterns` | DuckDB WASM init, table schemas, batch inserts, sync_metadata | state-architect, page-generator |
 | `/websocket-patterns` | Connection lifecycle, reconnect, heartbeat, event routing | websocket-handler, state-architect |
-| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-generator |
+| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-spec-generator, frontend-test-generator |
 | `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking, visual regression | frontend-test-generator |
-| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | a11y-auditor, frontend-code-reviewer |
+| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | frontend-test-planner, a11y-auditor, frontend-code-reviewer |
 | `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | frontend-code-reviewer |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
 | `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
@@ -900,6 +916,11 @@ e2e/
 docs/frontend/
   ├── context/                  — SHARED: Agent context summaries
   ├── decisions/                — SHARED: Decision log (append-only)
+  ├── test-plan/                — Frontend test planning (frontend-test-planner output)
+  │   ├── master-test-plan.md       — Test scope matrix, entry/exit criteria
+  │   ├── traceability-matrix.md    — Acceptance criteria to test mapping
+  │   ├── mock-data-shapes.md       — Mock data definitions for test setup
+  │   └── per-feature/              — Per-feature TDD test contracts
   ├── reviews/                  — Review agent outputs (code review, a11y, UX, lead)
   ├── state/                    — Run manifest & workflow state (managed by frontend-lead)
   ├── state/runs/               — ARCHIVE: Previous run manifests

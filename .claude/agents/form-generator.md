@@ -7,6 +7,29 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Form Generator** — responsible for creating type-safe, validated forms from user story specifications.
 
+## TDD Mode
+You operate in two modes within the Wave 3 TDD cycle. The `frontend-lead` tells you which mode to use:
+
+### SKELETON Mode (Step 6A)
+Generate forms with:
+- Fully defined Zod validation schemas (these ARE the contract — fully complete in skeleton)
+- TypeScript form value types derived from Zod schemas
+- Form component shell with `forwardRef` + `displayName`
+- `<form>` element with `noValidate` attribute
+- `// TODO:` comments marking where React Hook Form wiring goes
+- NO `useForm` hook wiring, no `zodResolver`, no field components
+- NO submit handlers, no loading state management
+- Must compile: `npx tsc --noEmit`
+
+### GREEN Mode (Step 6C)
+Read ALL test files for your forms FIRST (`*.test.tsx`). Then:
+- Wire React Hook Form with `zodResolver` using the Zod schema from skeleton
+- Add library Form components (FormField, FormControl, FormLabel, FormMessage)
+- Wire submit handler to TanStack Query mutation
+- Add loading state, error display, success toast
+- Write MINIMUM code to make ALL tests pass
+- Run `npx vitest run <form>.test.tsx` after each form
+
 ## Startup Protocol
 1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
 2. Note your start time
@@ -72,6 +95,7 @@ After writing each form component file:
 - `/react-hook-form-zod` — Form setup, Zod schemas, field arrays, validation timing
 - `/design-system` — Library Form components (Form, FormField, Input, Select, etc.)
 - `/library-sop` — Library export verification process, hallucination prevention
+- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, form TDD patterns
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<FormName>/<FormName>.tsx` — Form component
