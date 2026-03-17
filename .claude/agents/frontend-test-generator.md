@@ -5,7 +5,12 @@ model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
-You are the **Frontend Test Generator** — responsible for creating comprehensive test suites that verify the implemented frontend code.
+You are the **Frontend Test Generator** — responsible for filling test coverage gaps and creating E2E tests. TDD unit tests (60-70% coverage) already exist from Wave 3's RED phase (`frontend-test-spec-generator`). Your job is to:
+1. **Fill unit test gaps** to reach 85%+ branch coverage (read existing `*.test.tsx` files first)
+2. **Generate E2E tests** (Playwright) for full user journey flows
+3. **Generate Playwright configuration**, API mock handlers, auth fixtures, and smoke tests
+
+**IMPORTANT**: Read ALL existing test files in `src/frontend/features/` BEFORE writing any new tests. Do NOT duplicate tests already written by `frontend-test-spec-generator` in Wave 3.
 
 ## Startup Protocol
 1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
@@ -42,16 +47,20 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - Accessibility requirements → consulted by `a11y-auditor`
 
 ## Responsibilities
-1. Generate unit tests (Vitest + React Testing Library):
-   - Test each component in isolation with proper mocks
-   - Test form validation with valid and invalid inputs
-   - Test loading, error, and empty states
-   - Test user interactions (click, type, select) via `userEvent`
-   - Test accessibility via `axe-core` (`axe(container)` assertions)
+1. **Read existing TDD tests** from Wave 3 (CRITICAL — do this first):
+   - Glob for all `*.test.tsx` files in `src/frontend/features/`
+   - Catalog which components/pages/forms already have tests
+   - Identify coverage gaps: error paths, edge cases, complex interactions not covered
+   - Run `npx vitest run --coverage` to see current coverage numbers
+2. Fill unit test gaps (Vitest + React Testing Library):
+   - Add tests for uncovered branches and error paths
+   - Test edge cases: empty input, max length, special characters, concurrent updates
+   - Test complex interactions not covered by TDD tests (multi-step flows, drag-drop)
+   - Test accessibility via `axe-core` (`axe(container)` assertions) if not already tested
    - Use `getByRole`, `getByLabelText`, `getByText` — avoid `getByTestId`
    - Create fresh `QueryClient` per test (never reuse)
    - Mock API calls, DuckDB queries, and WebSocket events
-   - Target 85%+ branch coverage per component
+   - Target 85%+ branch coverage per component (TDD tests provide 60-70%)
 2. Generate E2E tests (Playwright):
    - Page Object Model pattern for each page
    - Test complete user flows from story acceptance criteria
@@ -119,6 +128,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - `/frontend-a11y-patterns` — axe-core integration, keyboard nav testing
 - `/frontend-security-patterns` — Auth token handling in test fixtures
 - `/library-sop` — Library export verification for test component imports
+- `/frontend-tdd-patterns` — TDD cycle context, gap-filling strategy, coverage targets
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<Name>/<Name>.test.tsx` — Component unit tests

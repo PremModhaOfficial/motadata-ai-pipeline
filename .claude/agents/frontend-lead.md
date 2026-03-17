@@ -45,6 +45,12 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
         "figma-analyzer": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
       }
     },
+    "wave1_5": {
+      "status": "pending",
+      "agents": {
+        "frontend-test-planner": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
+      }
+    },
     "wave2": {
       "status": "pending",
       "agents": {
@@ -57,10 +63,19 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
     },
     "wave3": {
       "status": "pending",
+      "tdd_cycle": {
+        "skeleton_status": "pending",
+        "red_status": "pending",
+        "green_status": "pending",
+        "verify_status": "pending",
+        "fix_retries": 0,
+        "blocked_features": []
+      },
       "agents": {
-        "component-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
-        "page-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
-        "form-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
+        "component-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null, "tdd_phase": "pending" },
+        "page-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null, "tdd_phase": "pending" },
+        "form-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null, "tdd_phase": "pending" },
+        "frontend-test-spec-generator": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null },
         "websocket-handler": { "status": "pending", "started_at": null, "completed_at": null, "outputs": [], "retries": 0, "error": null }
       }
     },
@@ -108,21 +123,26 @@ Create an agent team called `frontend-development`. Create tasks with dependenci
 - Task: "UI Architecture" → assign to `ui-architect` [REQUIRED]
 - Task: "Figma Design Extraction" → assign to `figma-analyzer` [OPTIONAL — only if Figma URL provided]
 
-**Wave 2 (Foundation — parallel, after Wave 1):**
+**Wave 1.5 (Test Planning — after Wave 1, before Wave 2):**
+- Task: "Frontend TDD Test Contracts" → assign to `frontend-test-planner` [REQUIRED]
+
+**Wave 2 (Foundation — parallel, after Wave 1.5):**
 - Task: "Theme Setup" → assign to `theme-generator`
 - Task: "API Hooks Generation" → assign to `api-hook-generator`
 - Task: "State Architecture" → assign to `state-architect`
 - Task: "i18n Setup" → assign to `i18n-generator`
 - Task: "Build Config Generation" → assign to `frontend-build-config`
 
-**Wave 3 (Implementation — after Wave 2):**
-- Task: "Project Components" → assign to `component-generator`
-- Task: "Page Generation" → assign to `page-generator`
-- Task: "Form Generation" → assign to `form-generator`
+**Wave 3 (TDD Implementation — after Wave 2, per-feature TDD cycle):**
+- Step A (SKELETON — parallel): `component-generator`, `page-generator`, `form-generator` in SKELETON mode
+- Step B (RED): `frontend-test-spec-generator` writes FAILING tests against skeletons
+- Step C (GREEN — parallel): `component-generator`, `page-generator`, `form-generator` in GREEN mode
+- Step D (VERIFY): `frontend-lead` runs `npx vitest run --reporter=verbose`
+- Step E (FIX LOOP): If VERIFY fails → GREEN agents fix (max 2 retries), else flag BLOCKED
 - Task: "WebSocket Setup" → assign to `websocket-handler` [only if story requires real-time]
 
-**Wave 4 (Quality — parallel, after Wave 3):**
-- Task: "Test Generation" → assign to `frontend-test-generator`
+**Wave 4 (Quality + Gap-Filling — parallel, after Wave 3):**
+- Task: "Test Gap-Filling + E2E Tests" → assign to `frontend-test-generator`
 - Task: "Code Review" → assign to `frontend-code-reviewer`
 - Task: "Accessibility Audit" → assign to `a11y-auditor`
 
@@ -152,8 +172,17 @@ Before spawning Wave 1 agents, ensure the frontend project is initialized:
 5. On completion: update manifest with status, `completed_at`, and `outputs`.
 6. **On failure**: If `retries` < 1, retry once. `ui-architect` is REQUIRED — if it fails twice, HALT the run.
 
-### Step 4: Spawn Wave 2
+### Step 3.5: Spawn Wave 1.5 (Test Planning)
 1. Verify `docs/frontend/context/ui-architect-summary.md` exists. If not, HALT.
+2. Update manifest: set `wave1_5.status` to `"in-progress"`.
+3. Spawn `frontend-test-planner`. Pass the `run_id`, story content, and ui-architect summary.
+4. Wait for completion.
+5. Verify `docs/frontend/test-plan/per-feature/` contains at least one test contract.
+6. On completion: update manifest with status and outputs.
+7. **On failure**: If `retries` < 1, retry once. `frontend-test-planner` is REQUIRED — if it fails twice, HALT the run (TDD cannot proceed without test contracts).
+
+### Step 4: Spawn Wave 2
+1. Verify `docs/frontend/context/frontend-test-planner-summary.md` exists. If not, HALT.
 2. Update manifest: set `wave2.status` to `"in-progress"`, all Wave 2 agents to `"in-progress"`.
 3. Spawn all 5 Wave 2 agents in parallel. Pass the `run_id` to all.
 4. If Figma design spec is available, pass it to `theme-generator`.
@@ -169,16 +198,57 @@ Monitor inbox for:
 
 **Minimum viable completion**: At least 3 of 5 Wave 2 agents must complete to proceed.
 
-### Step 6: Spawn Wave 3
+### Step 6: Spawn Wave 3 (TDD Implementation Cycle)
 1. Update manifest: set `wave3.status` to `"in-progress"`.
-2. Determine which Wave 3 agents are needed based on the story:
+2. Determine which implementation agents are needed based on the story:
    - `component-generator` — if `ui-architect` identified missing library components
    - `page-generator` — always needed
    - `form-generator` — if story has forms
    - `websocket-handler` — if story requires real-time updates
-3. Spawn needed agents. Mark unneeded agents as `"skipped"`.
-4. **Spawn order**: `component-generator` first (page-generator may depend on its output), then others in parallel.
-5. Wait for completion. Update manifest.
+3. Mark unneeded agents as `"skipped"`.
+
+**Step 6A: SKELETON Phase**
+1. Update manifest: set `wave3.tdd_cycle.skeleton_status` to `"in-progress"`.
+2. Spawn implementation agents in **SKELETON mode**:
+   - Pass `"tdd_mode": "skeleton"` to each agent
+   - Tell agents: "Generate skeleton components with correct TypeScript interfaces, props types, forwardRef, displayName, but placeholder rendering only. No state wiring, no event handlers, no real data fetching."
+   - **Spawn order**: `component-generator` first (provides components for pages), then `page-generator` and `form-generator` in parallel.
+3. Wait for completion. Verify TypeScript compiles: `npx tsc --noEmit`.
+4. Update manifest: set `wave3.tdd_cycle.skeleton_status` to `"completed"`, set each agent's `tdd_phase` to `"skeleton-done"`.
+
+**Step 6B: RED Phase (Failing Tests)**
+1. Update manifest: set `wave3.tdd_cycle.red_status` to `"in-progress"`.
+2. Spawn `frontend-test-spec-generator`. Pass the `run_id`, test contracts from `docs/frontend/test-plan/per-feature/`, and skeleton file paths.
+3. Wait for completion. Verify tests compile: `npx tsc --noEmit`.
+4. Verify tests FAIL (RED state): Run `npx vitest run --reporter=verbose 2>&1`. Tests should FAIL — if they PASS, assertions are too weak. Send feedback to `frontend-test-spec-generator` to strengthen assertions.
+5. Update manifest: set `wave3.tdd_cycle.red_status` to `"completed"`.
+
+**Step 6C: GREEN Phase (Real Implementation)**
+1. Update manifest: set `wave3.tdd_cycle.green_status` to `"in-progress"`.
+2. Spawn implementation agents in **GREEN mode**:
+   - Pass `"tdd_mode": "green"` to each agent
+   - Tell agents: "Read ALL test files in your feature directory FIRST. Implement real component logic to make ALL tests pass. Wire state, event handlers, data fetching. Run `npx vitest run` to verify."
+   - Include test file paths from `frontend-test-spec-generator`'s output.
+   - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel.
+3. Wait for completion. Update manifest: set each agent's `tdd_phase` to `"green-done"`.
+
+**Step 6D: VERIFY Phase**
+1. Update manifest: set `wave3.tdd_cycle.verify_status` to `"in-progress"`.
+2. Run `npx vitest run --reporter=verbose 2>&1`.
+3. If ALL tests pass → TDD cycle complete. Update manifest: set `wave3.tdd_cycle.verify_status` to `"passed"`.
+4. If tests FAIL → proceed to Step 6E (fix loop).
+
+**Step 6E: FIX LOOP (max 2 retries)**
+1. If `wave3.tdd_cycle.fix_retries >= 2` → flag features with failing tests as BLOCKED in `wave3.tdd_cycle.blocked_features`. Log a failure entry. Proceed to Wave 4.
+2. Increment `wave3.tdd_cycle.fix_retries`.
+3. Send failure output to the relevant implementation agent (the one whose component's tests are failing).
+4. Agent fixes implementation and re-runs `npx vitest run`.
+5. Return to Step 6D (VERIFY).
+
+**WebSocket Setup** (parallel with TDD cycle if needed):
+- Spawn `websocket-handler` alongside the TDD cycle if story requires real-time updates.
+
+6. After TDD cycle completes (or blocked), update manifest: set `wave3.status` to `"completed"`.
 
 ### Step 6.5: Post-Implementation Type Check & Stale Cleanup
 After Wave 3 completes, before spawning Wave 4:

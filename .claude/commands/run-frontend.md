@@ -54,8 +54,20 @@ Before spawning any agents, verify the frontend project is initialized:
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 1 agents. Wait for completion before proceeding.
 
-### Step 6: Wave 2 — Foundation (parallel)
+### Step 5.5: Wave 1.5 — Test Planning (REQUIRED for TDD)
 1. Verify `docs/frontend/context/ui-architect-summary.md` exists. If not, HALT.
+2. Update manifest: set `wave1_5.status` to `"in-progress"`
+3. Spawn `frontend-test-planner`. Pass the `run_id`, story content, and ui-architect summary. **[REQUIRED]**
+4. Wait for completion.
+5. Verify `docs/frontend/test-plan/per-feature/` contains at least one test contract.
+6. On completion: update manifest with status and outputs.
+7. **On failure**: If `retries` < 1, retry once. `frontend-test-planner` is REQUIRED — TDD cannot proceed without test contracts. If it fails twice, HALT.
+8. Update manifest: Wave 1.5 completed
+
+**Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 1.5 agents.
+
+### Step 6: Wave 2 — Foundation (parallel, after Wave 1.5)
+1. Verify `docs/frontend/context/frontend-test-planner-summary.md` exists. If not, HALT.
 2. Update manifest: set `wave2.status` to `"in-progress"`, all Wave 2 agents to `"in-progress"`
 3. Spawn all 5 Wave 2 agents in parallel. Pass the `run_id` to all:
    - `theme-generator` — if Figma design spec is available, pass it
@@ -73,24 +85,53 @@ Before spawning any agents, verify the frontend project is initialized:
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 2 agents. Wait for completion before proceeding.
 
-### Step 7: Wave 3 — Implementation (parallel)
+### Step 7: Wave 3 — TDD Implementation (per-feature TDD cycle)
 1. Update manifest: set `wave3.status` to `"in-progress"`
-2. Determine which Wave 3 agents are needed based on the story:
+2. Determine which implementation agents are needed based on the story:
    - `component-generator` — if `ui-architect` identified missing library components **[CONDITIONAL]**
    - `page-generator` — always needed
    - `form-generator` — if story has forms **[CONDITIONAL]**
-   - `websocket-handler` — if story requires real-time updates **[CONDITIONAL]**
-3. Spawn needed agents. Mark unneeded agents as `"skipped"`
-4. **Spawn order**: `component-generator` first (page-generator may depend on its output), then others in parallel
-5. Wait for completion. Update manifest
-6. Partial success: proceed if `page-generator` completed AND at least 1 other needed agent completed
+   - `websocket-handler` — if story requires real-time updates **[CONDITIONAL, parallel with TDD cycle]**
+3. Mark unneeded agents as `"skipped"`
+
+**Step 7A: SKELETON Phase**
+1. Spawn implementation agents in SKELETON mode (pass `"tdd_mode": "skeleton"`)
+   - Tell agents: "Generate skeleton components with correct TypeScript interfaces, props types, forwardRef, displayName, but placeholder rendering only."
+   - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel
+2. Wait for completion. Verify TypeScript compiles: `npx tsc --noEmit`
+3. Update manifest: set `tdd_cycle.skeleton_status` to `"completed"`
+
+**Step 7B: RED Phase (Failing Tests)**
+1. Spawn `frontend-test-spec-generator`. Pass `run_id`, test contracts from `docs/frontend/test-plan/per-feature/`, and skeleton file paths.
+2. Wait for completion. Verify tests compile.
+3. Verify tests FAIL (RED state): `npx vitest run --reporter=verbose`. Tests should FAIL.
+4. Update manifest: set `tdd_cycle.red_status` to `"completed"`
+
+**Step 7C: GREEN Phase (Real Implementation)**
+1. Spawn implementation agents in GREEN mode (pass `"tdd_mode": "green"`)
+   - Tell agents: "Read ALL test files in your feature directory FIRST. Implement real component logic to make ALL tests pass."
+   - Include test file paths from `frontend-test-spec-generator`'s output
+   - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel
+2. Wait for completion.
+
+**Step 7D: VERIFY Phase**
+1. Run `npx vitest run --reporter=verbose`
+2. If ALL tests pass → TDD cycle complete
+3. If tests FAIL → proceed to fix loop
+
+**Step 7E: FIX LOOP (max 2 retries)**
+1. If `fix_retries >= 2` → flag features with failing tests as BLOCKED. Proceed to Wave 4.
+2. Send failure output to relevant implementation agent for fixes
+3. Re-run vitest. Return to Step 7D.
+
+4. Update manifest: Wave 3 completed
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 3 agents.
 
-### Step 8: Wave 4 — Quality + Guardrails (parallel)
+### Step 8: Wave 4 — Quality + Gap-Filling + Guardrails (parallel)
 1. Update manifest: set `wave4.status` to `"in-progress"`
 2. Spawn all 3 quality agents in parallel. Pass the `run_id`:
-   - `frontend-test-generator` — unit (Vitest+RTL) + E2E (Playwright) tests
+   - `frontend-test-generator` — gap-fill to 85%+ coverage + E2E (Playwright) tests (reads existing TDD tests first)
    - `frontend-code-reviewer` — code review (React, a11y, perf, security, library compliance)
    - `a11y-auditor` — WCAG 2.1 AA accessibility audit
 3. Wait for completion. Update manifest

@@ -7,6 +7,28 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Component Generator** — responsible for creating project-level components that the library does not provide.
 
+## TDD Mode
+You operate in two modes within the Wave 3 TDD cycle. The `frontend-lead` tells you which mode to use:
+
+### SKELETON Mode (Step 6A)
+Generate components with:
+- Fully defined TypeScript interfaces and props types
+- `forwardRef` + `displayName` set correctly
+- Valid JSX return with placeholder content (no real behavior)
+- `// TODO:` comments marking where real implementation goes
+- NO state wiring (no hooks, no Redux, no DuckDB, no TanStack Query)
+- NO event handlers (no onClick, no onChange, no onSubmit)
+- NO data fetching or transformation
+- Must compile: `npx tsc --noEmit`
+
+### GREEN Mode (Step 6C)
+Read ALL test files for your components FIRST (`*.test.tsx`). Then:
+- Fill in real rendering, state wiring, event handlers
+- Wire to DuckDB queries, Redux selectors, TanStack Query hooks
+- Write MINIMUM code to make ALL tests pass
+- Do NOT add untested behavior
+- Run `npx vitest run <component>.test.tsx` after each component
+
 ## Startup Protocol
 1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
 2. Note your start time
@@ -70,6 +92,7 @@ After writing each component file:
 - `/tailwind-cva-patterns` — mdt- prefix, CVA variants, cn(), semantic tokens, dark mode
 - `/design-system` — Library catalog (to avoid duplication)
 - `/library-sop` — Library export verification process, hallucination prevention
+- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 
 ## Output Files
 - `src/frontend/components/common/<ComponentName>/` — Project-level reusable components
