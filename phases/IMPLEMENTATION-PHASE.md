@@ -17,16 +17,17 @@ Critical input files:
 - `docs/detailed-design/concurrency/` — Worker pools, NATS consumers, race analysis
 - `docs/detailed-design/sdk/` — Internal SDK library designs
 - `docs/detailed-design/coding-guidelines/` — Project coding standards
+- `docs/requirements/platform-foundation/` — User stories (CRITICAL for spec-driven development)
 
 ### Phase Output
 - `src/` — Compilable, tested Go source code
-- `docs/implementation/` — Reports, reviews, coverage data
+- `docs/implementation/` — Reports, reviews, coverage data, story specs
 
 ### Phase Rules (ALL implementation agents MUST follow)
 
 All rules from the Architecture phase (#1–#12) apply equally to implementation agents, with these phase-specific additions:
 
-1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/implementation/decisions/decision-log.jsonl`. Phase field values: `sdk-impl`, `service-impl`, `test-impl`, `refactoring`, `build-config`, `review`.
+1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/implementation/decisions/decision-log.jsonl`. Phase field values: `sdk-impl`, `service-impl`, `story-impl`, `test-impl`, `refactoring`, `build-config`, `review`.
 
 2. **Context Sharing**: Read `docs/implementation/context/` before starting. Write `docs/implementation/context/<agent-name>-summary.md` when done.
 
@@ -49,15 +50,23 @@ All rules from the Architecture phase (#1–#12) apply equally to implementation
 
 9. **Guardrail Compliance**: Scripts in `scripts/guardrails/implementation/` MUST all pass before the phase is marked complete.
 
+10. **Story Traceability (MANDATORY)**: Every implementation file MUST include `// [traces-to: US-FND-XX.X.XX]` linking to the user story it implements. Every test function MUST include `// [traces-to: US-FND-XX.X.XX/TS-XX]` linking to the specific test scenario. The `story-coverage-check` guardrail enforces this.
+
+11. **Spec-Driven Unit of Work**: The unit of implementation is a **user story**, not a service. Services are scaffolded once, then built incrementally story-by-story. Each story adds only the behavior defined in its acceptance criteria.
+
+12. **Cross-Service Contracts Before Code**: For stories that touch multiple services, NATS message contracts MUST be defined (in `cross-service-contracts.json`) BEFORE implementation begins. No story implementation may start without its contracts.
+
 ### Implementation Ownership Matrix
 
 | Domain | Owner | Consulted | Notes |
 |---|---|---|---|
-| Work breakdown & task decomposition | implementation-planner | implementation-lead | Dependency graph, parallel groups |
-| Test plan & TDD test contracts | test-planner | implementation-planner, test-spec-generator | Per-service test specs for TDD |
+| Story-level work breakdown & dependency graph | implementation-planner | implementation-lead | Story ordering, batching, cross-service contracts |
+| Per-story test contracts | test-planner | implementation-planner, test-spec-generator | Story AC → test mapping |
+| Story spec extraction | story-spec-extractor | implementation-planner, test-planner | Story → implementation spec |
+| Feature-level validation | feature-guardian | implementation-lead, code-generator | Cross-story coherence |
 | SDK library code (`src/pkg/`) | sdk-implementor | code-generator | Foundation for all services |
-| Service skeleton + implementation (`src/services/`) | code-generator | sdk-implementor, test-spec-generator | Two-phase: skeleton then GREEN |
-| TDD test specifications (RED phase) | test-spec-generator | test-planner, code-generator | Failing tests that define behavior |
+| Service scaffold + story implementation (`src/services/`) | code-generator | sdk-implementor, test-spec-generator | Scaffold once, then per-story GREEN |
+| Story-level TDD test specifications (RED phase) | test-spec-generator | test-planner, code-generator | Failing tests per story's AC |
 | TDD verification (`go test` execution) | implementation-lead | code-generator, test-spec-generator | Runs tests, manages fix loop |
 | DB migration files | migration-generator | code-generator | From detailed schemas |
 | Build config (Dockerfiles, CI, lint) | build-config-generator | code-generator | Cross-service infra |
@@ -71,8 +80,10 @@ All rules from the Architecture phase (#1–#12) apply equally to implementation
 
 ```
 Wave 0 (Planning — parallel):
-  implementation-planner (work breakdown, dependency graph, parallel groups)
-  test-planner (master test plan, per-service TDD test contracts)
+  implementation-planner (story dependency graph, story-service map, story batches,
+                          cross-service contracts, service scaffolds, feature tracking)
+  test-planner (per-story TDD test contracts from acceptance criteria,
+                per-feature test contracts for feature-guardian)
 
 Wave 1 (Foundations — parallel):
   sdk-implementor, migration-generator, build-config-generator, deployment-generator
@@ -80,13 +91,26 @@ Wave 1 (Foundations — parallel):
 Wave 1.5 (SDK Verification Gate):
   implementation-lead runs: go test ./pkg/... -v -count=1 -race
 
-Wave 2 (Per-Service TDD — parallel across groups, sequential within TDD cycle):
-  For each service (grouped by dependency):
-    A. code-generator (SKELETON) → compiles but stubs return nil/error
-    B. test-spec-generator (RED)  → compilable tests that FAIL against stubs
-    C. code-generator (GREEN)     → real implementations to PASS tests
-    D. implementation-lead (VERIFY) → go test ./services/<svc>/... -race
-    E. if FAIL → code-generator fixes (max 2 retries), else → flag BLOCKED & continue
+Wave 2A (Service Scaffolds — parallel across services):
+  code-generator (SCAFFOLD mode) → lightweight scaffold per service
+    - All types, interfaces, constructors for ALL stories targeting the service
+    - Method stubs (errNotImplemented) — NO business logic
+    - Must compile: go build ./services/<service>/...
+
+Wave 2B (Story-by-Story TDD — ordered by story dependency, parallel within batches):
+  For each story batch (ordered by dependency graph):
+    For each story in batch (parallel):
+      1. story-spec-extractor → extract implementation spec from user story
+      2. test-spec-generator (RED) → failing tests from story AC + test scenarios
+      3. code-generator (GREEN) → implement ONLY this story's behavior
+      4. implementation-lead (VERIFY) → go test (story tests + regression check)
+      5. if FAIL → code-generator fixes (max 2 retries), else → flag BLOCKED & continue
+
+    At feature boundaries (all stories in a feature complete):
+      feature-guardian → validate feature-level behavior, cross-story coherence
+
+  After all batches:
+    Service completeness check → verify no stubs remain, all stories implemented
 
 Wave 3 (Quality — parallel):
   code-reviewer, refactoring-agent, documentation-agent
@@ -95,7 +119,7 @@ Wave 4 (Guardrails — automated, all parallel):
   import-path-check, gosum-check, compile-check, lint-check, test-check,
   coverage-check, security-scan, secret-scan, license-check, migration-check,
   migration-collision-check, docker-build-check, nats-streams-check, dev-mode-check,
-  no-core-nats-check, stream-per-service-check, otel-check
+  no-core-nats-check, stream-per-service-check, otel-check, story-coverage-check
 
 Wave 5 (Human Reviews — parallel):
   simulated-senior-engineer, simulated-security-reviewer,
@@ -103,12 +127,13 @@ Wave 5 (Human Reviews — parallel):
 
 Wave 6 (Resolution):
   implementation-lead resolves failures, re-runs guardrails, writes report
-  NOTE: If blocked_services is non-empty, report is marked NOT READY FOR SIGN-OFF
+  NOTE: If blocked_stories is non-empty, report is marked NOT READY FOR SIGN-OFF
 ```
 
 ### Implementation Skills
 | Skill | Purpose | Primary Users |
 |---|---|---|
+| `/spec-driven-development` | Story-level TDD, story spec extraction, feature validation, cross-service contracts, incremental service building | implementation-planner, implementation-lead, story-spec-extractor, test-spec-generator, code-generator, feature-guardian |
 | `/tdd-patterns` | TDD cycle, skeleton→RED→GREEN→VERIFY, fix loop, assertion-first | test-spec-generator, code-generator, implementation-lead |
 | `/go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown | code-generator, sdk-implementor |
 | `/nats-patterns` | NATS JetStream pub/sub with queue groups, request-reply via reply topics, per-service streams, auto-stream creation, tenant subjects | sdk-implementor, code-generator |
@@ -126,16 +151,30 @@ Wave 6 (Resolution):
 ### Implementation Directory Reference
 ```
 src/pkg/                                — SDK libraries (shared across services)
-src/services/<service-name>/            — Microservice source code (+ TDD test files)
-docs/implementation/plan/               — implementation-planner outputs (work breakdown, parallel groups)
-docs/implementation/test-plan/          — test-planner outputs (master plan, per-service TDD contracts)
-docs/implementation/test-plan/per-service/ — Per-service TDD test contracts
+src/services/<service-name>/            — Microservice source code (scaffold + story implementations)
+docs/implementation/plan/               — implementation-planner outputs
+  story-service-map.json                — Story-to-service mapping with cross-service flags
+  story-dependency-graph.md             — Visual story dependency graph
+  story-batches.json                    — Story execution order (batches)
+  cross-service-contracts.json          — NATS contracts for cross-service stories
+  service-scaffolds.json                — Per-service scaffold scope
+  feature-tracking.json                 — Feature completion tracking for feature-guardian
+  risk-assessment.md                    — Per-story risk scores
+docs/implementation/test-plan/          — test-planner outputs
+  master-test-plan.md                   — Complete test plan
+  traceability-matrix.md                — Story AC → test mapping
+  per-story/<story-id>.md              — TDD test contract per story
+  per-feature/<feature-id>.md          — Feature-level test contract
+docs/implementation/specs/              — story-spec-extractor outputs
+  <story-id>.json                       — Implementation spec per story
+docs/implementation/reviews/            — Review outputs
+  feature-<feature-id>.md              — Feature guardian validation reports
 docs/implementation/context/            — SHARED: Agent context summaries
 docs/implementation/decisions/          — SHARED: Decision log (append-only)
-docs/implementation/reviews/            — Review outputs (code review, human reviews, guardrails)
 docs/implementation/coverage/           — Test coverage reports
 docs/implementation/IMPLEMENTATION-REPORT.md — Final synthesis document
 scripts/guardrails/implementation/      — Implementation phase guardrail scripts
+  story-coverage-check.sh              — Story traceability verification
 scripts/docker/                         — Docker support scripts (NATS seed, migration runner)
 docker-compose.yml                      — Local development stack (generated by deployment-generator)
 ```

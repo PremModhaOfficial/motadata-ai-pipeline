@@ -1,399 +1,511 @@
-# Architecture Design Agent Fleet for Claude Code
+# Motadata AI Pipeline — Multi-Agent Software Factory
 
-A multi-agent system that performs end-to-end software architecture design using Claude Code's Agent Teams and Subagents.
-
-## What's Inside
+A fully automated, multi-agent software development pipeline that takes **requirements** (PRD, epics, features, user stories) and produces **compilable, tested, deployed code** across 7 phases. Built with **83 specialized AI agents**, **65 reusable skills**, and **6 orchestration commands**.
 
 ```
-.claude/
-  agents/                    ← 76 agent definitions across 6 phases
-  settings.json              ← Agent Teams enabled
-CLAUDE.md                    ← Project rules all agents follow
-docs/
-  requirements/SRS.md         ← YOUR requirements go here (replace placeholder)
-  architecture/
-    constraints.md            ← Non-negotiable tech constraints
-    context/                  ← Shared context between agents (auto-populated)
-    decisions/decision-log.jsonl ← Every decision logged here (append-only)
-    state/                    ← Run state management
-      run-manifest.json       ← Current run status (auto-generated)
-      run-manifest.template.json ← Template for reference
-      runs/                   ← Archived manifests from previous runs
-    decomposition/            ← System Decomposer output
-    api/                      ← API Designer output
-    infrastructure/           ← Infrastructure Architect output
-    data/                     ← Database Architect output
-    patterns/                 ← Pattern Advisor output
-    reviews/                  ← All review agent outputs
-  adr/                        ← Architecture Decision Records
+ Requirements ──> Architecture ──> Design ──> Implementation ──> Testing ──> Deployment
+    (PRD)          (6 agents)    (12 agents)   (14 agents)     (16 agents)    (docker)
+                                                    |
+                                              Frontend Dev ──────────────────────┘
+                                               (18 agents)         (parallel)
+                                                    |
+                                              Feedback & Self-Learning ──────────┘
+                                                  (6 agents)
 ```
 
-## Agents
+## What It Builds
 
-### Wave 1 — Decomposition (Sequential)
-| Agent | Model | Role |
-|-------|-------|------|
-| `architecture-lead` | Opus | Orchestrator — delegates, synthesizes, decides |
-| `system-decomposer` | Opus | DDD bounded contexts, service boundaries |
+A **multi-tenant SaaS platform** with:
 
-### Wave 2 — Parallel Design
-| Agent | Model | Role |
-|-------|-------|------|
-| `api-designer` | Sonnet | OpenAPI specs, AsyncAPI events, NATS subjects |
-| `infrastructure-architect` | Opus | EKS, NetworkPolicy, NATS, networking, Terraform |
-| `database-architect` | Sonnet | PostgreSQL schemas, database-per-tenant, migrations |
-| `pattern-advisor` | Sonnet | Design patterns, Go implementation guidance |
-
-### Wave 3 — Parallel Review (Simulated Human Roles)
-| Agent | Model | Role |
-|-------|-------|------|
-| `simulated-cto` | Opus | Business alignment, cost, risk |
-| `simulated-security-architect` | Opus | STRIDE threat model, auth review |
-| `simulated-sre` | Sonnet | SLOs, observability, disaster recovery |
-| `simulated-tech-lead` | Sonnet | Buildability, DX, complexity |
-| `simulated-product-owner` | Sonnet | Requirements coverage, feature gaps |
-
-## Prerequisites
-
-1. **Claude Code** installed and authenticated
-2. **Claude Max plan** recommended (Agent Teams use ~5-8x tokens of a single session)
-3. **tmux** installed (optional but recommended — gives each agent its own terminal pane)
+| Layer | Technology |
+|-------|-----------|
+| Backend | Go 1.26 microservices (hexagonal architecture) |
+| Messaging | NATS JetStream (sole inter-service transport — no HTTP/gRPC between services) |
+| Database | PostgreSQL 16 (database-per-tenant isolation) |
+| Auth | AWS Cognito (JWT) + OPA (RBAC/ABAC) |
+| Frontend | React 18 + TypeScript + Vite + DuckDB WASM |
+| Observability | OpenTelemetry -> Prometheus + Jaeger + Loki + Grafana |
+| Infrastructure | AWS EKS + ArgoCD |
 
 ## Quick Start
 
-### Step 1: Replace the placeholder SRS
 ```bash
-# Replace with your actual requirements
-vim docs/requirements/SRS.md
+# Prerequisites: Claude Code CLI (Opus model), Go 1.26, Node.js 18+, Docker
+
+# Run the full pipeline phase by phase:
+/run-architecture         # Phase 1: System architecture
+/run-detailed-design      # Phase 2: Implementation-ready designs
+/run-implementation       # Phase 3: Spec-driven TDD (story-by-story)
+/run-testing              # Phase 4: Cross-cutting test suites
+/run-frontend             # Phase 5: React frontend (can run parallel with 2-4)
+/run-feedback             # Phase 6: Self-learning improvements
+/run-deployment           # Phase 7: Build and deploy with docker-compose
 ```
-
-### Step 2: Verify agents are loaded
-```bash
-claude agents
-# Should list all 76 agents
-```
-
-### Step 3: Launch the fleet
-```bash
-# Option A: Run with architecture-lead as the main agent
-claude --agent architecture-lead
-
-# Option B: Start interactively and instruct
-claude
-```
-
-If using Option B, paste this prompt:
-```
-Design the system architecture for our platform.
-
-Read the requirements from docs/requirements/SRS.md.
-Follow the CLAUDE.md rules strictly.
-Create an agent team and coordinate all architecture agents in waves:
-- Wave 1: system-decomposer (must complete first)
-- Wave 2 (parallel): api-designer, infrastructure-architect, database-architect, pattern-advisor
-- Wave 3 (parallel): simulated-cto, simulated-security-architect, simulated-sre, simulated-tech-lead, simulated-product-owner
-Synthesize everything into docs/architecture/ARCHITECTURE.md.
-```
-
-### Step 4: Monitor in real-time
-```bash
-# Watch decisions being made (separate terminal)
-tail -f docs/architecture/decisions/decision-log.jsonl | jq '.'
-
-# Watch context summaries appearing
-watch -n 5 'ls -la docs/architecture/context/'
-
-# Query decisions by agent
-cat docs/architecture/decisions/decision-log.jsonl | jq -s 'group_by(.agent) | map({agent: .[0].agent, count: length})'
-
-# Find low-confidence decisions
-cat docs/architecture/decisions/decision-log.jsonl | jq -s '[.[] | select(.confidence=="low")]'
-
-# Find irreversible decisions
-cat docs/architecture/decisions/decision-log.jsonl | jq -s '[.[] | select(.reversibility=="irreversible")]'
-```
-
-## How Context Sharing Works
-
-Agents don't share context windows. They share knowledge through files:
-
-1. **Before working**: Every agent reads `docs/architecture/context/` for upstream summaries
-2. **After completing**: Every agent writes `docs/architecture/context/{name}-summary.md`
-3. **Decision trail**: Every agent appends to `docs/architecture/decisions/decision-log.jsonl`
-4. **Inbox messages**: Agents send completion notifications and findings via TeammateTool
-
-```
-system-decomposer → writes decomposition-summary.md
-                       ↓ (all Wave 2 agents read this)
-api-designer → writes api-summary.md
-infrastructure-architect → writes infra-summary.md
-database-architect → writes data-summary.md  ← spawned FIRST (owns entity schemas)
-pattern-advisor → writes pattern-summary.md
-                       ↓ (all Wave 3 reviewers read ALL summaries)
-simulated-cto → writes cto-review.md
-simulated-security-architect → writes security-review.md
-... etc
-                       ↓
-architecture-lead → reads everything → writes ARCHITECTURE.md
-```
-
-## Resilience & Observability
-
-### Run Isolation
-Every run gets a unique `run_id` (UUID v4). All log entries include it, preventing cross-run contamination. Previous runs are archived to `docs/architecture/state/runs/<run_id>/`.
-
-### State Management & Checkpoint/Resume
-The `architecture-lead` maintains `docs/architecture/state/run-manifest.json` tracking:
-- Status of every wave and agent (pending → in-progress → completed/failed/degraded)
-- Timestamps, outputs, and retry counts
-- If a session restarts, the lead resumes from the last checkpoint automatically
-
-### Error Recovery
-- **Agent failure**: Max 1 retry per agent. On second failure, marked as degraded
-- **Partial success**: Wave 2 → Wave 3 proceeds if at least 2 of 4 Wave 2 agents completed
-- **Wave 1 failure**: Blocks the entire run (decomposition is foundational)
-- **Iteration cap**: Review → rework loop runs max 2 times, then proceeds with open questions
-
-### Ownership Matrix
-Clear single-owner per contested domain prevents conflicts:
-- NATS subject naming → `api-designer` owns, `infrastructure-architect` consulted
-- Entity schemas → `database-architect` owns, `api-designer` consulted
-- Tenant isolation → `system-decomposer` owns, all others implement
-
-### Resource Limits
-- Context summaries: max 200 lines
-- Output files: max 500 lines per service
-- Decision entries: max 15 per agent (10 for reviewers)
-- Iteration rounds: max 2
 
 ---
 
-## Phase 2: Detailed Software Design
+## Pipeline Architecture
 
-Takes architecture outputs and elaborates them into implementation-ready detailed designs.
+### Full Pipeline Flow
 
-### Detailed Design Agents
-
-#### Wave 1 — Parallel Foundations
-| Agent | Model | Role |
-|-------|-------|------|
-| `detailed-design-lead` | Opus | Orchestrator — delegates, validates, synthesizes |
-| `component-designer` | Opus | Go structs, interfaces, packages per service |
-| `data-model-designer` | Opus | Detailed PostgreSQL schemas, migrations, queries |
-| `sdk-designer` | Opus | Internal SDK libraries (NATS, auth, observability) |
-
-#### Wave 2 — Parallel Design (depends on Wave 1)
-| Agent | Model | Role |
-|-------|-------|------|
-| `interface-designer` | Sonnet | DTOs, validation, error types, middleware |
-| `algorithm-designer` | Opus | Workflow engines, scheduling, routing, search |
-| `concurrency-designer` | Sonnet | Worker pools, NATS consumers, race analysis |
-
-#### Wave 3 — Sequential (depends on all above)
-| Agent | Model | Role |
-|-------|-------|------|
-| `coding-guidelines-generator` | Sonnet | Project coding guidelines from all designs |
-
-#### Wave 4 — Parallel Review + Guardrails
-| Agent | Model | Role |
-|-------|-------|------|
-| `guardrail-validator` | Sonnet | Automated quality gate (10 checks) |
-| `simulated-senior-developer` | Sonnet | Go idioms, buildability, complexity |
-| `simulated-dba` | Sonnet | PostgreSQL performance, tenant isolation, migrations |
-| `simulated-qa-lead` | Sonnet | Testability, test strategy, edge cases |
-| `simulated-security-engineer` | Opus | Secure coding, OWASP Top 10, injection prevention |
-
-### Launch Detailed Design
-```bash
-# Prerequisite: Architecture phase must be complete
-# Option A: Use the launch command
-claude
-> /run-detailed-design
-
-# Option B: Run with the lead agent
-claude --agent detailed-design-lead
 ```
-
-### Guardrail Scripts
-Automated validation scripts in `scripts/guardrails/`:
-- `naming-conventions.sh` — Go naming convention validation
-- `validate-schemas.sh` — SQL schema completeness
-- `dependency-cycles.sh` — Circular dependency detection
-- `tenant-isolation-check.sh` — Multi-tenancy verification
-- `guardrail-runner.sh` — Runs all guardrails, produces report
-
-Run manually: `bash scripts/guardrails/guardrail-runner.sh`
-
-### Hooks Integration
-- **SubagentStop**: When `guardrail-validator` finishes, guardrail scripts run automatically
-- **PostToolUse**: When `.go` files are written to `detailed-design/`, naming conventions are checked
+docs/requirements/
+  PRD.md
+  breakdown.md ───────────────────────────────────────────┐
+  epics/                                                   |
+    EP-FND-01/                                             |
+      features/                                            |
+        FE-FND-01.1/                                       |
+          stories/                                         |
+            US-FND-01.1.01.md  <── 60+ user stories        |
+            US-FND-01.1.02.md                              |
+            ...                                            |
+                                                           v
++================================================================+
+|                   PHASE 1: ARCHITECTURE                         |
+|                   /run-architecture                              |
+|                                                                  |
+|  Wave 1: system-decomposer (bounded contexts, service map)      |
+|  Wave 2: api-designer, database-architect,                       |
+|           infrastructure-architect, pattern-advisor   (parallel)  |
+|  Wave 3: simulated-cto, simulated-security-architect,            |
+|           simulated-sre, simulated-tech-lead,                    |
+|           simulated-product-owner                     (reviews)   |
+|  Wave 4: architecture-lead synthesizes ARCHITECTURE.md           |
+|                                                                  |
+|  Output: docs/architecture/ARCHITECTURE.md                       |
+|          AsyncAPI specs, OpenAPI specs, service map               |
++================================================================+
+                            |
+                +-----------+-----------+
+                |                       |
+                v                       v
++============================+  +============================+
+| PHASE 2: DETAILED DESIGN   |  | PHASE 5: FRONTEND DEV      |
+| /run-detailed-design        |  | /run-frontend               |
+|                              |  |                              |
+| component-designer           |  | ui-architect                 |
+| interface-designer           |  | api-hook-generator           |
+| data-model-designer          |  | state-architect              |
+| algorithm-designer           |  | component-generator          |
+| concurrency-designer         |  | page-generator               |
+| sdk-designer                 |  | form-generator               |
+| coding-guidelines-generator  |  | frontend-test-generator      |
+| + guardrails + reviews       |  | + a11y-auditor + reviews     |
+|                              |  |                              |
+| Output: DETAILED-DESIGN.md  |  | Output: src/frontend/        |
++============================+  +============================+
+                |                       |
+                v                       |
++============================+         |
+| PHASE 3: IMPLEMENTATION     |         |
+| /run-implementation          |         |
+|                              |         |
+| ** SPEC-DRIVEN DEVELOPMENT **|         |
+| (see detailed flow below)    |         |
+|                              |         |
+| story-spec-extractor         |         |
+| test-spec-generator          |         |
+| code-generator               |         |
+| feature-guardian              |         |
+|                              |         |
+| Output: src/pkg/             |         |
+|         src/services/        |         |
++============================+         |
+                |                       |
+                v                       |
++============================+         |
+| PHASE 4: TESTING             |         |
+| /run-testing                  |         |
+|                              |         |
+| unit-test-agent              |         |
+| integration-test-agent       |         |
+| contract-test-agent          |         |
+| e2e-test-agent               |         |
+| performance-test-agent       |         |
+| security-test-agent          |         |
+| mutation-test-agent          |         |
+| observability-test-agent     |         |
+|                              |         |
+| Output: TESTING-REPORT.md   |         |
++============================+         |
+                |                       |
+                +-----------+-----------+
+                            |
+                            v
++================================================================+
+|                PHASE 6: FEEDBACK & SELF-LEARNING                |
+|                /run-feedback                                      |
+|                                                                  |
+|  metrics-collector -> quality scores per agent                   |
+|  phase-retrospector -> pattern analysis                          |
+|  root-cause-tracer -> defect origin tracing                      |
+|  improvement-planner -> categorized improvements                 |
+|  learning-engine -> applies safe improvements to agents          |
+|  baseline-manager -> updates quality baselines                   |
+|                                                                  |
+|  Output: .feedback/ (telemetry, baselines, evolution reports)    |
++================================================================+
+                            |
+                            v
++================================================================+
+|                   PHASE 7: DEPLOYMENT                           |
+|                   /run-deployment                                |
+|                                                                  |
+|  Docker multi-stage builds for all services                      |
+|  docker-compose up (backend + frontend + observability)          |
+|  Health check verification                                       |
+|                                                                  |
+|  Output: Running system on localhost                              |
++================================================================+
+```
 
 ---
 
-## Phase 3: Software Implementation
+## Spec-Driven Development (Phase 3 Detail)
 
-Takes detailed design outputs and produces compilable, tested Go source code.
+The implementation phase uses **spec-driven development** — each **user story** is the unit of implementation, not a service. This produces small, traceable, incrementally verified code.
 
-### Implementation Agents
+### Why Story-Level (Not Service-Level)
 
-#### Wave 1 — Parallel Foundations
-| Agent | Model | Role |
-|-------|-------|------|
-| `implementation-lead` | Opus | Orchestrator — decomposes, assigns, gates, reports |
-| `sdk-implementor` | Opus | Internal SDK libraries in `src/pkg/` |
-| `migration-generator` | Sonnet | golang-migrate SQL migration files |
-| `build-config-generator` | Sonnet | Dockerfiles, Makefiles, CI, lint config |
+| Aspect | Old: Service-Level | New: Story-Level |
+|--------|-------------------|-----------------|
+| Task size | "Implement identity-service" (30+ files) | "Implement US-FND-01.1.01" (2-5 files) |
+| Traceability | None to requirements | `// [traces-to: US-FND-01.1.01]` in every file |
+| Test source | Detailed design docs | User story acceptance criteria + test scenarios |
+| Verification | "Does the service work?" | "Does this story's AC pass?" |
+| Risk | All-or-nothing per service | Incremental, story-by-story |
 
-#### Wave 2 — Service Implementation (per service)
-| Agent | Model | Role |
-|-------|-------|------|
-| `code-generator` | Opus | Domain models, services, adapters, handlers |
-| `test-generator` | Sonnet | Unit tests, integration tests, mocks, benchmarks |
+### Implementation Phase Wave Model
 
-#### Wave 3 — Quality (parallel)
-| Agent | Model | Role |
-|-------|-------|------|
-| `code-reviewer` | Opus | Architecture conformance, Go idioms, concurrency |
-| `refactoring-agent` | Sonnet | Code smells, duplication, complexity fixes |
-| `documentation-agent` | Sonnet | Godoc, READMEs, runbooks, CHANGELOG |
-
-#### Wave 4 — Automated Guardrails
-| Check | Tool | Gate |
-|-------|------|------|
-| Compilation | `go build` | BLOCKS on failure |
-| Lint | `golangci-lint` | BLOCKS on errors |
-| Tests | `go test -race` | BLOCKS on failure |
-| Coverage | `go test -cover` | BLOCKS <60%, WARNS <80% |
-| Security | `gosec` | BLOCKS on HIGH/CRITICAL |
-| Secrets | `gitleaks` | BLOCKS on any finding |
-| Licenses | `go-licenses` | BLOCKS on copyleft |
-| Migrations | reversibility check | BLOCKS if missing .down.sql |
-
-#### Wave 5 — Human Reviews (parallel)
-| Agent | Model | Role |
-|-------|-------|------|
-| `simulated-senior-engineer` | Opus | Go idioms, complexity, buildability |
-| `simulated-security-reviewer` | Opus | OWASP Top 10, tenant isolation, secrets |
-| `simulated-qa-engineer` | Sonnet | Test coverage, edge cases, flaky tests |
-| `simulated-devops-reviewer` | Sonnet | Dockerfiles, CI, deployment readiness |
-
-### Launch Implementation
-```bash
-# Prerequisite: Detailed design phase must be complete
-# Option A: Use the launch command
-claude
-> /run-implementation
-
-# Option B: Run with the lead agent
-claude --agent implementation-lead
+```
++================================================================+
+|                     WAVE 0: PLANNING                            |
+|                                                                  |
+|  implementation-planner             test-planner                 |
+|  - reads ALL 60+ user stories       - reads ALL story AC          |
+|  - maps stories -> services          - maps AC -> test scenarios  |
+|  - computes dependency graph         - creates per-story contracts|
+|  - identifies cross-service stories  - creates per-feature checks |
+|  - defines service scaffold scope                                 |
+|                                                                  |
+|  Outputs:                            Outputs:                     |
+|   story-service-map.json             per-story/<id>.md            |
+|   story-batches.json                 per-feature/<id>.md          |
+|   cross-service-contracts.json       traceability-matrix.md       |
+|   service-scaffolds.json                                          |
+|   feature-tracking.json                                           |
++================================================================+
+                            |
+                            v
++================================================================+
+|                   WAVE 1: FOUNDATIONS                            |
+|                   (parallel)                                     |
+|                                                                  |
+|  sdk-implementor         migration-generator                     |
+|  src/pkg/errors          SQL migration files                     |
+|  src/pkg/nats                                                    |
+|  src/pkg/auth            build-config-generator                  |
+|  src/pkg/tenant          go.mod, Dockerfile, Makefile            |
+|  src/pkg/observability                                           |
+|                          deployment-generator                    |
+|                          docker-compose.yml, NATS seeds          |
++================================================================+
+                            |
+                            v
++================================================================+
+|              WAVE 1.5: SDK VERIFICATION GATE                    |
+|                                                                  |
+|  go test ./pkg/... -v -count=1 -race   (MUST PASS)             |
+|  verify go.sum exists                                            |
++================================================================+
+                            |
+                            v
++================================================================+
+|            WAVE 2A: SERVICE SCAFFOLDS                           |
+|            (parallel across services)                            |
+|                                                                  |
+|  For each service:                                               |
+|    code-generator (SCAFFOLD mode)                                |
+|    - All types/interfaces from ALL stories for this service      |
+|    - Method stubs returning errNotImplemented                    |
+|    - cmd/main.go with DI wiring                                  |
+|    - MUST compile: go build ./services/<svc>/...                 |
+|    - NO business logic                                           |
++================================================================+
+                            |
+                            v
++================================================================+
+|         WAVE 2B: STORY-BY-STORY TDD                             |
+|         (batches ordered by dependency, parallel within batch)   |
+|                                                                  |
+|  Batch 1: [US-FND-03.0.01, US-FND-07.1.01, ...]  (bootstrap)  |
+|  Batch 2: [US-FND-03.0.02, US-FND-03.1.01, ...]  (depends 1)  |
+|  Batch 3: [US-FND-02.1.01, US-FND-04.1.01, ...]  (depends 2)  |
+|  ...                                                             |
+|                                                                  |
+|  For each story in a batch:                                      |
+|                                                                  |
+|    +------------------------------------------+                  |
+|    | 1. SPEC: story-spec-extractor             |                  |
+|    |    reads US-FND-XX.X.XX.md                |                  |
+|    |    outputs specs/<story-id>.json           |                  |
+|    +------------------------------------------+                  |
+|                       |                                          |
+|                       v                                          |
+|    +------------------------------------------+                  |
+|    | 2. RED: test-spec-generator               |                  |
+|    |    reads story spec + test contract        |                  |
+|    |    writes *_test.go                        |                  |
+|    |    [traces-to: US-FND-XX.X.XX/TS-01]      |                  |
+|    |    tests COMPILE but FAIL                  |                  |
+|    +------------------------------------------+                  |
+|                       |                                          |
+|                       v                                          |
+|    +------------------------------------------+                  |
+|    | 3. GREEN: code-generator                  |                  |
+|    |    reads story spec + failing tests        |                  |
+|    |    implements MINIMUM code for THIS story   |                  |
+|    |    [traces-to: US-FND-XX.X.XX]             |                  |
+|    +------------------------------------------+                  |
+|                       |                                          |
+|                       v                                          |
+|    +------------------------------------------+                  |
+|    | 4. VERIFY: go test -race                  |                  |
+|    |    story tests pass?                       |                  |
+|    |    previous stories still pass? (no regr.) |                  |
+|    |    PASS -> next story                      |                  |
+|    |    FAIL -> code-generator fix (max 2)      |                  |
+|    +------------------------------------------+                  |
+|                                                                  |
+|  At feature boundaries (all stories in feature done):            |
+|                                                                  |
+|    +------------------------------------------+                  |
+|    | FEATURE GUARDIAN                          |                  |
+|    |  - entity lifecycle complete?             |                  |
+|    |  - event chains consistent?               |                  |
+|    |  - state machine complete?                |                  |
+|    |  - validation rules consistent?           |                  |
+|    |  - feature integration test passes?       |                  |
+|    |  verdict: PASS / NEEDS-FIX / BLOCKED      |                  |
+|    +------------------------------------------+                  |
++================================================================+
+                            |
+                            v
++================================================================+
+|         WAVE 3: QUALITY                                         |
+|  code-reviewer -> refactoring-agent -> documentation-agent      |
++================================================================+
+                            |
+                            v
++================================================================+
+|         WAVE 4: GUARDRAILS (17 automated checks)               |
+|                                                                  |
+|  compile-check    lint-check       test-check                    |
+|  coverage-check   security-scan    secret-scan                   |
+|  license-check    migration-check  docker-build-check            |
+|  nats-streams-check  otel-check   story-coverage-check           |
+|  import-path-check   gosum-check  migration-collision-check      |
+|  no-core-nats-check  stream-per-service-check                    |
++================================================================+
+                            |
+                            v
++================================================================+
+|         WAVE 5: REVIEWS (read-only)                             |
+|                                                                  |
+|  simulated-senior-engineer      simulated-security-reviewer     |
+|  simulated-qa-engineer          simulated-devops-reviewer       |
++================================================================+
+                            |
+                            v
++================================================================+
+|         WAVE 6: RESOLUTION                                      |
+|                                                                  |
+|  Fix guardrail failures + review blockers (max 2 iterations)    |
+|  Write IMPLEMENTATION-REPORT.md                                  |
+|  Blocked stories -> report NOT READY FOR SIGN-OFF               |
++================================================================+
 ```
 
-### Implementation Guardrail Scripts
-Automated validation scripts in `scripts/guardrails/implementation/`:
-- `compile-check.sh` — Go compilation gate
-- `lint-check.sh` — golangci-lint validation
-- `test-check.sh` — Test execution with race detector
-- `coverage-check.sh` — Coverage threshold enforcement
-- `security-scan.sh` — gosec SAST scanning
-- `secret-scan.sh` — gitleaks secret detection
-- `license-check.sh` — Dependency license compliance
-- `migration-check.sh` — Migration reversibility verification
-- `impl-guardrail-runner.sh` — Master runner for all checks
+### Cross-Service Story Handling
 
-Run manually: `bash scripts/guardrails/implementation/impl-guardrail-runner.sh`
+Stories touching multiple services (e.g., password reset triggers email) require **contracts defined BEFORE implementation**:
 
-### Implementation Hooks
-- **SubagentStop**: When `code-generator` finishes, compilation check runs automatically
-- **SubagentStop**: When `test-generator` finishes, test check runs automatically
-- **PostToolUse**: When `.go` files are written to `src/`, auto-format with goimports + gofumpt
+```
+US-FND-01.2.04: "Send password reset email"
+Touches: identity-service + notification-service
+
+1. cross-service-contracts.json defines:
+   subject: tenant.{id}.identity.password.reset_requested
+   payload: { user_id, email, reset_token, tenant_id }
+
+2. Single task implements BOTH sides:
+   identity-service:      publishes event
+   notification-service:  subscribes, sends email
+
+3. Tests verify both publisher and subscriber schemas match
+```
+
+### Story Traceability
+
+Every file traces back to requirements:
+
+```go
+// Package auth implements authentication handlers.
+// [traces-to: US-FND-01.1.01, US-FND-01.1.02]
+
+// TestSignIn_ValidCredentials tests TS-01 from US-FND-01.1.01.
+// [traces-to: US-FND-01.1.01/TS-01]
+func TestSignIn_ValidCredentials(t *testing.T) { ... }
+```
+
+The `story-coverage-check` guardrail verifies every story has specs, implementation, and tests.
 
 ---
 
-## Cost Estimate
+## Agent Inventory (83 agents)
 
-Each agent is a separate Claude instance. Approximate costs per full run:
-- **Wave 1** (2 Opus agents): ~$3-5
-- **Wave 2** (1 Opus + 3 Sonnet): ~$5-10
-- **Wave 3** (2 Opus + 3 Sonnet): ~$5-10
-- **Total**: ~$15-30 per architecture run
+| Phase | Lead | Specialist Agents | Review Agents | Total |
+|-------|------|-------------------|---------------|-------|
+| Architecture | architecture-lead | system-decomposer, api-designer, database-architect, infrastructure-architect, pattern-advisor | simulated-cto, simulated-security-architect, simulated-sre, simulated-tech-lead, simulated-product-owner | 11 |
+| Detailed Design | detailed-design-lead | component-designer, interface-designer, data-model-designer, algorithm-designer, concurrency-designer, sdk-designer, coding-guidelines-generator, guardrail-validator | simulated-senior-developer, simulated-security-engineer, simulated-dba, simulated-qa-lead | 13 |
+| Implementation | implementation-lead | implementation-planner, test-planner, **story-spec-extractor**, sdk-implementor, code-generator, test-spec-generator, **feature-guardian**, migration-generator, build-config-generator, deployment-generator, code-reviewer, refactoring-agent, documentation-agent | simulated-senior-engineer, simulated-security-reviewer, simulated-qa-engineer, simulated-devops-reviewer | 18 |
+| Testing | testing-lead | unit-test-agent, integration-test-agent, contract-test-agent, e2e-test-agent, performance-test-agent, security-test-agent, mutation-test-agent, observability-test-agent, test-data-agent, test-generator, defect-analyzer | simulated-qa-manager, simulated-sdet-lead, simulated-performance-engineer, simulated-security-tester, simulated-uat-stakeholder | 17 |
+| Frontend | frontend-lead | ui-architect, frontend-scaffolder, theme-generator, api-hook-generator, state-architect, i18n-generator, component-generator, page-generator, form-generator, websocket-handler, frontend-test-generator, frontend-code-reviewer, a11y-auditor, frontend-build-config | simulated-ux-reviewer, simulated-frontend-lead | 17 |
+| Feedback | -- | metrics-collector, phase-retrospector, root-cause-tracer, improvement-planner, learning-engine, baseline-manager | -- | 6 |
+| **Total** | **5** | **62** | **16** | **83** |
 
-To reduce costs: change all `model: opus` to `model: sonnet` in agent files (quality trade-off).
+**Bold** = new agents added for spec-driven development.
 
-## Skills
+## Skill Inventory (65 skills)
 
-Skills provide reusable domain knowledge that agents invoke during their work. Unlike agents (active workers that produce outputs), skills are passive knowledge resources.
+| Category | Count | Examples |
+|----------|-------|---------|
+| Architecture | 7 | ddd-decomposition, asyncapi-nats-design, aws-infrastructure-design |
+| Detailed Design | 9 | go-hexagonal-architecture, workflow-state-machine-design, otel-instrumentation |
+| Implementation | 13 | **spec-driven-development**, tdd-patterns, nats-jetstream-impl, postgres-patterns |
+| Testing | 8 | table-driven-tests, testcontainers-setup, k6-load-tests, pact-contracts |
+| Frontend | 17 | design-system, react-component-patterns, duckdb-patterns, vitest-rtl-patterns |
+| Cross-Cutting | 10 | decision-logging, multi-tenancy-patterns, guardrail-validation |
+| Commands | 1 | run-deployment |
 
-### How Skills Work
-1. Skills are `.claude/skills/<name>/SKILL.md` files with YAML frontmatter
-2. Claude auto-discovers skills when their description matches the task context
-3. Agents list their relevant skills in their `## Skills` section
-4. Skills inform decisions but don't produce output files
+**Bold** = new skill added for spec-driven development.
 
-### Skill Catalog
+---
 
-#### Cross-Phase Skills (used by ALL agents)
-| Skill | Purpose |
-|-------|---------|
-| `decision-logging` | Decision & lifecycle log JSON schema, entry limits |
-| `context-summary-writing` | Context summary format, 200-line limit, revision history |
-| `lifecycle-events` | Startup, completion, failure protocols |
-| `conflict-resolution` | Ownership matrix lookup, escalation format |
-| `multi-tenancy-patterns` | TenantID, database-per-tenant, NATS tenant scoping, context propagation |
+## Self-Learning System
 
-#### Architecture Phase Skills
-| Skill | Purpose |
-|-------|---------|
-| `ddd-decomposition` | Bounded contexts, service boundaries, aggregates |
-| `openapi-spec-design` | OpenAPI 3.1 patterns, response envelope, pagination |
-| `asyncapi-nats-design` | AsyncAPI 2.6, NATS subjects, CloudEvents, streams |
-| `aws-infrastructure-design` | EKS, VPC, RDS, ElastiCache, cost estimation |
-| `postgresql-schema-design` | Table template, data types, indexing, naming |
-| `security-threat-modeling` | STRIDE per service, risk scoring, mitigations |
+Each pipeline run improves the next:
 
-#### Detailed Design Phase Skills
-| Skill | Purpose |
-|-------|---------|
-| `go-hexagonal-architecture` | Ports/adapters package structure, domain isolation |
-| `go-struct-interface-design` | Struct tags, constructors, interface naming, godoc |
-| `go-error-handling-patterns` | AppError hierarchy, wrapping, sentinel errors |
-| `go-concurrency-patterns` | Worker pools, channels, graceful shutdown |
-| `postgresql-rls-migration` | Database-per-tenant provisioning, golang-migrate files, zero-downtime |
-| `sdk-library-design` | Functional options, SDK boundaries, init ordering |
-| `workflow-state-machine-design` | State machine lifecycle, guards, side effects |
-| `dto-validation-design` | DTO structs, validation tags, response format |
+```
+Run N completes
+  -> metrics-collector scores each agent (0.0 - 1.0)
+  -> root-cause-tracer traces defects to origin phase
+  -> improvement-planner categorizes fixes
+  -> learning-engine applies safe improvements:
+       - Appends "Learned Patterns" to agent prompts
+       - Creates new skills (high confidence, 2+ run pattern)
+       - Creates new guardrails
+  -> baseline-manager updates quality baselines
+Run N+1 starts with improved agents
+```
 
-#### Implementation Phase Skills
-| Skill | Purpose |
-|-------|---------|
-| `go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown |
-| `nats-patterns` | NATS JetStream pub/sub, request-reply, KV, tenant subjects |
-| `testing-patterns` | Table-driven tests, testcontainers, mocks, httptest |
-| `error-handling` | Error wrapping, AppError, sentinel errors, error catalog |
-| `postgres-patterns` | Repository pattern, tenant-aware connections, transactions, migrations |
-| `auth-middleware` | Cognito JWT, JWKS caching, OPA integration, tenant extraction |
+Safety limits per run: max 10 prompt patches, max 3 new skills, max 2 new guardrails.
 
-#### Review & Validation Skills
-| Skill | Purpose |
-|-------|---------|
-| `architecture-review-criteria` | Verdict format, blocker classification, risk register |
-| `code-design-review-criteria` | Go idiom checks, testability, DBA criteria |
-| `guardrail-validation` | 10 automated quality checks, PASS/FAIL criteria |
+---
 
-### Add more skills
-Follow the **[Skill Creation Guide](docs/SKILL-CREATION-GUIDE.md)** which covers format, best practices, DO/DON'T rules, validation, and a final checklist.
+## Directory Structure
+
+```
+motadata-ai-pipeline/
++-- .claude/
+|   +-- agents/             83 agent definitions (.md)
+|   +-- skills/             65 skill definitions (SKILL.md)
+|   +-- commands/           6 pipeline commands (.md)
+|
++-- docs/
+|   +-- requirements/       User stories (PRD, epics, features, 60+ stories)
+|   +-- architecture/       Phase 1 outputs (ARCHITECTURE.md, specs, service map)
+|   +-- detailed-design/    Phase 2 outputs (DETAILED-DESIGN.md, per-service designs)
+|   +-- implementation/     Phase 3 outputs
+|   |   +-- plan/           Story batches, dependency graph, contracts
+|   |   +-- specs/          Per-story implementation specs (JSON)
+|   |   +-- test-plan/      Per-story + per-feature test contracts
+|   |   +-- reviews/        Feature guardian + code review reports
+|   +-- testing/            Phase 4 outputs (TESTING-REPORT.md)
+|   +-- frontend/           Phase 5 outputs (FRONTEND-REPORT.md)
+|
++-- src/
+|   +-- pkg/                Shared SDK libraries (Go)
+|   +-- services/           Microservice source code (Go)
+|   +-- frontend/           React frontend (TypeScript)
+|
++-- e2e/                    Playwright E2E tests
++-- lib/                    motadata-react-library (read-only)
++-- scripts/guardrails/     Automated quality gate scripts
++-- phases/                 Phase reference documents
++-- .feedback/              Self-learning data (telemetry, baselines)
++-- docker-compose.yml      Local development stack
++-- Makefile                Build targets
+```
+
+---
+
+## Key Design Decisions
+
+| Decision | Choice | Rationale |
+|----------|--------|-----------|
+| Implementation unit | **User story** (not service) | Small tasks, full traceability, incremental verification |
+| Inter-service transport | NATS JetStream only | Event-driven, decoupled, replay, no HTTP/gRPC between services |
+| Multi-tenancy | Database-per-tenant | Hard isolation, SOC2/GDPR compliance |
+| TDD approach | Spec-driven (story AC -> tests -> code) | Every line of code traces to a requirement |
+| Go version | 1.26 pinned | Consistency across all agents, builds, deployments |
+| Frontend state | Redux (UI) + TanStack Query (server) + DuckDB (listings) | Clear separation of concerns |
+| Auth | Cognito (JWT) + OPA (ABAC) | Standards-based, fine-grained authorization |
+
+---
+
+## Monitoring a Run
+
+```bash
+# Watch decisions in real-time
+tail -f docs/implementation/decisions/decision-log.jsonl | jq '.'
+
+# Watch story completion progress
+cat docs/implementation/state/run-manifest.json | jq '.waves.wave2b.stories | to_entries | map({story: .key, status: .value.status})'
+
+# Find blocked stories
+cat docs/implementation/state/run-manifest.json | jq '.waves.wave2b.tdd_config.blocked_stories'
+
+# Check feature guardian verdicts
+ls docs/implementation/reviews/feature-*.md
+
+# Agent quality scores (after feedback phase)
+cat .feedback/metrics/agent-telemetry.jsonl | jq -s 'sort_by(.metrics.quality_score) | reverse | .[:10] | .[] | {agent, score: .metrics.quality_score}'
+```
 
 ---
 
 ## Customization
 
-### Add your own constraints
-Edit `docs/architecture/constraints.md` to add project-specific constraints.
+**Change agent models**: Edit `model:` in `.claude/agents/*.md` (opus/sonnet/haiku).
 
-### Change agent models
-Edit the `model:` field in any `.claude/agents/*.md` file. Options: `opus`, `sonnet`, `haiku`.
+**Add agents**: Follow `AGENT-CREATION-GUIDE.md`.
 
-### Add more agents
-Follow the comprehensive **[Agent Creation Guide](docs/AGENT-CREATION-GUIDE.md)** which covers all required sections, anti-pattern prevention conditions, and a final checklist that every new agent must pass before deployment.
+**Add skills**: Follow `SKILL-CREATION-GUIDE.md`.
 
-### Skip review agents
-If you only want the design phase, edit `architecture-lead.md` to skip Wave 3.
+**Add requirements**: Place user stories in `docs/requirements/platform-foundation/epics/`.
+
+---
+
+## References
+
+| Document | Purpose |
+|----------|---------|
+| `CLAUDE.md` | Master rules for all 83 agents |
+| `phases/IMPLEMENTATION-PHASE.md` | Spec-driven implementation phase detail |
+| `phases/FRONTEND-PHASE.md` | Frontend TDD phase detail |
+| `AGENT-CREATION-GUIDE.md` | How to create new agents |
+| `SKILL-CREATION-GUIDE.md` | How to create new skills |
+| `SKILL-AGENT-MAP.md` | Which skills map to which agents |
+| `LOGGING-SCHEMAS.md` | Decision log JSON schemas |
