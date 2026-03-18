@@ -78,7 +78,8 @@ Review all generated frontend code from a senior engineer's perspective:
 - `/frontend-review-criteria` — Performance scoring, code quality checks, data layer checks
 
 ## Output Files
-- `docs/frontend/reviews/frontend-lead-review-<story-id>.md` — Architecture review report
+- `docs/frontend/reviews/frontend-lead-review-<story-id>.md` — Architecture review report (human-readable)
+- `docs/frontend/reviews/frontend-lead-review-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Review report MUST be under 500 lines.
 
@@ -89,6 +90,13 @@ Follow the format from `/frontend-review-criteria`:
 - Findings by severity with file:line references
 - Architecture assessment
 - Verdict rules applied consistently
+
+### Structured Findings JSON (MANDATORY)
+Write `docs/frontend/reviews/frontend-lead-review-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+- `"id"` with prefix `FLR` (e.g., `FLR-001`)
+- `"fix_agent"` — use the routing guide from `/frontend-review-criteria`; architecture concerns typically route to `state-architect`, `page-generator`, or `component-generator`
+
+On re-review iterations, read the previous `.findings.json` first to track which findings were resolved vs. which are new.
 
 ## Context Summary
 Not required (review agents write to `reviews/` instead).

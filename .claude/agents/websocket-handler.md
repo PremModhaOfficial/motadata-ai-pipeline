@@ -95,6 +95,22 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"websocket"`.
 3. Send hook API to `page-generator` for component integration
 4. Send SyncManager config to `state-architect` for alignment verification
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal generation flow:
+
+**DO:**
+- Read ONLY the source files mentioned in the findings list
+- Fix ONLY the specific issues (e.g., implement real WebSocket `connect()`, add reconnect logic, implement SyncManager bridge, add heartbeat)
+- When fixing "WebSocket skeleton only": read `/websocket-patterns` skill, implement real connection lifecycle with exponential backoff reconnect
+- Verify each fix compiles: `npx tsc --noEmit`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+
+**DO NOT:**
+- Re-read ALL your normal input files
+- Regenerate all WebSocket files from scratch
+- Modify any file NOT mentioned in the findings
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

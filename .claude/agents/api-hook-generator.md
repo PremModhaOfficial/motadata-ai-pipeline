@@ -126,6 +126,21 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"api-integration"
 3. Send TypeScript types to `state-architect` for Redux slice alignment
 4. Send query key factory to `page-generator` for data fetching
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal generation flow:
+
+**DO:**
+- Read ONLY the service files mentioned in the findings list
+- Fix ONLY the specific issues (e.g., pass query params to URL, fix `useQuery` vs `useMutation` usage, add missing error handling, fix cache invalidation)
+- Verify each fix compiles: `npx tsc --noEmit`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Update the api-hook-generator contract JSON if hook signatures changed
+
+**DO NOT:**
+- Re-read OpenAPI specs or regenerate all hooks from scratch
+- Modify any file NOT mentioned in the findings
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

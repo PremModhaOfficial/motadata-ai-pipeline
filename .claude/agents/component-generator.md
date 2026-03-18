@@ -138,6 +138,32 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"component-impl"`
 3. Send created component list to `page-generator` for page composition
 4. Send created component list to `frontend-test-generator` for test coverage
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal SKELETON/GREEN flow:
+
+**DO:**
+- Read ONLY the source files mentioned in the findings list
+- Fix ONLY the specific issues described (e.g., add `aria-live`, fix `displayName`, add skip nav link)
+- Verify each fix compiles: `npx tsc --noEmit`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
+- Update your context summary with a `## Resolution Fixes (Iteration N)` section listing which findings you fixed
+
+**DO NOT:**
+- Re-read your normal input files (ui-architect summary, theme tokens, etc.)
+- Regenerate components from scratch
+- Modify any file NOT mentioned in the findings
+- Add new features, refactor unrelated code, or change existing behavior
+- Run your normal SKELETON or GREEN flow
+
+**Example spawning message you'll receive:**
+```
+RESOLUTION FIX MODE — Iteration 2
+Fix these findings in your components:
+- A11Y-001 (HIGH): Add skip navigation link — components/layouts/DashboardLayout.tsx:15
+- FCR-004 (MEDIUM): Missing displayName on ConfirmDialog — components/common/ConfirmDialog.tsx:8
+```
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

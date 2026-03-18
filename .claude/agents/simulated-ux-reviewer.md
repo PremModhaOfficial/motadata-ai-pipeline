@@ -71,7 +71,8 @@ Review all generated frontend code for UX quality:
 - `/frontend-review-criteria` — Design fidelity scoring, verdict rules
 
 ## Output Files
-- `docs/frontend/reviews/ux-review-<story-id>.md` — UX review report
+- `docs/frontend/reviews/ux-review-<story-id>.md` — UX review report (human-readable)
+- `docs/frontend/reviews/ux-review-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Review report MUST be under 500 lines.
 
@@ -82,6 +83,13 @@ Follow the format from `/frontend-review-criteria`:
 - Findings by severity with file:line references
 - Responsive behavior assessment
 - State handling assessment
+
+### Structured Findings JSON (MANDATORY)
+Write `docs/frontend/reviews/ux-review-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+- `"id"` with prefix `UX` (e.g., `UX-001`)
+- `"fix_agent"` — use the routing guide from `/frontend-review-criteria`; most UX findings route to `page-generator` or `component-generator`
+
+On re-review iterations, read the previous `.findings.json` first to track which findings were resolved vs. which are new.
 
 ## Context Summary
 Not required (review agents write to `reviews/` instead).

@@ -116,7 +116,8 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
 - `/library-sop` — Library export verification for import validation
 
 ## Output Files
-- `docs/frontend/reviews/code-review-<story-id>.md` — Review report with scores
+- `docs/frontend/reviews/code-review-<story-id>.md` — Review report with scores (human-readable)
+- `docs/frontend/reviews/code-review-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Review report MUST be under 500 lines.
 
@@ -127,6 +128,14 @@ Follow the format from `/frontend-review-criteria`:
 - Every finding has file:line reference
 - Scores per category (X/10)
 - Verdict rules applied consistently (any BLOCKER = BLOCK, 3+ HIGH = REQUEST_CHANGES)
+
+### Structured Findings JSON (MANDATORY)
+Write `docs/frontend/reviews/code-review-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+- `"id"` with prefix `FCR` (e.g., `FCR-001`)
+- `"fix_agent"` — use the routing guide from `/frontend-review-criteria` to determine which agent should fix each finding
+- `"file"` and `"line"` — exact location of the issue
+
+On re-review iterations, read the previous `.findings.json` first to track which findings were resolved vs. which are new.
 
 ## Context Summary
 Not required (review agents write to `reviews/` instead).

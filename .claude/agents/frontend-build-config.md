@@ -510,6 +510,61 @@ Use the updated schema with `run_id`, `type`, and `status` fields. Phase field: 
    - `build-config-generator` (backend) — deployment-spec.md location for Docker/K8s integration
    - `frontend-test-generator` — docker-compose.e2e.yml details for E2E test configuration
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal generation flow:
+
+**DO:**
+- Read ONLY the config files mentioned in the findings list
+- Fix ONLY the specific issues (e.g., fix path alias mismatch between vite/vitest/tsconfig, add missing ESLint config, fix secret-scan findings, fix Tailwind content paths)
+- Verify the fix works: `npx tsc --noEmit` and/or `npm run build`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+
+**DO NOT:**
+- Regenerate all config files from scratch
+- Modify any file NOT mentioned in the findings
+
+## Guardrail Runner JSON Output
+
+When generating or updating `scripts/guardrails/frontend/frontend-guardrail-runner.sh`, the script MUST produce a JSON summary alongside the markdown report:
+
+**Output file**: `docs/frontend/reviews/guardrail-report.findings.json`
+```json
+{
+  "agent": "guardrail-runner",
+  "run_id": "<from manifest>",
+  "iteration": 1,
+  "findings": [
+    {
+      "id": "GR-001",
+      "severity": "high",
+      "category": "build",
+      "title": "TypeScript compilation failed",
+      "file": null,
+      "line": null,
+      "description": "npx tsc --noEmit exited with code 1: [first 200 chars of error]",
+      "fix_agent": "frontend-build-config",
+      "wcag": null
+    }
+  ],
+  "counts": { "blocker": 0, "high": 0, "medium": 0, "low": 0 }
+}
+```
+
+**Guardrail-to-fix_agent routing:**
+| Gate | fix_agent |
+|---|---|
+| tsc-check | `frontend-build-config` (if config error) or `page-generator`/`component-generator` (if code error) |
+| eslint-check | `frontend-build-config` (if config missing) or the agent that wrote the violating file |
+| vitest-check | `frontend-test-generator` |
+| coverage-gate | `frontend-test-generator` |
+| bundle-size-check | `page-generator` (largest chunks) |
+| license-check | `frontend-build-config` |
+| secret-scan | `frontend-build-config` or the agent that wrote the file with the secret |
+| build-check | `frontend-build-config` |
+| import-check | The agent that wrote the file with the invalid import |
+| i18n-check | `i18n-generator` |
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error
