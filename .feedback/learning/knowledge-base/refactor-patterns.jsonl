@@ -1,0 +1,1 @@
+{"run_id":"feedback-run-2","timestamp":"2026-03-18T18:00:00Z","agent":"all-agents","phase":"all","refactor_ratio":0.0,"total_refactors":0,"triggers":{"review-finding":0,"test-failure":0,"guardrail-failure":0,"escalation":0},"high_regression_risk_count":0,"recurring":false,"first_seen_run":"feedback-run-2"}

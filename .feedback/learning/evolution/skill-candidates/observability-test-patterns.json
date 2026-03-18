@@ -1,0 +1,17 @@
+{
+  "skill_name": "observability-test-patterns",
+  "description": "Provides test patterns for verifying OpenTelemetry trace propagation, metric emission, log correlation, and tenant_id context flow through the service mesh. Covers OTel SDK testing with in-memory exporters.",
+  "rationale": "No agent was assigned observability tests in the testing phase. OTel trace propagation with tenant_id is a SOC2 audit trail requirement. The guardrail-validator flagged src/tests/observability/ as missing (GV-002). Without a skill, testing agents lack domain knowledge to write OTel verification tests.",
+  "source_evidence": ["testing-retro: observability tests entirely absent", "GV-002: observability-test-gate FAIL", "CLAUDE.md: SOC2 compliance required"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "In-Memory Trace Exporter Setup (Go OTel SDK)",
+    "Trace Propagation Tests (verify tenant_id in span attributes)",
+    "Metric Registry Tests (verify counters, histograms, gauges emitted)",
+    "Log Correlation Tests (verify trace_id and span_id in structured logs)",
+    "Cross-Service Context Propagation via NATS Headers",
+    "Test Fixtures (mock OTel collectors, span matchers)"
+  ],
+  "primary_users": ["testing-lead", "unit-test-agent", "integration-test-agent"],
+  "run_id": "feedback-run-2"
+}

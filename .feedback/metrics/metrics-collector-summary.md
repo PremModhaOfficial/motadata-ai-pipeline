@@ -1,65 +1,62 @@
-<!-- Generated: 2026-03-16T10:47:00Z | Run: 858978e0-72d7-4160-8f9a-9494cf138bb9 -->
-# Metrics Collector Summary — Architecture Phase
+<!-- Generated: 2026-03-18T06:27:08Z | Run: feedback-run-2 -->
+
+# Metrics Collector Summary — Full Pipeline (All 5 Phases)
 
 ## Collection Scope
 
-- **Phase:** Architecture
-- **Run ID:** `858978e0-72d7-4160-8f9a-9494cf138bb9`
-- **Waves collected:** Wave 1 (previous session) + Wave 2 (this session)
-- **Total agents measured this run so far:** 5 (system-decomposer + 4 Wave 2 agents)
-- **Wave 3 status:** in-progress — telemetry pending
-- **Re-run reason:** Frontend architecture integration, database-per-tenant (replaces RLS), Istio removal, C8 descoped
+- **Run ID:** feedback-run-2
+- **Phases measured:** architecture (a1b2c3d4), detailed-design (b2c3d4e5), implementation (d4e5f6a7), testing (e5f6a7b8), frontend (95269fd8)
+- **Total agents measured this collection:** 27 new agents
+- **Total telemetry entries in file:** 42 (27 new + 15 from prior runs 4f5f5de0 and 858978e0)
 
-## Quality Score Distribution (Waves 1 and 2)
+## Quality Score Distribution (feedback-run-2 agents only)
 
-| Metric | Wave 1 | Wave 2 | Combined |
-|--------|--------|--------|---------|
-| Minimum | 0.85 | 0.80 | 0.80 |
-| Maximum | 0.85 | 0.85 | 0.85 |
-| Mean | 0.85 | 0.84 | 0.84 |
-| Median | 0.85 | 0.85 | 0.85 |
+| Metric | Value |
+|--------|-------|
+| Minimum | 0.35 (deployment-generator — zero outputs, degraded) |
+| Maximum | 1.00 (5 simulated review agents) |
+| Mean | 0.87 |
+| Median | 0.88 |
 
-## Agent Score Register (this run, Waves 1-2)
+Score distribution:
+- 1.00: 5 agents
+- 0.90–0.99: 6 agents
+- 0.80–0.89: 15 agents
+- 0.75–0.79: 3 agents
+- 0.35: 1 agent
 
-| Agent | Wave | Score | Status |
-|-------|------|-------|--------|
-| system-decomposer | 1 | 0.85 | completed |
-| database-architect | 2 | 0.85 | completed |
-| api-designer | 2 | 0.80 | completed |
-| infrastructure-architect | 2 | 0.85 | completed |
-| pattern-advisor | 2 | 0.85 | completed |
+## Agents Flagged for Attention (quality_score < 0.80)
 
-## Agents Flagged for Attention
+| Agent | Phase | Score | Primary Reason |
+|-------|-------|-------|----------------|
+| deployment-generator | implementation | 0.35 | Degraded — zero outputs produced |
+| infrastructure-architect | architecture | 0.75 | 3 HIGH security findings (TLS, session TTL, AES key mgmt) |
+| test-data-agent | testing | 0.75 | 2 retries required (rework_score=0.0) |
+| api-hook-generator | frontend | 0.78 | Guardrail secret-scan FAIL |
+| component-generator | frontend | 0.79 | 2 a11y HIGH findings (skip-nav, focus management) |
 
-No agents scored below 0.60. No agents need attention across Waves 1 and 2.
+## Trend Highlights (vs Prior Runs 4f5f5de0 and 858978e0)
 
-## Trend Highlights (vs previous run 4f5f5de0)
-
-| Agent | Previous | Current | Delta | Classification |
-|-------|---------|---------|-------|----------------|
-| system-decomposer | 0.88 | 0.85 | -0.03 | Stable |
-| database-architect | 0.89 | 0.85 | -0.04 | Stable |
-| api-designer | 0.65 | 0.80 | +0.15 | Structural improvement (review pending) |
-| infrastructure-architect | 0.65 | 0.85 | +0.20 | Structural improvement (review pending) |
-| pattern-advisor | 0.76 | 0.85 | +0.09 | Stable |
-
-The api-designer and infrastructure-architect improvements are timing artifacts: review_severity uses the 0.5 neutral default because Wave 3 has not run. Their previous-run scores reflected heavy reviewer scrutiny (critical and high findings from 5 reviewers). Actual quality comparison should be made after Wave 3 completes.
+| Agent | Prior Best | Current | Delta | Classification |
+|-------|-----------|---------|-------|----------------|
+| system-decomposer | 0.88 | 0.95 | +0.07 | Improvement |
+| api-designer | 0.65 | 0.93 | +0.28 | Significant improvement (no critical/high findings this run) |
+| infrastructure-architect | 0.65 | 0.75 | +0.10 | Improvement (still needs attention) |
+| pattern-advisor | 0.76 | 0.88 | +0.12 | Improvement |
+| database-architect | 0.89 | 0.90 | +0.01 | Stable |
 
 ## Data Gaps
 
-- **Reviews (Wave 2 agents):** Wave 3 not yet run. Review severity defaults to 0.5 (neutral) for all Wave 2 agents. Scores are provisional.
-- **Guardrails:** No architecture-phase guardrail scripts. Guardrail pass rate = 1.0 (default) for all agents.
-- **Wave 3 telemetry:** Pending. Will be appended to agent-telemetry.jsonl after Wave 3 reviewers complete.
-
-## Telemetry Output Files Written
-
-1. `docs/metrics/agent-telemetry.jsonl` — 4 new entries appended (Wave 2, run 858978e0)
-2. `docs/metrics/wave-architecture-2-summary.md` — Written with Wave 2 agent scores
+- Output line counts not computed for feedback-run-2 (recorded as 0)
+- Detailed-design reviewer outputs listed as empty in manifest — reviews may be inline in lead summary
+- Implementation review directory (`docs/implementation/reviews/`) does not exist
+- Frontend guardrails: 8 of 9 skipped (no Node.js) — pass rate defaults to 1.0 for environment-caused skips
+- Branch coverage unverifiable (no Go runtime in test environment)
 
 ## Revision History
 
 | Version | Date | Run ID | Change |
 |---------|------|--------|--------|
-| v1 | 2026-03-11 | 4f5f5de0 | Initial collection: all 3 waves, 10 agents |
-| v2 | 2026-03-16 | 858978e0 | Wave 1 collection: 1 agent (system-decomposer). Waves 2-3 pending. |
-| v3 | 2026-03-16 | 858978e0 | Wave 2 collection: 4 agents. Wave 3 pending. |
+| v1 | 2026-03-11 | 4f5f5de0 | Initial architecture collection: 10 agents |
+| v2 | 2026-03-16 | 858978e0 | Architecture re-run: 5 agents |
+| v3 | 2026-03-18 | feedback-run-2 | Full pipeline: 27 agents across 5 phases |

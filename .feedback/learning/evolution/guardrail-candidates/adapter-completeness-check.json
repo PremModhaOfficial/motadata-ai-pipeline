@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "adapter-completeness-check",
+  "description": "Verifies that adapter directories contain Go source files with function signatures, not just migration SQL files. Catches the 'skeleton adapter' anti-pattern where adapters compile but have no implementation.",
+  "rationale": "Implementation phase produced adapter directories containing only migration .sql files and empty .go files. compile-check passed because empty packages compile. Integration tests fell back to raw SQL queries (ITA-001) because no adapter implementations existed. This created a false sense of completeness.",
+  "source_evidence": ["impl-retro: Adapter layer left as skeleton", "testing-retro: integration-test-agent fell back to raw SQL", "ITA-001: Raw SQL integration tests due to missing adapters"],
+  "confidence": "low",
+  "check_logic": "For each service in src/internal/*/adapters/: (1) list .go files excluding _test.go; (2) for each .go file, check if it contains at least one func declaration (grep 'func '); (3) WARN if a service has 0 non-test .go files with func declarations in its adapters/ directory.",
+  "pass_criteria": "Every service adapter directory contains at least one .go file with function declarations",
+  "fail_criteria": "Any service adapter directory has zero .go files with function declarations (only migration files or empty stubs)",
+  "phase": "implementation",
+  "run_id": "feedback-run-2"
+}

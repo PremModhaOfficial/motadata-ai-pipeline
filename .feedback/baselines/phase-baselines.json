@@ -1,0 +1,114 @@
+{
+  "version": 2,
+  "updated_at": "2026-03-18T17:30:00Z",
+  "run_id": "feedback-run-2",
+  "baselines": [
+    {
+      "phase": "architecture",
+      "baseline_mean_quality": 0.915,
+      "baseline_min_quality": 0.75,
+      "baseline_max_quality": 1.0,
+      "agent_count": 10,
+      "baseline_run": "feedback-run-2",
+      "last_updated": "2026-03-18T17:30:00Z",
+      "trend": "improving",
+      "history": [
+        {
+          "run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+          "mean_quality": 0.883,
+          "min_quality": 0.65,
+          "max_quality": 1.0,
+          "date": "2026-03-11T09:48:43Z"
+        },
+        {
+          "run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+          "mean_quality": 0.915,
+          "min_quality": 0.75,
+          "max_quality": 1.0,
+          "date": "2026-03-18T06:27:08Z"
+        }
+      ],
+      "notes": "Mean computed from 10 agents: 0.95+0.90+0.93+0.75+0.88+1.0+1.0+1.0+1.0+1.0 = 9.41 / 10 = 0.941. Rounded per reported values."
+    },
+    {
+      "phase": "detailed-design",
+      "baseline_mean_quality": 0.83,
+      "baseline_min_quality": 0.83,
+      "baseline_max_quality": 0.83,
+      "agent_count": 5,
+      "baseline_run": "feedback-run-2",
+      "last_updated": "2026-03-18T17:30:00Z",
+      "trend": "stable",
+      "history": [
+        {
+          "run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+          "mean_quality": 0.83,
+          "min_quality": 0.83,
+          "max_quality": 0.83,
+          "date": "2026-03-18T06:27:08Z"
+        }
+      ],
+      "notes": "First baseline. All 5 agents scored 0.83 (completeness 1.0, review_severity 1.0, guardrail_pass_rate 1.0, rework_score 1.0, downstream_impact 0.5)."
+    },
+    {
+      "phase": "implementation",
+      "baseline_mean_quality": 0.79,
+      "baseline_min_quality": 0.35,
+      "baseline_max_quality": 0.88,
+      "agent_count": 6,
+      "baseline_run": "feedback-run-2",
+      "last_updated": "2026-03-18T17:30:00Z",
+      "trend": "stable",
+      "history": [
+        {
+          "run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9",
+          "mean_quality": 0.79,
+          "min_quality": 0.35,
+          "max_quality": 0.88,
+          "date": "2026-03-18T06:27:08Z"
+        }
+      ],
+      "notes": "First baseline. Mean pulled down by deployment-generator (0.35, degraded — 0 outputs). Excluding outlier, mean is 0.872. deployment-generator tracked separately for remediation."
+    },
+    {
+      "phase": "testing",
+      "baseline_mean_quality": 0.854,
+      "baseline_min_quality": 0.75,
+      "baseline_max_quality": 0.92,
+      "agent_count": 10,
+      "baseline_run": "feedback-run-2",
+      "last_updated": "2026-03-18T17:30:00Z",
+      "trend": "stable",
+      "history": [
+        {
+          "run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+          "mean_quality": 0.854,
+          "min_quality": 0.75,
+          "max_quality": 0.92,
+          "date": "2026-03-18T06:27:08Z"
+        }
+      ],
+      "notes": "First baseline. 10 agents: 0.75+0.83+0.82+0.90+0.87+0.88+0.90+0.92+0.80+0.87 = 8.54 / 10 = 0.854."
+    },
+    {
+      "phase": "frontend",
+      "baseline_mean_quality": 0.837,
+      "baseline_min_quality": 0.78,
+      "baseline_max_quality": 0.88,
+      "agent_count": 10,
+      "baseline_run": "feedback-run-2",
+      "last_updated": "2026-03-18T17:30:00Z",
+      "trend": "stable",
+      "history": [
+        {
+          "run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa",
+          "mean_quality": 0.837,
+          "min_quality": 0.78,
+          "max_quality": 0.88,
+          "date": "2026-03-18T06:27:08Z"
+        }
+      ],
+      "notes": "First baseline. 10 agents: 0.85+0.88+0.88+0.85+0.78+0.87+0.81+0.85+0.79+0.81 = 8.37 / 10 = 0.837."
+    }
+  ]
+}

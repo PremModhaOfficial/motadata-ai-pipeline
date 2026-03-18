@@ -469,3 +469,12 @@ After Wave 1 completes, verify that `src/go.sum` exists. If build-config-generat
 When spawning code-generator and sdk-implementor, always include this instruction:
 "Read src/go.mod first. The module path is `github.com/motadata/platform`. The module root is `src/`. Import paths must NOT include `src/` — use `platform/services/...` not `platform/src/services/...`."
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
+
+### Mandatory Inter-Agent Communication (from feedback-run-2)
+Before finalizing your outputs, you MUST:
+1. Read the context summaries of all co-wave agents (agents running in the same wave as you)
+2. If any of your outputs reference entities, schemas, patterns, or configurations that overlap with a co-wave agent's domain, log a `"type":"communication"` entry in the decision log noting the dependency
+3. If you discover a conflict between your output and a co-wave agent's output, immediately log an ESCALATION to the phase lead
+4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
+
+Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.

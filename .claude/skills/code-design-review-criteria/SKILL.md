@@ -11,7 +11,7 @@ description: >
   prevention, XSS, secret handling), complexity assessment (cyclomatic
   complexity, function length, nesting depth), and QA review (test coverage
   targets, edge cases, error paths, boundary conditions). Produces structured
-  review findings for Go 1.22+ services with PostgreSQL 16
+  review findings for Go 1.26+ services with PostgreSQL 16
   database-per-tenant isolation.
 ---
 

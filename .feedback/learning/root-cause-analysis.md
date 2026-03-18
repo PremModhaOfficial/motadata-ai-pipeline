@@ -1,196 +1,106 @@
-<!-- Generated: 2026-03-11T14:00:00Z | Run: 4f5f5de0-118c-4e72-8250-9f5498fd4b9a -->
-# Root Cause Analysis -- Architecture Phase
+<!-- Generated: 2026-03-18T17:00:00Z | Run: feedback-run-2 -->
+# Root Cause Analysis Report
 
-**Run ID:** `4f5f5de0-118c-4e72-8250-9f5498fd4b9a`
-**Phase:** Architecture
-**Analyzed:** 25 HIGH and CRITICAL findings from 5 reviewers
-**Breakdown:** 10 CRITICAL, 15 HIGH
+## Summary
+- Total HIGH/CRITICAL defects analyzed: 12 (from testing phase defect log and reviewer findings)
+- Backpatch entries created: 12 (BP-001 through BP-012)
+- Defects excluded: DEF-001 (false positive per TL-001), DEF-002 (fixed during testing, traced as BP-005), DEF-007 (downgraded to LOW per TL-002), all MEDIUM/LOW severity defects
+- Previous run (architecture phase): 25 findings (F-001 through F-025) preserved in backpatch log
 
----
+## Defect Origin Distribution
+| Origin Phase | Count | Percentage |
+|-------------|-------|------------|
+| Architecture | 0 | 0% |
+| Detailed Design | 1 | 8% |
+| Implementation | 7 | 58% |
+| Testing | 4 | 33% |
 
-## Finding Summary
+**Key insight**: The majority of HIGH/CRITICAL defects originated in the implementation phase, primarily as scope gaps (adapter tests not produced, cmd/ entry points not produced, deployment-generator silent failure) rather than coding logic errors. Only 3 of 12 defects were pure coding errors (nil-check ordering, Go version incompatibility, time.Sleep patterns).
 
-| ID | Severity | Title | Origin Agent | Root Cause | Fix Target |
-|---|---|---|---|---|---|
-| F-001 | CRITICAL | OPA policy enforcement points not specified | api-designer | prompt-gap | agent-prompt |
-| F-002 | CRITICAL | JWT token lifecycle undocumented | api-designer | prompt-gap | agent-prompt |
-| F-003 | CRITICAL | Permission resolution call chain too chatty (12 round trips) | api-designer | coordination-gap | process |
-| F-004 | CRITICAL | PRD vs CLAUDE.md scope conflict (single-tenant vs multi-tenant) | architecture-lead | scope-gap | agent-prompt |
-| F-005 | CRITICAL | No support portal architecture (C8) | architecture-lead | input-gap | agent-prompt |
-| F-006 | CRITICAL | No frontend architecture defined | architecture-lead | scope-gap | process |
-| F-007 | CRITICAL | Outbox pattern on account-service is YAGNI | pattern-advisor | prompt-gap | agent-prompt |
-| F-008 | CRITICAL | No canary or progressive deployment | infrastructure-architect | prompt-gap | agent-prompt |
-| F-009 | CRITICAL | No documented RTO/RPO or failover procedures | infrastructure-architect | prompt-gap | agent-prompt |
-| F-010 | CRITICAL | No runbooks or on-call ownership | infrastructure-architect | prompt-gap | agent-prompt |
-| F-011 | HIGH | Account lockout policy missing | api-designer | skill-gap | skill |
-| F-012 | HIGH | Login endpoint may enable email enumeration | api-designer | prompt-gap | skill |
-| F-013 | HIGH | Redis cache key schema lacks tenant isolation | infrastructure-architect | coordination-gap | skill |
-| F-014 | HIGH | No SLO-based burn-rate alerting | infrastructure-architect | prompt-gap | agent-prompt |
-| F-015 | HIGH | PgBouncer not configured for shared RDS | infrastructure-architect | coordination-gap | agent-prompt |
-| F-016 | HIGH | DLQ has no operational procedures | infrastructure-architect | prompt-gap | skill |
-| F-017 | HIGH | NATS JetStream data not backed up | infrastructure-architect | prompt-gap | agent-prompt |
-| F-018 | HIGH | Outbox pattern on org-structure-service is YAGNI | pattern-advisor | prompt-gap | agent-prompt |
-| F-019 | HIGH | CQRS label is premature abstraction | pattern-advisor | scope-gap | agent-prompt |
-| F-020 | HIGH | No health check contract in API specs | api-designer | prompt-gap | agent-prompt |
-| F-021 | HIGH | Five microservices premature for prototype team | system-decomposer | scope-gap | agent-prompt |
-| F-022 | HIGH | gRPC for all internal calls over-engineered | api-designer | scope-gap | agent-prompt |
-| F-023 | HIGH | Outbox on all services over-engineered (CTO view) | pattern-advisor | prompt-gap | agent-prompt |
-| F-024 | HIGH | Full observability stack over-provisioned | infrastructure-architect | scope-gap | skill |
-| F-025 | HIGH | Redis permission cache premature optimization | infrastructure-architect | coordination-gap | agent-prompt |
+## Phase Escape Analysis
+| Escape Phase | Defects Escaped | Top Escape Reasons |
+|-------------|----------------|-------------------|
+| Implementation | 7 | No adapter-completeness guardrail (2), no output-count guardrail for agents (1), no Go version compatibility check (1), no sleep-pattern check (1), deployment-generator not retried (1), compile-check does not exercise nil-nil edge cases (1) |
+| Testing | 4 | No soak duration minimum in skill (1), no NATS throughput benchmark mandate (1), no observability test assignment in wave model (1), no SLO cross-reference check (1) |
+| Detailed Design | 1 | No reviewer wave in detailed design phase -- rate limiter spec gap not caught (1) |
 
----
+## Most-Affected Services
+| Service | HIGH Defects | CRITICAL Defects | Primary Origin Phase |
+|---------|-------------|-----------------|---------------------|
+| Cross-cutting (all services) | 5 | 0 | Implementation |
+| identity-service | 2 | 0 | Implementation |
+| notification-service | 1 | 0 | Implementation |
+| api-gateway | 1 | 0 | Detailed Design |
+| pkg/nats | 2 | 0 | Implementation + Testing |
+| pkg/auth | 1 | 0 | Implementation |
 
-## Root Cause Distribution
+## Top 5 Systemic Root Causes
 
-```
-prompt-gap         ████████████████  14 findings (56%)
-scope-gap          ████████          7 findings (28%)
-coordination-gap   █████             5 findings (20%)
-input-gap          █                 1 finding  (4%)
-skill-gap          █                 1 finding  (4%)
-process-gap        (none)            0 findings (0%)
-```
+1. **TDD Scope Limited to Domain/Application Layers** -- The implementation phase TDD cycle covered domain models and application services but excluded adapter implementations (postgres repos, NATS handlers). This left approximately 1,800 lines of data-access code across identity-service and notification-service without unit tests. Affected: BP-002, BP-003. Origin: implementation. Frequency: 2 services, systemic pattern.
 
-Note: Some findings have overlapping categories. Primary category used for counting.
+2. **Missing Service Entry Points (cmd/main.go)** -- No service has a main.go with DI wiring. This blocks E2E test execution, deployment, and any integration testing against live services. The deployment-generator agent that might have produced cmd/ stubs failed silently with zero outputs and no retry. Affected: BP-004, BP-011. Origin: implementation. Frequency: all 4 services.
 
-### Interpretation
+3. **Zero Cross-Agent Communications** -- A systemic pattern across all four phases (architecture, detailed design, implementation, testing). Agents work in complete isolation with zero inter-agent communications logged. This caused: deployment-generator failure unnoticed (BP-011), performance-test-agent SLO misalignment with SRE definitions (BP-012), unresolved e2e-test-agent assumption about token_hash (E2E-003). Frequency: 4 consecutive phases.
 
-1. **prompt-gap is the dominant root cause (56%)**: Agent prompts lack specific output requirements for operational readiness (runbooks, DR, canary), security enforcement details (OPA mapping, JWT lifecycle), and proportionality assessments (outbox event-impact analysis). These are the easiest to fix -- each requires adding 3-5 lines of output requirements to the agent prompt.
+4. **Missing Guardrails for Non-Code Deliverables** -- The implementation phase guardrails (import-path-check, gosum-check, compile-check, test-check) verify that code compiles and existing tests pass, but do not verify: adapter test file existence, cmd/ directory existence, agent output file counts, or Go version API compatibility. Affected: BP-002, BP-003, BP-004, BP-005, BP-009, BP-011. Frequency: 6 defects.
 
-2. **scope-gap is second (28%)**: Agents designed for production-grade maturity when the PRD specifies a prototype. No mechanism exists to calibrate design complexity to deployment scope. This is a systemic issue affecting 4/5 design agents and requires a process-level fix (deployment profiles).
+5. **No Review Wave in Detailed Design Phase** -- Architecture had 5 simulated reviewers (CTO, Security Architect, Tech Lead, SRE, Product Owner). Detailed design had zero reviewers. This gap allowed the rate limiting spec to pass without a concrete algorithm specification (BP-006), and let multiple spec gaps flow downstream to implementation unchallenged.
 
-3. **coordination-gap is third (20%)**: Locally reasonable decisions by independent agents produce globally suboptimal outcomes (chatty call chains, Redis without cache key schema, PgBouncer recommended but not provisioned). These require cross-agent analysis steps that no agent currently owns.
+## Communication & Failure Analysis
+| Category | Count | Examples |
+|----------|-------|---------|
+| Communication Breakdowns | 2 | e2e-test-agent assumption E2E-003 (token_hash raw vs hashed) logged as pending, never resolved by identity-service owner; performance-test-agent SLO thresholds set independently without consulting SRE architecture review findings |
+| Masked Failures | 1 | deployment-generator completed as "degraded" with zero outputs -- no failure event logged, no escalation sent, no retry triggered by implementation-lead |
+| Regressions from Rework | 0 | No refactor entries found that introduced new defects in this run |
 
----
+## Recommendations
 
-## Origin Agent Distribution
+### Implementation Phase
+1. **Add adapter-completeness-check guardrail**: Verify adapter directories contain both .go implementation files and _test.go files before marking phase complete.
+2. **Add cmd-entrypoint-check guardrail**: Verify cmd/{service}/main.go exists for each service in the service registry.
+3. **Add output-count-check for agents**: If any agent completes with zero output files, implementation-lead must trigger retry or log a failure event with escalation.
+4. **Add Go version compatibility check**: Run `go vet` with all build tags to catch API version mismatches between source code and go.mod.
+5. **Add sleep-pattern-check guardrail**: Grep test files for `time.Sleep` in test functions; WARN if found outside E2E polling loops.
+6. **Expand TDD scope to adapter layer**: test-planner must include adapter implementations in per-service test contracts, not just domain/application.
 
-| Agent | Critical | High | Total | Quality Score |
-|---|---|---|---|---|
-| infrastructure-architect | 3 | 7 | 10 | 0.65 |
-| api-designer | 3 | 4 | 7 | 0.65 |
-| pattern-advisor | 1 | 3 | 4 | 0.76 |
-| architecture-lead | 3 | 0 | 3 | N/A (orchestrator) |
-| system-decomposer | 0 | 1 | 1 | 0.88 |
-| database-architect | 0 | 0 | 0 | 0.89 |
+### Testing Phase
+7. **Assign observability-test-agent**: Add observability testing (OTel trace propagation, metrics emission, tenant_id correlation) as a standard Wave 2 deliverable.
+8. **Mandate soak test minimum duration**: Performance testing skill should specify runtime-specific minimums (Go: 4h with pprof/goroutine monitoring).
+9. **Require live NATS throughput benchmarks**: Performance-test-agent prompt should mandate JetStream publish/consume latency benchmarks, not just serialization benchmarks.
+10. **Cross-reference SLO thresholds**: k6 script thresholds must be validated against SRE-defined SLOs from architecture phase review findings.
 
-### Observations
+### Detailed Design Phase
+11. **Add reviewer wave**: Introduce simulated-tech-lead and simulated-senior-engineer review wave (Wave 3) mirroring architecture phase model.
 
-- **infrastructure-architect** has the most findings (10) driven by missing operational readiness outputs (runbooks, DR, canary, SLOs) and scope-gap items (observability over-provisioning, premature Redis). Its prompt needs an operational readiness checklist.
-- **api-designer** has 7 findings driven by missing security enforcement details (OPA, JWT lifecycle, lockout, enumeration) and the chatty permission call chain. Its prompt needs security output requirements and hot-path analysis.
-- **pattern-advisor** has 4 findings, all related to over-engineering (outbox everywhere, CQRS label). Its prompt needs proportionality assessment before recommending patterns.
-- **architecture-lead** has 3 critical findings that are governance/scope issues (PRD conflict, missing portal architecture, no frontend), not design flaws.
-- **database-architect** has zero HIGH/CRITICAL findings -- its outputs were well-received across all reviewers.
+### Cross-Phase
+12. **Enforce communication logging**: Require all agents to log at least 1 communication entry per wave when co-wave agents exist. Zero communications in 4 consecutive phases is a systemic failure requiring a hard guardrail.
+13. **Add pre-phase environment check**: Phase lead verifies required tools (Go runtime, gcc, golangci-lint) are available before spawning agents; logs environment gaps as blockers, not as deferred items.
 
----
+## Trace Details
 
-## Top Fix Targets (Ordered by Impact)
+| BP ID | Defect | Origin Phase | Escape Phase | Root Cause Category | One-liner |
+|-------|--------|-------------|-------------|--------------------|-----------|
+| BP-001 | SRC-BUG-001 | Implementation | Implementation | coding-error | EnsureStream nil-check ordering: cfg.Name dereferenced before cfg==nil guard at stream.go:43 |
+| BP-002 | DEF-003 | Implementation | Implementation | scope-gap | TDD cycle excluded adapter layer; 700 lines of identity-service adapter code untested |
+| BP-003 | DEF-004 | Implementation | Implementation | scope-gap | Same as BP-002 for notification-service; 5 adapter files with zero tests |
+| BP-004 | DEF-005 | Implementation | Implementation | scope-gap | cmd/main.go deferred; deployment-generator silently failed; services cannot start |
+| BP-005 | DEF-002 | Implementation | Implementation | coding-error | t.Context() Go 1.24 API used in Go 1.22 module; fixed during testing phase |
+| BP-006 | SEC-HIGH-001 | Detailed Design | Detailed Design | spec-gap | Rate limiter specified as requirement but no algorithm/storage spec produced |
+| BP-007 | PERF-HIGH-001 | Testing | Testing | spec-gap | Soak test 30min instead of 4h minimum for Go memory leak detection |
+| BP-008 | PERF-HIGH-002 | Testing | Testing | spec-gap | NATS throughput benchmarks test serialization only, not live JetStream latency |
+| BP-009 | SDET-HIGH-001 | Implementation | Implementation | coding-error | time.Sleep in integration tests instead of channel-based waiting with timeout |
+| BP-010 | GV-HIGH-001 | Testing | Testing | scope-gap | No observability-test-agent assigned; OTel trace propagation untested (SOC2 gap) |
+| BP-011 | DEF-005-REL | Implementation | Implementation | coordination-gap | deployment-generator silently degraded with zero outputs; no escalation or retry |
+| BP-012 | PERF-HIGH-003 | Testing | Testing | coordination-gap | k6 login SLO (p99<200ms) misaligned with SRE-defined SLO (p99<1s) |
 
-### 1. Agent Prompt Updates (17 findings addressable)
+## Comparison with Architecture Phase RCA (Run 1)
 
-These agents need prompt updates with specific output requirements:
+| Metric | Architecture Phase (Run 1) | Implementation+Testing (Run 2) |
+|--------|---------------------------|-------------------------------|
+| Total findings | 25 (10 CRITICAL, 15 HIGH) | 12 (0 CRITICAL, 12 HIGH) |
+| Top root cause | prompt-gap (56%) | scope-gap (42%) |
+| Top origin agent | infrastructure-architect (10) | code-generator (5) |
+| Preventability | 68% easily | 75% easily |
+| Fix target | Agent prompts (68%) | Guardrails (50%), Agent prompts (33%) |
 
-| Agent | Key Additions Needed |
-|---|---|
-| **infrastructure-architect** | Deployment safety checklist (canary), DR section (RTO/RPO, failover), runbook stubs for alerts, PgBouncer for shared DB, NATS backup strategy, SLO-based alerting |
-| **api-designer** | OPA endpoint-to-policy mapping, JWT lifecycle documentation, health check contracts in OpenAPI, hot-path call chain analysis, login enumeration prevention |
-| **pattern-advisor** | Event-impact analysis before recommending outbox, pattern definition validation before labeling, cache backing store specification |
-| **architecture-lead** | Deployment profiles (prototype vs production) when scope conflicts exist, explicit out-of-scope documentation, frontend architecture gap flagging |
-| **system-decomposer** | Service viability assessment (team size, operational overhead) |
-
-### 2. Skill Updates (5 findings addressable)
-
-| Skill | Key Additions Needed |
-|---|---|
-| **auth-middleware** | Account lockout policy, login enumeration prevention, JWT token lifecycle (client storage, refresh flow) |
-| **multi-tenancy-patterns** | Cache key isolation (Redis, NATS KV, in-process) with mandatory tenant_id prefix |
-| **asyncapi-nats-design** | DLQ operational procedures, monitoring, and replay mechanisms |
-| **aws-infrastructure-design** | Observability right-sizing for deployment tiers, deployment strategies, DR procedures |
-| **security-threat-modeling** | OPA enforcement mapping as mandatory output artifact |
-
-### 3. Process Changes (3 findings addressable)
-
-| Process Change | Findings Addressed |
-|---|---|
-| Add cross-agent call-chain analysis step to architecture-lead checkpoint | F-003 (chatty permission resolution) |
-| Add out-of-scope section requirement to ARCHITECTURE.md template | F-006 (no frontend architecture) |
-| Add cache key schema to ownership matrix (assign to pattern-advisor) | F-013 (cache tenant isolation) |
-
-### 4. Guardrail Scripts (0 currently, preventive measure)
-
-No architecture-phase guardrail scripts exist. Adding these would catch structural issues before reviewer agents run:
-- OpenAPI spec validity (spectral lint)
-- SQL schema: every table has tenant_id + RLS policy
-- NATS subject naming consistency
-- Decision log field completeness
-- Context summary line count (200 max)
-
----
-
-## Systemic Patterns
-
-### Pattern 1: Over-Engineering for Prototype Scope (11 findings, 4/5 reviewers)
-
-**Findings:** F-004, F-007, F-008, F-018, F-019, F-021, F-022, F-023, F-024, F-025, and partially F-009/F-010
-
-**Root cause:** No mechanism exists to calibrate design complexity to deployment scope. CLAUDE.md mandates production-grade requirements (multi-tenancy, RLS, SOC2/GDPR) while the PRD specifies a single-tenant prototype. Agents optimize for the most demanding constraint set without distinguishing "structurally prepare" from "fully build."
-
-**Fix:** Require architecture-lead to define deployment profiles (prototype vs production) at the start of the run. Each design agent receives the target profile and calibrates output complexity accordingly. The prototype profile strips non-essential machinery (outbox on low-stakes services, Redis caching, gRPC for all calls, Istio for prototype, full observability stack) while keeping structural preparations (tenant_id columns, RLS policy definitions, hexagonal architecture).
-
-**Preventability:** Easily preventable with a scope-calibration step in the architecture-lead prompt.
-
-### Pattern 2: Missing Operational Readiness Outputs (6 findings, 3/5 reviewers)
-
-**Findings:** F-008, F-009, F-010, F-014, F-016, F-017
-
-**Root cause:** The infrastructure-architect prompt emphasizes infrastructure topology, cost estimation, and observability pipeline design but does not include an operational readiness checklist. The result is well-designed infrastructure that lacks the operational documentation needed to run it: no canary deployment, no DR procedures, no runbooks, no SLO-based alerting, no DLQ operational procedures, no NATS backup strategy.
-
-**Fix:** Add an "Operational Readiness Checklist" section to the infrastructure-architect prompt requiring: (1) progressive deployment strategy, (2) DR documentation per data store, (3) runbook stubs per alert, (4) SLO definitions per service, (5) DLQ operations, (6) backup strategy for stateful workloads.
-
-**Preventability:** Easily preventable with prompt update.
-
-### Pattern 3: Security Enforcement Gaps at Boundaries (4 findings, 3/5 reviewers)
-
-**Findings:** F-001, F-002, F-011, F-012
-
-**Root cause:** The api-designer and auth-middleware skill focus on authentication mechanics (JWT validation, tenant extraction, session management) but not on authorization enforcement (OPA policy mapping) or authentication hardening (account lockout, enumeration prevention, token lifecycle). The security-threat-modeling skill identifies threats (STRIDE) but does not mandate specific mitigations as output artifacts.
-
-**Fix:** Extend the auth-middleware skill with authorization enforcement (OPA mapping) and authentication hardening (lockout, enumeration prevention, JWT lifecycle) sections. Update security-threat-modeling skill to require mitigation artifacts, not just threat identification.
-
-**Preventability:** Easily preventable with skill updates.
-
-### Pattern 4: Coordination Gaps Between Wave 2 Agents (5 findings, 3/5 reviewers)
-
-**Findings:** F-003, F-013, F-015, F-025, and partially F-016
-
-**Root cause:** Wave 2 agents run in parallel and produce locally consistent outputs that are globally inconsistent: the api-designer defines granular gRPC methods while the pattern-advisor assumes batch access patterns; the infrastructure-architect provisions Redis while no one defines the cache key schema; the database-architect recommends PgBouncer while the infrastructure-architect ignores this. The context summary protocol enables one-way information flow (Wave 1 to Wave 2) but not cross-agent coordination within Wave 2. The 3 ASSUMPTION flags documented by Wave 2 agents were never formally resolved.
-
-**Fix:** Add a "cross-agent reconciliation" step between Wave 2 completion and Wave 3 start, owned by architecture-lead. This step: (1) resolves all ASSUMPTION flags, (2) analyzes end-to-end call chains for chatty patterns, (3) verifies that infrastructure provisions match data contract requirements (cache key schemas, connection pooling). This could be a lightweight automated check or a manual review step.
-
-**Preventability:** Moderately preventable. Requires adding a reconciliation step to the wave model, which is a process change.
-
----
-
-## Preventability Summary
-
-| Preventability | Count | Percentage |
-|---|---|---|
-| Easily preventable | 17 | 68% |
-| Moderately preventable | 8 | 32% |
-| Difficult to prevent | 0 | 0% |
-
-68% of findings could have been prevented with prompt and skill updates alone -- no process redesign needed. The remaining 32% require coordination improvements (cross-agent reconciliation, deployment profiles) that involve process changes.
-
----
-
-## Recommendations Priority (Top 5)
-
-1. **Update infrastructure-architect prompt with operational readiness checklist** -- prevents 6 findings (F-008, F-009, F-010, F-014, F-016, F-017). Lowest effort, highest finding reduction.
-
-2. **Update pattern-advisor prompt with event-impact analysis requirement** -- prevents 4 findings (F-007, F-018, F-019, F-023). The most convergent finding across reviewers.
-
-3. **Update api-designer prompt with security enforcement outputs and hot-path analysis** -- prevents 5 findings (F-001, F-002, F-012, F-020, F-003). Addresses both CRITICAL security findings.
-
-4. **Add deployment profile requirement to architecture-lead prompt** -- prevents the systemic over-engineering pattern. Single change that reduces scope-gap findings across all agents.
-
-5. **Update auth-middleware and multi-tenancy-patterns skills** -- prevents 3 findings (F-011, F-012, F-013). Improves domain knowledge available to all agents.
+**Shift**: Architecture phase defects were primarily design omissions (prompt-gap: agent prompts lacked specific output requirements). Implementation+testing phase defects are primarily scope gaps (deliverables not included in work breakdown) and missing guardrails (checks that should exist but do not). This indicates the pipeline has progressed from "agents do not know what to produce" to "agents know what to produce but do not verify completeness."

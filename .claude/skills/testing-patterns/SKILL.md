@@ -5,7 +5,7 @@ description: >
   subtests, testcontainers-go PostgreSQL setup/teardown, embedded NATS
   server for integration tests, gomock usage (mockgen command, mock setup,
   assertion), httptest handler testing, test fixture loading, benchmark
-  test templates, and coverage enforcement. Targets Go 1.22+ with 80%
+  test templates, and coverage enforcement. Targets Go 1.26+ with 80%
   minimum coverage.
   Keywords: test, table-driven, testcontainers, gomock, httptest,
   benchmark, coverage, fixture, subtests, integration, unit.

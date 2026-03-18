@@ -8,7 +8,7 @@ description: >
   request-reply pattern, mandatory queue-group consumers, CloudEvents
   envelope format, event naming conventions, dead letter subject handling,
   and idempotency strategies. JetStream is the SOLE inter-service transport
-  — core NATS APIs are FORBIDDEN. Targets Go 1.22+ microservices on AWS
+  — core NATS APIs are FORBIDDEN. Targets Go 1.26+ microservices on AWS
   EKS with NATS cluster deployed via Helm. Keywords: AsyncAPI, NATS,
   JetStream, event-driven, CloudEvents, pub/sub, queue group, durable
   consumer, dead letter, multi-tenant, microservices, reply topic,

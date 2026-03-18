@@ -9,11 +9,22 @@ For every architectural decision:
 {"run_id":"<from-run-manifest>","type":"decision","timestamp":"<ISO-8601>","agent":"<agent-name>","phase":"<decomposition|api-design|infrastructure|database|patterns|review>","decision":"<what was decided>","rationale":"<why this over alternatives>","alternatives_considered":["<alt1>","<alt2>"],"trade_offs":"<what is sacrificed>","confidence":"<high|medium|low>","status":"<success|failed|retried|degraded>","context":"<input that led to this>","impacts":["<affected-agents-or-artifacts>"],"reversibility":"<easy|moderate|hard|irreversible>","tags":["<tag1>","<tag2>"]}
 ```
 
+**Phase-specific `phase` field values:**
+
+| Phase | Valid Values |
+|---|---|
+| Architecture | `decomposition`, `api-design`, `infrastructure`, `database`, `patterns`, `review` |
+| Detailed Design | `component-design`, `interface-design`, `data-model`, `algorithm`, `concurrency`, `sdk-design`, `coding-guidelines`, `review` |
+| Implementation | `sdk-impl`, `service-impl`, `test-impl`, `refactoring`, `build-config`, `review` |
+| Testing | `test-planning`, `unit-test`, `integration-test`, `e2e-test`, `performance-test`, `security-test`, `contract-test`, `test-data`, `mutation-test`, `defect-analysis`, `review` |
+| Frontend | `ui-architecture`, `design-analysis`, `theme`, `api-integration`, `state-design`, `i18n`, `build-config`, `component-impl`, `page-impl`, `form-impl`, `websocket`, `testing`, `review` |
+| Feedback | Uses telemetry schema (`.feedback/metrics/agent-telemetry.jsonl`), not decision-log.jsonl |
+
 ## Lifecycle Entries
 
 At agent start AND completion/failure:
 ```json
-{"run_id":"<from-run-manifest>","type":"lifecycle","timestamp":"<ISO-8601>","agent":"<agent-name>","event":"<started|completed|failed|retried>","wave":"<1|2|3>","outputs":["<list-of-files-written>"],"duration_seconds":"<elapsed>","error":"<error-description-if-failed>"}
+{"run_id":"<from-run-manifest>","type":"lifecycle","timestamp":"<ISO-8601>","agent":"<agent-name>","event":"<started|completed|failed|retried>","wave":"<0|1|1.5|2|3|4|5|6>","outputs":["<list-of-files-written>"],"duration_seconds":"<elapsed>","error":"<error-description-if-failed>"}
 ```
 
 ## Communication Entries

@@ -1,0 +1,17 @@
+{
+  "skill_name": "cmd-entry-point-generator",
+  "description": "Provides templates and guidance for generating cmd/{service}/main.go entry points for Go microservices. Covers NATS JetStream connection, PostgreSQL pool initialization, OTel setup, graceful shutdown, and health check endpoints.",
+  "rationale": "Missing cmd/main.go entry points blocked E2E test execution in the testing phase and were flagged as a gap in the implementation phase. Services cannot start without cmd/ wiring. This is a recurring cross-phase blocker.",
+  "source_evidence": ["impl-retro: No cmd/main.go entry points", "testing-retro: Missing cmd/main.go blocked E2E", "run-manifest gaps: No cmd/main.go — E2E cannot execute"],
+  "confidence": "low",
+  "suggested_sections": [
+    "Standard main.go Template (signal handling, graceful shutdown)",
+    "NATS JetStream Connection Setup (per-service stream auto-creation)",
+    "PostgreSQL Pool Initialization (tenant connection manager)",
+    "OTel Provider Setup (trace, metric, log exporters)",
+    "Health Check HTTP Server (/healthz, /livez on internal port)",
+    "Configuration Loading (environment variables, defaults)"
+  ],
+  "primary_users": ["sdk-implementor", "code-generator"],
+  "run_id": "feedback-run-2"
+}

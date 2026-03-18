@@ -1,284 +1,281 @@
-<!-- Generated: 2026-03-11T15:30:00Z | Run: 4f5f5de0-118c-4e72-8250-9f5498fd4b9a -->
-# Improvement Plan — Architecture Phase Feedback
+<!-- Generated: 2026-03-18T17:00:00Z | Run: feedback-run-2 -->
+# Improvement Plan — feedback-run-2
 
-**Run ID:** `4f5f5de0-118c-4e72-8250-9f5498fd4b9a`
-**Phase:** Architecture (first feedback run — establishes baseline)
-**Data Sources:** phase-retro.md, agent-telemetry.jsonl, metrics-collector-summary.md, 5 review files, 5 context summaries
+## Summary
+- Total improvements proposed: 18
+- By category: prompt patches (8), skills (3), guardrails (2), process changes (4), threshold changes (1)
+- By confidence: 7 high, 7 medium, 4 low
+- Auto-applicable (HIGH confidence, LOW risk): 5
+- Proposals requiring review: 13
+- Recurring from previous run (4f5f5de0): 6
+- Previous plan items resolved: 4 (api-designer OPA/JWT patches applied; infra-architect operational readiness/deployment profiles applied; pattern-advisor YAGNI gate applied)
 
----
+## Previous Plan Status
 
-## Priority Summary
+### Resolved (patches applied in run a1b2c3d4)
+| # | Original Item | Status | Evidence |
+|---|--------------|--------|----------|
+| 1 | api-designer OPA enforcement mapping | RESOLVED | api-designer quality score rose from 0.65 to 0.93; 0 critical findings in run 2 |
+| 2 | api-designer JWT lifecycle documentation | RESOLVED | 0 high security findings on JWT in run 2 |
+| 3 | infrastructure-architect operational readiness | PARTIALLY RESOLVED | Score rose from 0.65 to 0.75 but still 3 HIGH security findings (TLS, session TTL, AES key) |
+| 4 | pattern-advisor YAGNI gate | RESOLVED | Outbox scoped to tenant-service only; CQRS label not reapplied |
+| 5 | architecture-lead ASSUMPTION resolution | NOT ADDRESSED | 1 unresolved assumption still at phase close (infra-architect to api-designer) |
+| 6 | system-decomposer scope alignment | NOT ADDRESSED | Not retested (scope conflict did not recur) |
 
-| # | Category | Target | Impact | Effort | Status |
-|---|---|---|---|---|---|
-| 1 | Prompt Patch | api-designer | HIGH | LOW | proposed |
-| 2 | Prompt Patch | api-designer | HIGH | LOW | proposed |
-| 3 | Prompt Patch | infrastructure-architect | HIGH | LOW | proposed |
-| 4 | Prompt Patch | infrastructure-architect | MEDIUM | LOW | proposed |
-| 5 | Prompt Patch | pattern-advisor | HIGH | LOW | proposed |
-| 6 | Prompt Patch | architecture-lead | HIGH | LOW | proposed |
-| 7 | Prompt Patch | system-decomposer | MEDIUM | LOW | proposed |
-| 8 | Prompt Patch | simulated-sre | MEDIUM | LOW | proposed |
-| 9 | Skill Candidate | /operational-readiness-checklist | HIGH | MEDIUM | proposed |
-| 10 | Skill Candidate | /deployment-profiles | HIGH | LOW | proposed |
-| 11 | Skill Candidate | /opa-policy-design | HIGH | MEDIUM | proposed |
-| 12 | Guardrail Candidate | architecture-spec-validator.sh | HIGH | MEDIUM | proposed |
-| 13 | Guardrail Candidate | assumption-tracker.sh | MEDIUM | LOW | proposed |
-| 14 | Process Improvement | Synthesis parallelization | MEDIUM | HIGH | proposed |
-| 15 | Process Improvement | ASSUMPTION resolution checkpoint | HIGH | LOW | proposed |
+## Auto-Applicable Improvements (HIGH confidence, LOW risk)
 
----
-
-## Prompt Patches (8 of max 10)
-
-### Patch 1: api-designer — OPA Enforcement Point Mapping
-
-- **Target agent file:** `.claude/agents/api-designer.md`
-- **Append to:** `## Learned Patterns` (new section, after `## Skills`)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/api-designer-patch-4f5f5de0.md`
-
-**Text to append:**
-> For every mutating REST endpoint (POST, PUT, DELETE), document the OPA authorization requirement: who can call it, what policy guards it, and the self-service vs admin boundary. Missing OPA enforcement point mapping was a CRITICAL security finding (F-02) flagged by 3 of 5 reviewers.
-
-**Rationale:** OPA enforcement gap was the highest-severity security finding (CRITICAL F-02), referenced in 5 STRIDE threats with risk scores 15+. The api-designer owns auth token propagation per the ownership matrix, making this the correct agent to add this responsibility to. Flagged by security-architect (CRITICAL), tech-lead (noted), and CTO (Risk R4) — 3 of 5 reviewers.
+| # | Category | Target | Description | Source Evidence | Expected Impact |
+|---|----------|--------|-------------|----------------|-----------------|
+| IMP-001 | prompt-patch | all-agents | Mandatory inter-agent communication logging | 5 retros: zero comms in all phases | Breaks agent isolation pattern |
+| IMP-002 | prompt-patch | all-design-agents | Mandatory decision logging minimum | DD-retro, FE-retro: 0 decisions logged | Ensures design rationale captured |
+| IMP-003 | prompt-patch | infrastructure-architect | Security posture checklist | Arch-retro: 3 HIGH security findings, 3rd consecutive low score | Reduces HIGH findings |
+| IMP-004 | prompt-patch | defect-analyzer | Go package scope awareness | Testing-retro: DEF-001 false-positive CRITICAL | Eliminates false-positive CRITICALs |
+| IMP-005 | guardrail | sleep-pattern-check | Grep test files for time.Sleep in test functions | Testing-retro: time.Sleep flakiness; SDET review | Catches flaky patterns before CI |
 
 ---
 
-### Patch 2: api-designer — JWT Token Lifecycle Documentation
+## IMP-001: Mandatory Inter-Agent Communication Logging
+- **Category**: prompt-patch
+- **Target**: All agents across all phases
+- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
+- **Recurrence**: YES (seen in runs 4f5f5de0 and a1b2c3d4/feedback-run-2 -- all 5 phases)
+- **Description**: Agents across all 5 phases logged zero inter-agent communications. Architecture (outbox conflict not self-detected), Detailed Design (0 comms, 5 agents), Implementation (0 comms, shared go.mod), Testing (1 comm total from reviewer), Frontend (0 comms). This is the most systemic issue in the pipeline.
+- **Rationale**: Without communication, agents cannot detect cross-agent conflicts (outbox schema inconsistency), coordinate shared resources (go.mod, pkg/), or resolve assumptions (infra-architect pending response). This pattern appeared in every phase across 2 runs.
+- **Implementation**: Append to all agent prompts. Patch file: `.feedback/learning/evolution/prompt-patches/all-agents-comms-patch.md`
 
-- **Target agent file:** `.claude/agents/api-designer.md`
-- **Append to:** `## Learned Patterns` (same section as Patch 1)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/api-designer-patch-4f5f5de0.md` (appended to same file)
+## IMP-002: Mandatory Decision Logging Minimum
+- **Category**: prompt-patch
+- **Target**: All Wave 2+ design/implementation agents
+- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
+- **Recurrence**: YES (Detailed Design: 0 decisions from 5 agents; Frontend: 0 decisions from Wave 2-3 agents)
+- **Description**: Design agents in Detailed Design and Frontend phases logged zero decisions despite making significant design choices. Decision logging mandate in CLAUDE.md is systematically ignored by non-lead agents.
+- **Rationale**: Without decision logs, the feedback loop cannot trace design rationale. The GDPR erasure gap in Detailed Design was dropped silently because no decision captured its deferral.
+- **Implementation**: Append to agent prompts. Patch file: `.feedback/learning/evolution/prompt-patches/all-agents-decisions-patch.md`
 
-**Text to append:**
-> When designing authentication APIs, explicitly document: (a) token storage mechanism (httpOnly cookies vs localStorage), (b) refresh token flow with rotation, (c) token revocation strategy and its interaction with stateless JWT validation. Undocumented JWT lifecycle was a CRITICAL finding (F-01) flagged by 2 of 5 reviewers.
+## IMP-003: Infrastructure-Architect Security Posture Checklist
+- **Category**: prompt-patch
+- **Target**: infrastructure-architect
+- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
+- **Recurrence**: YES (3rd consecutive run with lowest design-agent score: 0.65, 0.85, 0.75)
+- **Description**: Infrastructure-architect consistently scores below peers, driven by missing security documentation: TLS config per environment, session TTL, key management. Previous operational readiness patch addressed DR/deployment but not security posture.
+- **Rationale**: The operational readiness patch from run 1 improved cost optimization (prototype profile worked) but did not address the security dimension. Three HIGH findings in run 2 (TLS gap, session TTL, AES key management) show this is a separate gap.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/infrastructure-architect-security-patch.md`
 
-**Rationale:** JWT token lifecycle gap (CRITICAL F-01) was flagged by security-architect and tech-lead. The api-designer produces auth endpoints and owns token propagation. This is a documentation gap, not a design flaw, but it left a critical security question unanswered for downstream phases.
+## IMP-004: Defect-Analyzer Go Package Scope Awareness
+- **Category**: prompt-patch
+- **Target**: defect-analyzer
+- **Impact**: MEDIUM | **Confidence**: HIGH | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN (but severity was CRITICAL false-positive requiring lead intervention)
+- **Description**: defect-analyzer classified cross-package function declarations as duplicates within the same package (DEF-001). The agent does not distinguish between same-directory different-package vs same-package declarations.
+- **Rationale**: A CRITICAL false-positive wastes lead triage time and creates noise in defect metrics. The fix is precise: verify package path before classifying duplicates.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/defect-analyzer-patch.md`
 
----
-
-### Patch 3: infrastructure-architect — Operational Readiness Checklist
-
-- **Target agent file:** `.claude/agents/infrastructure-architect.md`
-- **Append to:** `## Learned Patterns` (new section, after `## Skills`)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/infrastructure-architect-patch-4f5f5de0.md`
-
-**Text to append:**
-> Before marking output complete, verify these operational readiness items are addressed: (1) deployment strategy specified (canary/blue-green/rolling with traffic splitting), (2) RTO/RPO targets documented for each stateful component, (3) runbook stubs created for each critical alert, (4) connection pooling configured (PgBouncer or equivalent), (5) DR failover procedures documented. Three SRE blockers (SRE-1, SRE-2, SRE-3) stemmed from missing operational documentation that should have been caught during infrastructure design.
-
-**Rationale:** SRE review produced 3 BLOCKER items (canary deployment, DR documentation, runbooks) that fall squarely within infrastructure-architect's domain. These are operational readiness gaps, not design flaws — the agent produced strong core infrastructure but did not address day-2 operations. Flagged by SRE (3 blockers) and CTO (Risk R3) — 2 of 5 reviewers.
-
----
-
-### Patch 4: infrastructure-architect — Deployment Profiles
-
-- **Target agent file:** `.claude/agents/infrastructure-architect.md`
-- **Append to:** `## Learned Patterns` (same section as Patch 3)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/infrastructure-architect-patch-4f5f5de0.md` (appended to same file)
-
-**Text to append:**
-> When the target deployment has both prototype and production phases, define separate deployment profiles: a cost-optimized prototype profile (minimal redundancy, lighter observability, fewer instances) and a full production profile. Over-provisioning for prototype was flagged by 4 of 5 reviewers as the dominant theme of the architecture review.
-
-**Rationale:** Over-engineering was the single most frequent finding across all reviews (4 of 5 reviewers). The infrastructure-architect produced a $1,395/mo production-grade design where a ~$650/mo prototype profile would have been sufficient. Deployment profiles allow one architecture to serve both needs without separate designs.
-
----
-
-### Patch 5: pattern-advisor — YAGNI Gate for Pattern Recommendations
-
-- **Target agent file:** `.claude/agents/pattern-advisor.md`
-- **Append to:** `## Learned Patterns` (new section, after `## Skills`)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/pattern-advisor-patch-4f5f5de0.md`
-
-**Text to append:**
-> Before recommending a design pattern, apply the YAGNI gate: (1) does this service have a subscriber that acts on the pattern's output (e.g., outbox pattern — does anyone consume the events)? (2) Is the pattern needed at current scale, or only at 10x scale? (3) Can a simpler alternative (switch statement, direct call, in-process cache) achieve the same outcome? Recommend the simpler alternative when the answer to question 3 is yes, and note the scale threshold where the more complex pattern becomes justified. Outbox pattern was applied to 4 of 5 services but only 2 had subscribers that acted on events. Strategy pattern was recommended for 4 fixed scope levels that are explicitly non-extensible.
-
-**Rationale:** The pattern-advisor recommended patterns (outbox on all services, strategy for scopes, CQRS label, null object for sessions) that 4 of 5 reviewers flagged as over-engineering. The agent's advisory role means it directly influences implementation complexity across all services. A YAGNI gate on pattern recommendations prevents premature complexity.
+## IMP-005: Sleep Pattern Check Guardrail
+- **Category**: guardrail
+- **Target**: Testing phase
+- **Impact**: MEDIUM | **Confidence**: HIGH | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN (but flagged by 2 independent agents: SDET and testing-retro)
+- **Description**: time.Sleep(2s) and time.Sleep(5s) in jetstream_integration_test.go are HIGH flakiness risk under CI load. Automated guardrail to grep test files for time.Sleep patterns.
+- **Rationale**: SDET review independently flagged the same pattern. Automated check prevents recurrence.
+- **Implementation**: Guardrail spec: `.feedback/learning/evolution/guardrail-candidates/sleep-pattern-check.json`
 
 ---
 
-### Patch 6: architecture-lead — ASSUMPTION Resolution Checkpoint
+## Medium-Confidence Improvements (requires review)
 
-- **Target agent file:** `.claude/agents/architecture-lead.md`
-- **Append to:** `## Learned Patterns` (new section, after last section)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/architecture-lead-patch-4f5f5de0.md`
+| # | Category | Target | Description | Source Evidence | Expected Impact |
+|---|----------|--------|-------------|----------------|-----------------|
+| IMP-006 | prompt-patch | database-architect | Read pattern-advisor output before schema finalization | Arch-retro: outbox conflict 2nd run | Eliminates cross-agent schema inconsistency |
+| IMP-007 | prompt-patch | deployment-generator | Mandatory failure escalation on zero outputs | Impl-retro: silent 0-output failure | Prevents degraded agents passing silently |
+| IMP-008 | prompt-patch | integration-test-agent | TestMain shared testcontainer pattern | Testing-retro: per-function containers | 90% reduction in container starts |
+| IMP-009 | skill | environment-prerequisites-check | Runtime availability verification | 4 phases with missing runtimes | Prevents cascading guardrail skips |
+| IMP-010 | skill | observability-test-patterns | OTel trace/metric test patterns | Testing-retro: no observability tests | Closes SOC2 audit trail gap |
+| IMP-011 | process | cmd/main.go as Wave 1 deliverable | Implementation: cmd/ entry points | Impl+Testing retros: missing cmd/ | Unblocks E2E testing |
+| IMP-012 | process | Environment prerequisites gate | Phase lead verifies runtime at start | All phases: tool gaps | Prevents 100% guardrail skip rates |
 
-**Text to append:**
-> During the Wave 2 to Wave 3 checkpoint, read all context summaries and resolve any ASSUMPTION flags before launching review agents. For each ASSUMPTION: (a) read both the flagging agent's context summary and the owning agent's output, (b) make a resolution decision based on the ownership matrix, (c) log the resolution as a decision entry. Do not pass unresolved ASSUMPTION flags to downstream phases. Three ASSUMPTION flags between api-designer and infrastructure-architect remained unresolved through the entire run and were inherited by downstream phases.
+## IMP-006: Database-Architect Cross-Wave Output Reading
+- **Category**: prompt-patch
+- **Target**: database-architect
+- **Impact**: MEDIUM | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: YES (outbox schema conflict in 2 consecutive runs)
+- **Description**: database-architect included outbox_events in identity/notification schemas despite pattern-advisor scoping outbox to tenant-service only. Second occurrence.
+- **Rationale**: The conflict was caught by tech-lead reviewer, not by the agents themselves. Adding a read-before-finalize step would catch this in-wave.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/database-architect-patch.md`
 
-**Rationale:** The 3 ASSUMPTION flags (NATS stream config, DTO-to-schema alignment, subject naming/envelope) were documented transparently but never formally resolved. The architecture-lead's inter-wave checkpoint is the natural point to close these. The retrospective identified this as a process gap.
+## IMP-007: Deployment-Generator Failure Escalation
+- **Category**: prompt-patch
+- **Target**: deployment-generator
+- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN (but impact was CRITICAL: 0 outputs, no K8s manifests, no retry)
+- **Description**: deployment-generator completed with status "degraded", 0 output files, quality score 0.35, and no failure event logged. No escalation to lead. No retry triggered.
+- **Rationale**: Silent failure of a critical infrastructure agent means no Kubernetes manifests exist. The agent must escalate when it cannot produce outputs.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/deployment-generator-patch.md`
 
----
+## IMP-008: Integration-Test-Agent Shared Testcontainer
+- **Category**: prompt-patch
+- **Target**: integration-test-agent
+- **Impact**: MEDIUM | **Confidence**: MEDIUM | **Risk**: MEDIUM
+- **Recurrence**: FIRST_SEEN (flagged by SDET review as MEDIUM priority)
+- **Description**: Each integration test function starts its own PostgreSQL testcontainer. 33+ container starts. TestMain-based shared container per package with per-test database isolation achieves equivalent isolation at 90% lower cost.
+- **Rationale**: SDET flagged this independently. Pattern is well-established in Go testing.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/integration-test-agent-patch.md`
 
-### Patch 7: system-decomposer — Scope Alignment Verification
+## IMP-009: Environment Prerequisites Check Skill
+- **Category**: skill
+- **Target**: All phase leads
+- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: YES (Go missing in impl+testing, Node.js missing in frontend, gcc missing in impl -- 4 phases)
+- **Description**: Missing runtimes (Go, Node.js, gcc) caused cascading guardrail failures across 4 phases. 11 frontend guardrails skipped (100%), fuzz/flaky guardrails failed in testing, race detector deferred in implementation.
+- **Rationale**: The pattern of "missing tool causes guardrail skip which causes zero quality signal" appeared in every non-architecture phase.
+- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/environment-prerequisites-check.json`
 
-- **Target agent file:** `.claude/agents/system-decomposer.md`
-- **Append to:** `## Learned Patterns` (new section, after last section)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/system-decomposer-patch-4f5f5de0.md`
+## IMP-010: Observability Test Patterns Skill
+- **Category**: skill
+- **Target**: testing-lead, testing agents
+- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN (but SOC2 compliance requirement makes it high-impact)
+- **Description**: No agent was assigned observability tests. OTel trace propagation with tenant_id is a SOC2 audit trail requirement. Guardrail flagged the gap but no skill exists to guide test writing.
+- **Rationale**: Observability testing requires domain-specific knowledge (OTel SDK, trace context propagation, metric registries). A skill would enable testing agents to produce these tests.
+- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/observability-test-patterns.json`
 
-**Text to append:**
-> When input requirements and CLAUDE.md constraints conflict on scope (e.g., PRD says single-tenant prototype but CLAUDE.md mandates multi-tenancy), explicitly document the conflict resolution in the decomposition output and context summary. State which constraint was prioritized, why, and what the impact is on implementation timeline. Do not leave scope conflicts for reviewers to discover — the CTO review flagged the PRD-vs-CLAUDE.md scope conflict as a governance blocker (B1).
+## IMP-011: cmd/main.go as Wave 1 Deliverable
+- **Category**: process
+- **Target**: implementation-lead, sdk-implementor
+- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: YES (flagged in implementation, confirmed blocking in testing E2E)
+- **Description**: Missing cmd/{service}/main.go entry points block E2E test execution. E2E tests are written but cannot run without startable services.
+- **Current state**: cmd/ wiring deferred or not assigned
+- **Proposed state**: sdk-implementor or a dedicated agent produces cmd/main.go stubs per service in Wave 1 with basic NATS/DB wiring
+- **Justification**: Both implementation and testing retrospectives identify this as a cross-phase blocker.
 
-**Rationale:** The PRD/CLAUDE.md scope conflict (single-tenant prototype vs multi-tenant mandate) was resolved silently by system-decomposer but not communicated to stakeholders. CTO flagged it as a blocker. Making the conflict resolution explicit prevents downstream confusion.
-
----
-
-### Patch 8: simulated-sre — Minimum Review Depth
-
-- **Target agent file:** `.claude/agents/simulated-sre.md`
-- **Append to:** `## Learned Patterns` (new section, after last section)
-- **Patch file:** `docs/feedback/evolution/prompt-patches/simulated-sre-patch-4f5f5de0.md`
-
-**Text to append:**
-> Ensure each review section (Deployment Safety, Observability, DR, Capacity Planning, Incident Response, NATS Operations) receives at least 3 sentences of analysis, even if no issues are found. A "PASS" verdict should include specific evidence of what was reviewed and why it passed. The SRE review completed in 60 seconds and produced valuable findings, but the speed and lack of per-section evidence makes it difficult to confirm review thoroughness in retrospective analysis.
-
-**Rationale:** simulated-sre completed in 60 seconds (vs 7 minutes for security-architect) and produced 15 findings across 568 lines — solid output. However, the timing raises a calibration concern. This patch ensures even fast reviews demonstrate thoroughness. This is a first-run observation; trend data from future runs will confirm or dismiss it.
-
----
-
-## Skill Candidates (3 of max 3)
-
-### Skill 1: `/operational-readiness-checklist`
-
-- **Proposed skill name:** `/operational-readiness-checklist`
-- **Purpose:** Provides a standard checklist of day-2 operational concerns that must be addressed in any infrastructure or architecture design, preventing operational readiness gaps from reaching review.
-- **Primary users:** infrastructure-architect, simulated-sre, architecture-lead
-- **Key content areas:**
-  - Deployment strategy (canary/blue-green/rolling) with traffic splitting configuration
-  - RTO/RPO targets per stateful component (database, message broker, cache)
-  - Runbook template per critical alert (who to page, what to check, safe mitigations)
-  - Connection pooling configuration and capacity planning for 10x growth
-  - DR procedures (failover testing, cross-region replication, backup verification)
-  - DLQ operational procedures (alerting, inspection, replay, discard)
-  - Secret rotation flow documentation
-  - Chaos engineering test scenarios
-
-**Evidence:** SRE produced 3 BLOCKER + 4 HIGH findings, most of which are standard operational checklists. A skill would ensure infrastructure-architect addresses these proactively. Flagged by SRE (3 blockers) and CTO (Risk R3) — 2 of 5 reviewers.
-
----
-
-### Skill 2: `/deployment-profiles`
-
-- **Proposed skill name:** `/deployment-profiles`
-- **Purpose:** Guides infrastructure and architecture agents to produce tiered deployment configurations (prototype/staging/production) with appropriate cost-performance trade-offs at each tier.
-- **Primary users:** infrastructure-architect, architecture-lead, simulated-cto
-- **Key content areas:**
-  - Profile definition template (instance sizes, replica counts, redundancy level, observability depth)
-  - Cost estimation per profile
-  - Feature matrix (which architectural components are active at each tier)
-  - Migration path from prototype to production profile
-  - Decision criteria: when to use simplified alternative vs full pattern (e.g., in-process cache vs Redis, direct publish vs outbox, REST vs gRPC)
-
-**Evidence:** Over-engineering was the dominant review theme (4 of 5 reviewers). The CTO produced a detailed prototype-vs-production cost analysis showing $1,395/mo reducible to ~$650/mo. A deployment profiles skill would systematize this analysis across future runs.
-
----
-
-### Skill 3: `/opa-policy-design`
-
-- **Proposed skill name:** `/opa-policy-design`
-- **Purpose:** Provides guidance on OPA deployment topology, endpoint-to-policy mapping, Rego policy organization, and self-service vs admin permission boundaries for authorization enforcement.
-- **Primary users:** api-designer, simulated-security-architect, infrastructure-architect
-- **Key content areas:**
-  - OPA deployment models (sidecar vs centralized vs embedded Go library) with trade-offs
-  - Endpoint-to-policy mapping table template (every mutating endpoint maps to a policy)
-  - Self-service boundary definitions (user can modify own profile, admin can modify roles)
-  - Rego policy file organization and version management
-  - Integration with ArgoCD for policy deployment
-  - Testing patterns for OPA policies
-
-**Evidence:** OPA enforcement gap was a CRITICAL finding (F-02) flagged by 3 of 5 reviewers. The architecture references OPA as the authorization mechanism but no agent produced deployment topology, policy mapping, or self-service boundaries. This gap is structural — no existing skill covers authorization enforcement design.
+## IMP-012: Environment Prerequisites Gate
+- **Category**: process
+- **Target**: All phase leads
+- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
+- **Recurrence**: YES (4 consecutive phases with missing runtimes)
+- **Description**: Phase leads should verify runtime availability (Go, Node.js, gcc, golangci-lint) at phase start and log blockers with scope impact estimates.
+- **Current state**: Tools assumed present; guardrails fail silently or get skipped
+- **Proposed state**: Phase lead runs environment check script; if tools missing, logs blocker with estimated scope impact before proceeding
+- **Justification**: 11 frontend guardrails skipped, fuzz/flaky tests failed, race detector deferred -- all due to missing tools.
 
 ---
 
-## Guardrail Candidates (2 of max 2)
+## Low-Confidence Improvements (proposals only)
 
-### Guardrail 1: architecture-spec-validator.sh
+| # | Category | Target | Description | Source Evidence | Expected Impact |
+|---|----------|--------|-------------|----------------|-----------------|
+| IMP-013 | process | detailed-design-lead | Add Wave 3 review agents | DD-retro: no reviewers | Independent quality gate |
+| IMP-014 | guardrail | adapter-completeness-check | Verify adapter files have function signatures | Impl-retro: skeleton adapters | Catches false completeness |
+| IMP-015 | skill | cmd-entry-point-generator | Skill for generating cmd/main.go | Impl+Testing retros | Enables E2E execution |
+| IMP-016 | process | Placeholder deliverable gate | Leads verify non-placeholder content | FE-retro: Hindi/DuckDB/WS skeletons | Prevents false completion signals |
+| IMP-017 | threshold | Metrics downstream_impact default | Change from 0.5 to measured value | DD-retro: all agents scored 0.83 | More accurate quality differentiation |
+| IMP-018 | prompt-patch | architecture-lead | Resolve reviewer questions before phase close | Arch-retro: 5 CTO questions deferred | Prevents cascading unknowns |
 
-- **Script name:** `scripts/guardrails/architecture/architecture-spec-validator.sh`
-- **What it checks:**
-  1. Every OpenAPI spec file passes spectral lint (or basic YAML structure validation)
-  2. Every SQL schema file includes `tenant_id` column on every CREATE TABLE
-  3. Every SQL schema file includes at least one RLS policy definition
-  4. NATS subject hierarchy follows documented pattern (`tenant.{tenant_id}.<domain>.<event>`)
-  5. All context summaries are under 200 lines and include timestamp/run_id header
-  6. Decision log entries have all required fields (run_id, type, timestamp, agent, phase, decision, rationale)
-  7. No agent exceeds the 15-entry decision log limit
-- **PASS/FAIL criteria:**
-  - PASS: All 7 checks pass
-  - FAIL: Any check fails; output identifies which check failed and which file(s) are non-compliant
-- **Rationale:** All agents scored `guardrail_pass_rate = 1.0` by default because no guardrail scripts exist for the architecture phase. This script catches structural issues before review agents run, reducing review noise and freeing reviewers to focus on design-level concerns. The retrospective identified this as a LOW severity gap, but it undermines confidence in quality scores.
+## IMP-013: Detailed Design Review Wave
+- **Category**: process
+- **Target**: detailed-design-lead
+- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: MEDIUM
+- **Recurrence**: FIRST_SEEN
+- **Description**: Architecture had 5 simulated reviewers; Detailed Design had zero. GDPR erasure gap was only discovered in implementation.
+- **Current state**: No reviewer agents in Detailed Design
+- **Proposed state**: Add simulated-tech-lead and simulated-senior-engineer as Wave 3 reviewers
+- **Justification**: Design gaps only surfaced during implementation reviews, which is more expensive to fix.
 
----
+## IMP-014: Adapter Completeness Check
+- **Category**: guardrail
+- **Target**: Implementation phase
+- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN
+- **Description**: Adapter directories contain only migration files, no Go implementations. compile-check passes because empty adapters compile. Integration tests fell back to raw SQL.
+- **Check logic**: Verify adapter directories contain .go files with function signatures (not just migration .sql files)
+- **Implementation**: Guardrail spec: `.feedback/learning/evolution/guardrail-candidates/adapter-completeness-check.json`
 
-### Guardrail 2: assumption-tracker.sh
+## IMP-015: cmd Entry Point Generator Skill
+- **Category**: skill
+- **Target**: sdk-implementor or dedicated agent
+- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
+- **Recurrence**: YES (impl + testing)
+- **Description**: Skill to generate standard cmd/main.go entry points with NATS connection, DB pool, OTel setup, and graceful shutdown.
+- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/cmd-entry-point-generator.json`
 
-- **Script name:** `scripts/guardrails/architecture/assumption-tracker.sh`
-- **What it checks:**
-  1. Scans all context summary files in `docs/architecture/context/` for `ASSUMPTION` markers
-  2. Reports each assumption with its source agent and target owner
-  3. Checks whether a corresponding resolution exists in the decision log (tagged with `assumption-resolution`)
-  4. Warns if any assumptions remain unresolved after Wave 2 checkpoint
-- **PASS/FAIL criteria:**
-  - PASS: Zero unresolved ASSUMPTION flags after Wave 2 checkpoint
-  - WARN (not FAIL): Unresolved assumptions exist but are documented — architecture-lead must acknowledge
-  - FAIL: Assumptions reference agents or domains that do not exist (indicates a bug)
-- **Rationale:** 3 ASSUMPTION flags remained unresolved through the entire run. This guardrail creates visibility and accountability without blocking progress. It complements the architecture-lead prompt patch (Patch 6) by providing automated detection.
+## IMP-016: Placeholder Deliverable Gate
+- **Category**: process
+- **Target**: All phase leads
+- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: MEDIUM
+- **Recurrence**: FIRST_SEEN (but pattern across multiple artifacts: Hindi i18n, DuckDB, WebSocket, adapter skeletons)
+- **Description**: "Created but not implemented" outputs logged as complete.
+- **Current state**: Phase leads accept skeleton/placeholder outputs as complete
+- **Proposed state**: Phase leads verify key deliverables contain non-placeholder implementation before marking complete
+- **Justification**: Frontend retro: DuckDB skeleton, WebSocket skeleton, Hindi placeholders all marked complete. Implementation retro: adapter skeletons marked complete.
 
----
+## IMP-017: Metrics downstream_impact Default
+- **Category**: threshold
+- **Target**: metrics-collector
+- **Impact**: LOW | **Confidence**: LOW | **Risk**: LOW
+- **Recurrence**: FIRST_SEEN
+- **Current value**: 0.5 (default for all agents)
+- **Proposed value**: Measured based on downstream phase findings attributable to agent outputs
+- **Data justification**: All 5 Detailed Design agents scored exactly 0.83 with identical downstream_impact=0.5. This prevents quality differentiation.
 
-## Process Improvements
-
-### 1. ASSUMPTION Resolution Checkpoint (HIGH impact, LOW effort)
-
-**Change:** Add a mandatory step to architecture-lead's Wave 2 to Wave 3 transition: before launching review agents, read all context summaries, identify ASSUMPTION flags, and resolve them by consulting both the flagging agent's output and the owning agent's output.
-
-**Rationale:** 3 unresolved ASSUMPTION flags were inherited by downstream phases. Resolution at the checkpoint takes minutes (the data is available from both agents' outputs) and prevents open questions from propagating.
-
-**Implementation:** Covered by Patch 6 (architecture-lead prompt patch) + Guardrail 2 (assumption-tracker.sh).
-
----
-
-### 2. Synthesis Phase Parallelization (MEDIUM impact, HIGH effort)
-
-**Change:** Reduce the architecture-lead synthesis bottleneck (65% of wall clock time) by:
-- **Option A (recommended):** Pre-define ARCHITECTURE.md section templates. Each Wave 2 agent writes a draft of its section (decomposition section, API section, infrastructure section, patterns section). Architecture-lead assembles, writes intro/summary/open-questions, and reconciles cross-references.
-- **Option B:** Architecture-lead begins drafting during Wave 2 based on system-decomposer output, then updates after Wave 2 and Wave 3 complete.
-- **Option C:** Incremental writing — each agent appends to a shared draft. Architecture-lead edits for consistency.
-
-**Rationale:** Agent work (design + review) completed in 26 minutes total, but architecture-lead synthesis took ~109 minutes. This is a 4:1 ratio of orchestration to work. Option A reduces synthesis to assembly (lower cognitive load, faster completion) while preserving the lead's editorial authority.
-
-**Implementation:** Requires modifying architecture-lead.md's synthesis step and adding a "draft your ARCHITECTURE.md section" instruction to each Wave 2 agent. This is a structural change that should be validated in the next run before being made permanent.
-
----
-
-### 3. Review Finding Categorization (LOW impact, LOW effort)
-
-**Change:** Instruct review agents to categorize each finding as one of: `design-flaw`, `missing-documentation`, `operational-readiness-gap`, or `over-engineering`. This enables more nuanced quality scoring in the metrics pipeline.
-
-**Rationale:** The retrospective noted that both low-scoring agents (api-designer at 0.65, infrastructure-architect at 0.65) had legitimate defenses: many findings were documentation gaps or operational readiness items, not design flaws. Categorized findings would produce more accurate quality scores and better-targeted improvement actions.
-
-**Implementation:** Add the categorization requirement to all simulated reviewer agent prompts. Update the metrics-collector to weight categories differently (design-flaw: 1.0, missing-documentation: 0.5, operational-readiness-gap: 0.7, over-engineering: 0.8).
+## IMP-018: Architecture-Lead Question Resolution Gate
+- **Category**: prompt-patch
+- **Target**: architecture-lead
+- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
+- **Recurrence**: YES (5 CTO questions deferred in run 1; 1 unresolved assumption in run 2)
+- **Description**: After Wave 3 reviews, resolve or explicitly defer each reviewer open question with owner assigned before marking phase complete.
+- **Note**: Previous plan proposed this (Patch 6) but it was marked "NOT ADDRESSED". Escalating priority for run 3.
+- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/architecture-lead-patch.md`
 
 ---
 
-## Safety Assessment
+## Communication & Failure Pattern Analysis
 
-### Safe to Auto-Apply (appeared in 2+ reviews)
+### Communication Gaps
+| Agent Group | Phase | Unresolved Assumptions | Logged Comms | Suggested Fix |
+|------------|-------|----------------------|--------------|---------------|
+| All Wave 2 design agents | Detailed Design | 0 | 0 | IMP-001: mandatory comm logging |
+| All code-generators | Implementation | 0 | 0 | IMP-001: mandatory comm logging |
+| All testing agents | Testing | 1 (E2E-003 token_hash) | 1 (sdet-lead only) | IMP-001 |
+| All frontend Wave 2-3 | Frontend | 0 | 0 | IMP-001 |
+| infrastructure-architect | Architecture | 1 (NATS naming pending) | 2 sent, 0 responses | IMP-001 + IMP-018 |
 
-These improvements address findings that appeared across multiple independent reviewers, giving high confidence they are genuine issues rather than noise:
+### Failure Recovery Gaps
+| Agent | Failure Type | Recovery Method | Occurrences | Suggested Fix |
+|-------|-------------|-----------------|-------------|---------------|
+| deployment-generator | silent-failure | none (0 outputs accepted) | 1 | IMP-007: mandatory escalation |
+| performance-test-agent | go-version-incompat | cross-agent fix (SEC-T-004) | 1 | Worked correctly |
+| guardrail-validator | env-limitation | false-positive classification | 2 | IMP-012: env prerequisites gate |
 
-1. **Patch 1 (api-designer — OPA enforcement):** Flagged by security-architect (CRITICAL), tech-lead (noted), CTO (Risk R4). 3 reviewers. **Safe to auto-apply.**
-2. **Patch 2 (api-designer — JWT lifecycle):** Flagged by security-architect (CRITICAL) and tech-lead. 2 reviewers. **Safe to auto-apply.**
-3. **Patch 3 (infrastructure-architect — operational readiness):** Flagged by SRE (3 blockers) and CTO (Risk R3). 2 reviewers. **Safe to auto-apply.**
-4. **Patch 4 (infrastructure-architect — deployment profiles):** Flagged by CTO, tech-lead, SRE, security (indirect). 4 reviewers. **Safe to auto-apply.**
-5. **Patch 5 (pattern-advisor — YAGNI gate):** Flagged by CTO, tech-lead, SRE, product-owner (indirect). 4 reviewers. **Safe to auto-apply.**
-6. **Patch 6 (architecture-lead — ASSUMPTION resolution):** Identified in retrospective coordination analysis. Supported by 3 documented ASSUMPTION flags. **Safe to auto-apply.**
+### Agents with Notable Quality Issues
+| Agent | Phase | Score | Issue | Suggested Fix |
+|-------|-------|-------|-------|---------------|
+| deployment-generator | Implementation | 0.35 | 0 output files, silent failure | IMP-007 |
+| infrastructure-architect | Architecture | 0.75 | 3 HIGH security findings (3rd run) | IMP-003 |
+| test-data-agent | Testing | 0.75 | 2 retries required | Monitor in run 3 |
+| api-hook-generator | Frontend | 0.78 | Secret-scan guardrail FAIL | IMP in FE-retro (low priority) |
 
-### Require Human Review (novel patterns from first run)
+---
 
-These improvements are based on single-source observations or first-run patterns that lack trend confirmation:
+## Recurring Improvements (not addressed from previous run)
+| # | Original Run | Category | Description | Status |
+|---|-------------|----------|-------------|--------|
+| 1 | 4f5f5de0 | prompt-patch | architecture-lead ASSUMPTION resolution checkpoint | NOT ADDRESSED -- re-proposed as IMP-018, priority elevated |
+| 2 | 4f5f5de0 | process | Synthesis parallelization | NOT RETESTED -- original concern may be resolved by faster run times |
+| 3 | 4f5f5de0 | guardrail | assumption-tracker.sh | NOT IMPLEMENTED -- still relevant, deprioritized behind systemic issues |
 
-1. **Patch 7 (system-decomposer — scope alignment):** Based on a single CTO blocker (B1). The scope conflict is real, but the patch instructs the agent to document conflicts rather than resolve them differently. **Low risk, but review recommended** since it touches the foundational Wave 1 agent.
-2. **Patch 8 (simulated-sre — minimum review depth):** Based on timing analysis from a single run. The SRE produced 15 high-quality findings in 60 seconds — the concern may be unfounded. **Review recommended** — wait for trend data from run 2 before applying.
-3. **Skill `/opa-policy-design`:** No existing skill covers this domain. The gap is real (CRITICAL finding), but the skill content needs design review. **Review recommended.**
-4. **Process Improvement 2 (synthesis parallelization):** Structural change to architecture-lead workflow. **Review and pilot recommended** — try Option A in the next run as an experiment.
-5. **Process Improvement 3 (review finding categorization):** Changes reviewer output format and metrics pipeline. **Review recommended** — validate categorization taxonomy with 1-2 reviewers first.
+---
+
+## Evolution Artifacts Written
+- `.feedback/learning/evolution/prompt-patches/all-agents-comms-patch.md` -- IMP-001: Mandatory inter-agent communication
+- `.feedback/learning/evolution/prompt-patches/all-agents-decisions-patch.md` -- IMP-002: Mandatory decision logging
+- `.feedback/learning/evolution/prompt-patches/infrastructure-architect-security-patch.md` -- IMP-003: Security posture checklist
+- `.feedback/learning/evolution/prompt-patches/defect-analyzer-patch.md` -- IMP-004: Go package scope awareness
+- `.feedback/learning/evolution/prompt-patches/database-architect-patch.md` -- IMP-006: Cross-wave output reading
+- `.feedback/learning/evolution/prompt-patches/deployment-generator-patch.md` -- IMP-007: Failure escalation
+- `.feedback/learning/evolution/prompt-patches/integration-test-agent-patch.md` -- IMP-008: Shared testcontainer
+- `.feedback/learning/evolution/prompt-patches/architecture-lead-patch.md` -- IMP-018: Question resolution gate
+- `.feedback/learning/evolution/skill-candidates/environment-prerequisites-check.json` -- IMP-009
+- `.feedback/learning/evolution/skill-candidates/observability-test-patterns.json` -- IMP-010
+- `.feedback/learning/evolution/skill-candidates/cmd-entry-point-generator.json` -- IMP-015
+- `.feedback/learning/evolution/guardrail-candidates/sleep-pattern-check.json` -- IMP-005
+- `.feedback/learning/evolution/guardrail-candidates/adapter-completeness-check.json` -- IMP-014

@@ -14,6 +14,7 @@
 | `/lifecycle-events` | Startup, completion, failure protocols | All agents |
 | `/conflict-resolution` | Ownership matrix lookup, escalation format | Wave 2 agents, leads |
 | `/multi-tenancy-patterns` | TenantID, database-per-tenant, NATS subjects, context propagation | All design agents |
+| `/environment-prerequisites-check` | Runtime tool verification at phase start (Go, Node.js, gcc, lint) | All phase leads |
 
 ## Architecture Phase Skills
 | Skill | Purpose | Primary Users |
@@ -24,6 +25,7 @@
 | `/aws-infrastructure-design` | EKS, VPC, RDS, ElastiCache, cost estimation | infrastructure-architect, simulated-cto, simulated-sre |
 | `/postgresql-schema-design` | Table template, data types, indexing, naming | database-architect, data-model-designer, simulated-dba |
 | `/security-threat-modeling` | STRIDE per service, risk scoring, mitigations | simulated-security-architect, simulated-security-engineer |
+| `/grafana-observability-stack` | OTel Collector config, Prometheus/Jaeger/Loki/Grafana deployment, dashboards, alerting | infrastructure-architect, deployment-generator, simulated-sre |
 
 ## Detailed Design Phase Skills
 | Skill | Purpose | Primary Users |
@@ -36,6 +38,7 @@
 | `/sdk-library-design` | Functional options, SDK boundaries, init ordering | sdk-designer, component-designer |
 | `/workflow-state-machine-design` | State machine lifecycle, guards, side effects | algorithm-designer, component-designer |
 | `/dto-validation-design` | DTO structs, validation tags, response envelope | interface-designer, api-designer |
+| `/otel-instrumentation` | OTel SDK patterns: TracerProvider, MeterProvider, slog with trace correlation, NATS propagation, tenant-scoped metrics | sdk-designer, component-designer |
 
 ## Review & Validation Skills
 | Skill | Purpose | Primary Users |
@@ -55,9 +58,12 @@
 | `/error-handling` | Error wrapping, AppError, sentinel errors, error catalog | sdk-implementor, code-generator |
 | `/postgres-patterns` | Repository pattern, tenant-aware connections, transactions, migrations | code-generator, migration-generator |
 | `/auth-middleware` | Cognito JWT, JWKS caching, OPA integration, tenant extraction | sdk-implementor, code-generator |
+| `/cmd-entry-point-generator` | Standard cmd/main.go templates with NATS, DB, OTel, graceful shutdown | sdk-implementor, code-generator |
 | `/go-module-paths` | Go module import path derivation from go.mod | code-generator, sdk-implementor, build-config-generator |
 | `/dev-mode-patterns` | Dev-mode fallbacks for Cognito, encryption, SMTP, OTel | code-generator, deployment-generator |
 | `/cross-service-migration-coordination` | Table name collisions, per-service migration tracking | migration-generator, deployment-generator |
+| `/otel-instrumentation` | OTel SDK: TracerProvider, MeterProvider, span conventions, metric instruments, NATS trace propagation | sdk-implementor, code-generator |
+| `/grafana-observability-stack` | OTel Collector config, Grafana stack docker-compose, dashboard templates | deployment-generator |
 
 ## Testing Phase Skills
 | Skill | Purpose | Primary Users |
@@ -69,6 +75,9 @@
 | `/pact-contracts` | Pact consumer/provider tests, broker integration, versioning | contract-test-agent |
 | `/e2e-patterns` | Multi-service E2E orchestration, API chaining, cleanup | e2e-test-agent |
 | `/fuzz-patterns` | Go native fuzzing, corpus management, crash triage | security-test-agent, unit-test-agent |
+| `/otel-instrumentation` | OTel SDK patterns for verifying trace/metric/log correctness | observability-test-agent |
+| `/observability-test-patterns` | In-memory OTel exporters, span matchers, tenant_id propagation tests, log correlation | unit-test-agent, integration-test-agent, observability-test-agent |
+| `/grafana-observability-stack` | Grafana stack patterns for test environment setup | observability-test-agent |
 
 ## Frontend Phase Skills
 | Skill | Purpose | Primary Users |
