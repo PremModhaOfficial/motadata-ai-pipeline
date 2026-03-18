@@ -107,7 +107,7 @@ must resolve to the actual `go.mod` file.
 #     context: ./src         ← build context is the module root
 #     dockerfile: ../Dockerfile.services
 
-FROM golang:1.22-alpine AS builder
+FROM golang:1.26-alpine AS builder
 WORKDIR /app
 COPY go.mod go.sum* ./       # Copies src/go.mod (correct)
 RUN go mod tidy -e && go mod download

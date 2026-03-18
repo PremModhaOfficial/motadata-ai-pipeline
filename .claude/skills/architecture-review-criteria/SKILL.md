@@ -8,7 +8,7 @@ description: >
   and impact scoring, multi-tenancy review checklist, scalability review for
   horizontal scaling and statelessness, security review for auth and data
   isolation, cost review with resource estimation, and SOC2/GDPR compliance
-  checks. Produces structured review documents for Go 1.22+ microservices on
+  checks. Produces structured review documents for Go 1.26+ microservices on
   AWS EKS with PostgreSQL 16 database-per-tenant and NATS JetStream.
 ---
 

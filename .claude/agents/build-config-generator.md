@@ -78,7 +78,7 @@ Configuration:
 Multi-stage Dockerfile per service:
 
 **Stage 1 — Builder:**
-- Base: `golang:1.22-alpine`
+- Base: `golang:1.26-alpine`
 - Copy `go.mod` and `go.sum`, run `go mod download`
 - Copy source, run `go build` with `-ldflags="-s -w"` for smaller binaries
 - CGO disabled: `CGO_ENABLED=0`
@@ -105,7 +105,7 @@ Jobs (sequential):
 3. **build** — Build all services, verify compilation
 4. **scan** — Run `gosec ./...` for security scanning
 
-Matrix strategy for Go version: `[1.22.x]`
+Matrix strategy for Go version: `[1.26.x]`
 
 Services:
 - `postgres:16` with health checks
@@ -123,7 +123,7 @@ Hooks:
 
 ### 6. Root `go.mod`
 - Module path: appropriate for the project
-- Go version: `1.22`
+- Go version: `1.26`
 - Required dependencies (based on SDK and service needs):
   - `github.com/nats-io/nats.go`
   - `github.com/jackc/pgx/v5`
@@ -229,3 +229,20 @@ Example: If go.mod is at `src/go.mod` with `module github.com/motadata/platform`
 Either generate `docker-compose.yml` yourself or verify that `deployment-generator` will produce it. A system with 7 microservices, PostgreSQL, and NATS cannot run without deployment configuration.
 
 **Why:** No docker-compose.yml existed, making the system impossible to run locally.
+
+### Mandatory Decision Logging (from feedback-run-2)
+You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
+- A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)
+- The alternatives you considered and why you rejected them
+- Any assumptions you made about other agents' work
+
+In Detailed Design and Frontend phases, all design/implementation agents logged zero decisions despite making significant choices. This prevented the feedback loop from tracing design rationale and caused a GDPR erasure requirement to be silently dropped with no decision trail. Decision logging is not optional -- it is a CLAUDE.md mandate (Rule #1).
+
+### Mandatory Inter-Agent Communication (from feedback-run-2)
+Before finalizing your outputs, you MUST:
+1. Read the context summaries of all co-wave agents (agents running in the same wave as you)
+2. If any of your outputs reference entities, schemas, patterns, or configurations that overlap with a co-wave agent's domain, log a `"type":"communication"` entry in the decision log noting the dependency
+3. If you discover a conflict between your output and a co-wave agent's output, immediately log an ESCALATION to the phase lead
+4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
+
+Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.

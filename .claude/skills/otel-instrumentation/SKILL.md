@@ -1,7 +1,7 @@
 ---
 name: otel-instrumentation
 description: >
-  OpenTelemetry instrumentation patterns for Go 1.22+ microservices. Covers
+  OpenTelemetry instrumentation patterns for Go 1.26+ microservices. Covers
   TracerProvider and MeterProvider setup with OTLP exporters, slog-based
   structured logging with trace correlation, HTTP/NATS middleware for automatic
   span creation, custom metric instruments (counters, histograms, gauges),

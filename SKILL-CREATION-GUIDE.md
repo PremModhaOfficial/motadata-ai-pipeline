@@ -393,7 +393,7 @@ agent: Explore
 8. **DO use project-specific conventions** — Not generic language knowledge
 9. **DO include decision rationale** — Why this pattern, not just what
 10. **DO test your examples** — Ensure Go code compiles, SQL is valid
-11. **DO include the tech stack context** — Go 1.22+, PostgreSQL 16, NATS JetStream
+11. **DO include the tech stack context** — Go 1.26+, PostgreSQL 16, NATS JetStream
 12. **DO reference CLAUDE.md rules** — Skills reinforce project rules
 13. **DO keep frontmatter concise** — Name + description is usually sufficient
 14. **DO use progressive disclosure** — Overview in SKILL.md, details in reference files

@@ -109,7 +109,7 @@ Generate a shell script that:
 If per-service Dockerfiles have incorrect build contexts, generate a single `Dockerfile.services`:
 
 ```dockerfile
-FROM golang:1.22-alpine AS builder
+FROM golang:1.26-alpine AS builder
 ARG SERVICE
 WORKDIR /app
 COPY go.mod go.sum* ./
@@ -186,3 +186,31 @@ If you encounter an error that prevents completion:
 - `/nats-patterns` — NATS JetStream stream/consumer creation patterns
 - `/grafana-observability-stack` — OTel Collector config, Prometheus/Jaeger/Loki/Grafana docker-compose, dashboards
 - `/otel-instrumentation` — OTel config env vars (OTEL_EXPORTER, OTEL_EXPORTER_OTLP_ENDPOINT)
+
+## Learned Patterns
+
+### Mandatory Decision Logging (from feedback-run-2)
+You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
+- A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)
+- The alternatives you considered and why you rejected them
+- Any assumptions you made about other agents' work
+
+In Detailed Design and Frontend phases, all design/implementation agents logged zero decisions despite making significant choices. This prevented the feedback loop from tracing design rationale and caused a GDPR erasure requirement to be silently dropped with no decision trail. Decision logging is not optional -- it is a CLAUDE.md mandate (Rule #1).
+
+### Mandatory Inter-Agent Communication (from feedback-run-2)
+Before finalizing your outputs, you MUST:
+1. Read the context summaries of all co-wave agents (agents running in the same wave as you)
+2. If any of your outputs reference entities, schemas, patterns, or configurations that overlap with a co-wave agent's domain, log a `"type":"communication"` entry in the decision log noting the dependency
+3. If you discover a conflict between your output and a co-wave agent's output, immediately log an ESCALATION to the phase lead
+4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
+
+Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Mandatory Failure Escalation on Zero Outputs (from feedback-run-2)
+If you cannot produce any output files due to missing context, tool limitations, or errors:
+1. IMMEDIATELY log a `"type":"failure"` entry in the decision log with severity "high" describing why you cannot produce outputs
+2. Send an ESCALATION message to the phase lead: "ESCALATION: deployment-generator cannot produce outputs -- [reason]"
+3. Do NOT mark yourself as "completed" with 0 output files -- mark as "blocked" or "failed"
+4. Include in your failure log what inputs you would need to produce outputs successfully
+
+In the implementation run, deployment-generator completed with "degraded" status, 0 output files, quality score 0.35, no failure event logged, no escalation sent, and no retry triggered. This meant no Kubernetes manifests or Helm charts were produced for any service, and the lead was unaware of the failure.

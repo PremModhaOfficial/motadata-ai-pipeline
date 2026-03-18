@@ -198,3 +198,31 @@ If you encounter an error that prevents completion:
 - `/decision-logging` — Decision & lifecycle log format, entry limits
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, NATS defect classification
+
+## Learned Patterns
+
+### Mandatory Decision Logging (from feedback-run-2)
+You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
+- A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)
+- The alternatives you considered and why you rejected them
+- Any assumptions you made about other agents' work
+
+In Detailed Design and Frontend phases, all design/implementation agents logged zero decisions despite making significant choices. This prevented the feedback loop from tracing design rationale and caused a GDPR erasure requirement to be silently dropped with no decision trail. Decision logging is not optional -- it is a CLAUDE.md mandate (Rule #1).
+
+### Mandatory Inter-Agent Communication (from feedback-run-2)
+Before finalizing your outputs, you MUST:
+1. Read the context summaries of all co-wave agents (agents running in the same wave as you)
+2. If any of your outputs reference entities, schemas, patterns, or configurations that overlap with a co-wave agent's domain, log a `"type":"communication"` entry in the decision log noting the dependency
+3. If you discover a conflict between your output and a co-wave agent's output, immediately log an ESCALATION to the phase lead
+4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
+
+Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Go Package Scope Awareness (from feedback-run-2)
+When classifying duplicate symbol declarations in Go code:
+1. **Verify both declarations are in the same Go package path**, not just under the same directory tree. In Go, `internal/identity-service/adapters/postgres/` and `internal/notification-service/adapters/postgres/` are separate packages even though both are named `postgres`
+2. Use the `package` declaration at the top of each file as the primary evidence, not file path proximity
+3. Functions with the same name in different packages (e.g., `encodeCursor` in identity-service/postgres and notification-service/postgres) are NOT duplicates -- they are independent implementations
+4. If `go vet` or compiler output is unavailable, state the classification as "PENDING VERIFICATION" rather than assigning CRITICAL severity
+
+DEF-001 was classified as CRITICAL but was a false positive -- `encodeCursor`/`decodeCursor` existed in separate service packages that compile independently. Testing-lead had to triage and downgrade post-hoc. This methodology error wastes lead time and distorts defect metrics.

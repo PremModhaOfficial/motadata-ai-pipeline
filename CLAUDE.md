@@ -4,10 +4,10 @@
 Multi-tenant SaaS platform built on:
 
 **Backend:**
-- **Language**: Go 1.22+ microservices
+- **Language**: Go 1.26 microservices (pinned — all phases, builds, and deployments MUST use Go 1.26)
 - **Architecture**: Fully event-driven — ALL inter-service communication via NATS JetStream
 - **Orchestration**: AWS EKS with Kubernetes NetworkPolicy + cert-manager
-- **Messaging**: NATS JetStream (pub/sub, request-reply, KV store, object store) — the SOLE inter-service transport
+- **Messaging**: NATS JetStream (pub/sub with queue groups, request-reply via JetStream reply topics, per-service streams with auto-creation) — the SOLE inter-service transport. KV Store and Object Store available as optional utilities but NOT for inter-service communication
 - **Database**: PostgreSQL 16 with database-per-tenant isolation
 - **Auth**: AWS Cognito (OIDC, SSO, passwordless) + OPA for RBAC/ABAC policy enforcement
 - **Observability**: OpenTelemetry → Prometheus + Jaeger + Loki + Grafana
@@ -26,75 +26,30 @@ Multi-tenant SaaS platform built on:
 ## Agent Fleet Rules (ALL agents MUST follow these)
 
 ### 1. Observability Logging — MANDATORY
-Every agent MUST append to `docs/architecture/decisions/decision-log.jsonl`. Six entry types exist:
+Every agent MUST append to its phase's `decisions/decision-log.jsonl`. Six entry types: `decision`, `lifecycle`, `communication`, `event`, `failure`, `refactor`.
 
-**Decision entries** (for every architectural decision):
-```json
-{"run_id":"<from-run-manifest>","type":"decision","timestamp":"<ISO-8601>","agent":"<agent-name>","phase":"<decomposition|api-design|infrastructure|database|patterns|review>","decision":"<what was decided>","rationale":"<why this over alternatives>","alternatives_considered":["<alt1>","<alt2>"],"trade_offs":"<what is sacrificed>","confidence":"<high|medium|low>","status":"<success|failed|retried|degraded>","context":"<input that led to this>","impacts":["<affected-agents-or-artifacts>"],"reversibility":"<easy|moderate|hard|irreversible>","tags":["<tag1>","<tag2>"]}
-```
-
-**Lifecycle entries** (at agent start AND completion/failure):
-```json
-{"run_id":"<from-run-manifest>","type":"lifecycle","timestamp":"<ISO-8601>","agent":"<agent-name>","event":"<started|completed|failed|retried>","wave":"<1|2|3>","outputs":["<list-of-files-written>"],"duration_seconds":"<elapsed>","error":"<error-description-if-failed>"}
-```
-
-**Communication entries** (for every meaningful agent-to-agent exchange):
-```json
-{"run_id":"<from-run-manifest>","type":"communication","timestamp":"<ISO-8601>","from_agent":"<sender>","to_agent":"<recipient|*>","wave":"<N>","channel":"<message|context-file|escalation>","severity":"<critical|high|normal|low>","topic":"<short subject>","content_summary":"<1-2 sentence summary>","references":["<file-paths-or-decision-ids>"],"requires_response":true,"response_status":"<pending|acknowledged|resolved|ignored>","tags":["<assumption|conflict|dependency|blocker>"]}
-```
-Log when: sending/receiving task assignments, escalations, conflict reports, assumption notifications, cross-agent dependency requests, and review relay messages. Do NOT log trivial status pings.
-
-**Event entries** (for major/minor happenings during agent work):
-```json
-{"run_id":"<from-run-manifest>","type":"event","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","severity":"<major|minor|info>","category":"<input-read|output-write|validation|compilation|test-run|tool-call|dependency-resolution|assumption|skip|retry|workaround>","title":"<short description>","detail":"<what happened and why>","artifacts":["<files-read-or-written>"],"duration_ms":null,"outcome":"<success|warning|error|skipped>","parent_event_id":"<optional, for nested events>"}
-```
-Log when: reading critical inputs, writing outputs, running validations/compilations/tests, resolving dependencies, making assumptions, skipping optional work, retrying after errors, or applying workarounds. Use `severity: "major"` for events that change the agent's approach; `"minor"` for routine progress; `"info"` for context.
-
-**Failure entries** (for rich failure context — replaces sparse lifecycle errors):
-```json
-{"run_id":"<from-run-manifest>","type":"failure","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","failure_type":"<timeout|missing-input|validation-error|compilation-error|test-failure|dependency-failure|tool-error|resource-limit>","severity":"<critical|high|medium|low>","title":"<short description>","detail":"<what failed and why>","error_output":"<first 500 chars of error output>","partial_outputs":["<files-written-before-failure>"],"attempted_recovery":"<none|retry|fallback|skip|manual>","recovery_successful":null,"blocked_agents":["<agents-waiting-on-this>"],"root_cause_hint":"<agent's best guess at why>","related_decision_id":"<if failure relates to a logged decision>"}
-```
-Log when: any operation fails (compilation, test run, file read, tool call, timeout). Always log BEFORE attempting recovery so the failure is captured even if recovery succeeds. The lifecycle `"event":"failed"` entry is still required for agent-level failures; failure entries provide granular detail for individual operations within an agent's run.
-
-**Refactor entries** (for post-review/post-failure changes):
-```json
-{"run_id":"<from-run-manifest>","type":"refactor","timestamp":"<ISO-8601>","agent":"<agent-name>","wave":"<N>","trigger":"<review-finding|test-failure|guardrail-failure|escalation|self-improvement>","trigger_source":"<agent-or-script that triggered this>","trigger_reference":"<finding-id|defect-id|guardrail-name>","files_changed":["<modified-files>"],"change_summary":"<what was changed>","before_state":"<brief description of old approach>","after_state":"<brief description of new approach>","severity":"<major|minor>","confidence":"<high|medium|low>","regression_risk":"<none|low|medium|high>"}
-```
-Log when: modifying outputs after a review finding, fixing code after a test failure, updating artifacts after a guardrail failure, or changing approach after an escalation. This distinguishes initial work from rework and enables the feedback loop to measure rework ratios and trace review effectiveness.
-
-### Entry Limits (per agent per run)
-
-| Type | Limit | Rationale |
-|---|---|---|
-| `decision` | 15 | Architectural/design choices — consolidate minor ones |
-| `lifecycle` | Unlimited | Agent start/end/retry — low volume |
-| `communication` | 20 | Cap chattiness — log meaningful exchanges only |
-| `event` | 30 (max 10 major, 20 minor/info) | Most granular type — cap to prevent noise |
-| `failure` | 10 | Failures should be exceptional |
-| `refactor` | 10 | Typically one per review finding |
-
-The `run_id` is generated by `architecture-lead` and stored in `docs/architecture/state/run-manifest.json`. ALL agents MUST read the run_id from the manifest before logging.
+→ Full JSON schemas and entry limits: [LOGGING-SCHEMAS.md](LOGGING-SCHEMAS.md)
 
 ### 2. Context Sharing — Read before work, write when done
-- BEFORE starting: Read ALL files in `docs/architecture/context/`
-- AFTER completing: Write a summary to `docs/architecture/context/<your-name>-summary.md`
+- BEFORE starting: Read ALL files in `docs/<phase>/context/`
+- AFTER completing: Write a summary to `docs/<phase>/context/<your-name>-summary.md`
 - Context summaries should be concise but complete enough for downstream agents to work without reading your full output
 
 ### 3. Output Ownership — Agents own their directories
 - Each agent writes ONLY to its designated output directory
 - Never modify another agent's output files
-- The architecture-lead is the ONLY agent that writes `docs/architecture/ARCHITECTURE.md`
+- The phase lead is the ONLY agent that writes the phase's final report
 
 ### 4. Communication Protocol
 - Use Teammate inbox messages for status updates and findings
 - Use file system (context directory) for sharing artifacts
-- Escalate conflicts and blockers to architecture-lead immediately
+- Escalate conflicts and blockers to the phase lead immediately
 - Prefix urgent messages with "ESCALATION:" or "BLOCKER:"
 - **Log every meaningful communication** as a `"type":"communication"` entry in the decision log. This includes: task assignments, escalations, conflict reports, assumption notifications, dependency requests, and review relays. Trivial status pings ("still working") do NOT need logging.
 
 ### 5. Review Agents are READ-ONLY
 - Simulated human-role agents (CTO, Security, SRE, Tech Lead, Product Owner) produce reviews
-- They NEVER modify design artifacts — only write to `docs/architecture/reviews/`
+- They NEVER modify design artifacts — only write to `docs/<phase>/reviews/`
 
 ### 6. Quality Standards
 - All inter-service API specs must be valid AsyncAPI 2.6 (OpenAPI 3.1 for API Gateway external endpoints only)
@@ -120,60 +75,59 @@ When multiple agents touch the same domain, ONE agent owns the final decision. T
 If an agent needs to make a decision in a domain it does NOT own, it MUST:
 1. Document its assumption explicitly in its output
 2. Flag it in its context summary as "ASSUMPTION — pending [owner] confirmation"
-3. Send a message to the owning agent via architecture-lead
+3. Send a message to the owning agent via the phase lead
 
 ### 8. Conflict Resolution Protocol
 When two agents produce incompatible outputs:
-1. The agent that discovers the conflict sends an "ESCALATION: CONFLICT" message to `architecture-lead`
-2. `architecture-lead` reads both positions and decides based on the ownership matrix
-3. `architecture-lead` logs the resolution as a decision entry with `"tags": ["conflict-resolution"]`
+1. The agent that discovers the conflict sends an "ESCALATION: CONFLICT" message to the phase lead
+2. The lead reads both positions and decides based on the ownership matrix
+3. The lead logs the resolution as a decision entry with `"tags": ["conflict-resolution"]`
 4. The non-owning agent updates its output to align
-5. If architecture-lead cannot resolve, it flags the conflict as an open question in `ARCHITECTURE.md`
+5. If the lead cannot resolve, it flags the conflict as an open question in the phase report
 
 ### 9. State Management & Checkpointing
-- `architecture-lead` MUST maintain `docs/architecture/state/run-manifest.json` throughout the run
+- The phase lead MUST maintain `docs/<phase>/state/run-manifest.json` throughout the run
 - The manifest tracks: run_id, wave status, agent status, timestamps, and outputs per agent
-- After EACH wave completes, architecture-lead writes a checkpoint to the manifest
-- If a session restarts, architecture-lead MUST read the manifest first:
+- After EACH wave completes, the lead writes a checkpoint to the manifest
+- If a session restarts, the lead MUST read the manifest first:
   - If `status` is `"in-progress"` → resume from the last completed checkpoint
-  - If `status` is `"completed"` → archive it per rule #12, then start fresh
-- Agents MUST NOT overwrite their context summaries without appending a `## Revision History` section noting what changed and why
+  - If `status` is `"completed"` → archive it, then start fresh
+- Agents MUST NOT overwrite their context summaries without appending a `## Revision History` section
 
 ### 10. Error Recovery & Graceful Degradation
-- **Agent failure**: If an agent fails or times out, architecture-lead logs a lifecycle `"event":"failed"` entry and assesses whether to retry or proceed without that agent's output
+- **Agent failure**: The lead logs a lifecycle `"event":"failed"` entry and assesses whether to retry or proceed
 - **Retry policy**: Maximum 1 retry per agent. On second failure, mark as degraded and proceed
-- **Partial success**: Wave 2 proceeds to Wave 3 if system-decomposer (Wave 1) completed AND at least 2 of 4 Wave 2 agents completed. Missing outputs are noted as gaps in ARCHITECTURE.md
-- **Cleanup before retry**: Before re-running an agent, archive its previous outputs by renaming files with a `.prev` suffix (e.g., `api-summary.md` → `api-summary.md.prev`)
+- **Cleanup before retry**: Archive previous outputs with a `.prev` suffix
 - **No silent failures**: Every failure MUST be logged as a lifecycle entry with an `"error"` description
 
 ### 11. Resource Limits
-- **Context summary files**: MUST be under 200 lines. If more detail is needed, reference the full output file
-- **Schema/spec files**: MUST be under 500 lines per service. Split into multiple files if larger
-- **Decision log**: Each agent should log no more than 15 decision entries per run. Consolidate minor decisions into grouped entries
-- **Iteration cap**: architecture-lead's review→rework loop (Step 8) runs a MAXIMUM of 2 iterations. After that, log unresolved issues as open questions and proceed to synthesis
-- **Wave 2 timeout**: If a Wave 2 agent has not written its context summary within a reasonable period, architecture-lead proceeds with available data and logs a degraded status
+- **Context summary files**: MUST be under 200 lines
+- **Schema/spec files**: MUST be under 500 lines per service
+- **Decision log**: Max 15 decision entries per agent per run
+- **Iteration cap**: Lead's review→rework loop runs a MAXIMUM of 2 iterations
 
 ### 12. Observability & Run Isolation
-- Every run MUST have a unique `run_id` (UUID v4), generated by architecture-lead at session start
-- ALL log entries (decision + lifecycle) MUST include the `run_id`
-- The run manifest (`docs/architecture/state/run-manifest.json`) serves as the single source of truth for run status
-- Before starting a new run, architecture-lead MUST check for an existing manifest:
-  - If status is "completed" → archive it to `docs/architecture/state/runs/<run_id>/manifest.json` and start fresh
-  - If status is "in-progress" → resume from the last checkpoint
-- Agents MUST timestamp their context summary files with a `<!-- Generated: ISO-8601 | Run: run_id -->` comment at the top
+- Every run MUST have a unique `run_id` (UUID v4), generated by the lead at session start
+- ALL log entries MUST include the `run_id`
+- The run manifest serves as the single source of truth for run status
+- Agents MUST timestamp their context summary files with a `<!-- Generated: ISO-8601 | Run: run_id -->` comment
 
-**Note on Phase-Specific Paths**: Rules #1–#12 above reference `docs/architecture/` paths as the canonical example. Each subsequent phase section overrides these paths for its own context. When a phase says "All rules from the Architecture phase (#1–#12) apply equally," substitute that phase's directory paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`). See each phase's Rule #1 and #2 for the specific paths.
+**Note on Phase-Specific Paths**: Rules #1–#12 reference `docs/architecture/` paths as the canonical example. Each phase overrides these paths for its own context. See each phase document for specific paths.
 
 ## Tech Stack Constraints (Non-Negotiable)
+- **Go 1.26 PINNED** — ALL Go code, Dockerfiles, CI pipelines, and deployment artifacts MUST use Go 1.26. No older versions. `go.mod` must declare `go 1.26`. Dockerfile `GO_VERSION` arg must be `1.26`. CI `GO_VERSION` env must be `1.26.x`. Agents generating Go code or build files MUST enforce this.
 - Go microservices only (no Node.js, no Python backend services)
 - **EVENT-DRIVEN ARCHITECTURE** — ALL services are fully event-driven
-- **NATS JetStream is the SOLE inter-service transport** — NO HTTP, NO gRPC between services
-  - Pub/Sub for event broadcasting (domain events, notifications, audit)
-  - Request-Reply for synchronous queries between services (replaces gRPC/REST inter-service calls)
-  - KV Store for lightweight shared state (caches, feature flags)
-  - Object Store for binary/large payloads
+- **NATS JetStream is the SOLE inter-service transport** — NO HTTP, NO gRPC between services, NO core NATS
+  - **JetStream ONLY** — ALL NATS communication uses JetStream. No core NATS publish/subscribe/request-reply
+  - **Pub/Sub with Queue Groups** — ALL subscribers use queue groups for load balancing across replicas
+  - **Request-Reply via JetStream Reply Topics** — Requester publishes to target subject with `Reply-Subject` header set to `{requester_service}._reply.{correlation_id}`. Responder publishes response to that reply subject. Requester subscribes to `{service}._reply.>` on its own stream. NO `nc.Request()` or core NATS request-reply
+  - **Per-Service Streams** — Each service owns a dedicated JetStream stream (e.g., `IDENTITY`, `NOTIFICATION`). Stream captures subjects: `["tenant.*.{service}.>", "{service}._reply.>"]`
+  - **Auto-Stream Creation** — On startup, each service checks if its stream exists and creates it if not (idempotent `CreateStream` / `AddStream`)
+  - **KV Store / Object Store** — Available as optional utilities (caches, feature flags, binary payloads) but NOT used for inter-service communication
 - **HTTP is ONLY for the API Gateway → external clients** (ingress boundary). Services do NOT expose HTTP endpoints to each other
-- **No gRPC anywhere** — all inter-service RPC patterns use NATS request-reply
+- **No gRPC anywhere** — all inter-service RPC patterns use NATS JetStream publish with reply topics
+- **No core NATS** — `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` are FORBIDDEN. All communication via JetStream APIs only (`js.Publish()`, `js.Subscribe()`, `js.PullSubscribe()`)
 - PostgreSQL for ALL relational data (NOT MySQL, NOT MongoDB for primary data)
 - AWS Cognito for authentication (already integrated)
 - OPA for authorization policy enforcement (already integrated)
@@ -183,12 +137,17 @@ When two agents produce incompatible outputs:
 
 ### Event-Driven Mandate (ALL agents MUST enforce)
 Every design, implementation, and testing agent MUST ensure:
-1. **No service imports another service's package** — services communicate ONLY via NATS messages
-2. **Every service boundary is a NATS subject** — inbound requests arrive via NATS subscription, outbound requests go via NATS publish/request
-3. **Domain events are first-class** — every state change publishes a domain event to NATS
-4. **API Gateway is the only HTTP entry point** — it translates external HTTP requests to NATS request-reply and returns responses
+1. **No service imports another service's package** — services communicate ONLY via NATS JetStream messages
+2. **Every service boundary is a NATS subject** — inbound requests arrive via JetStream subscription (with queue group), outbound requests go via JetStream publish
+3. **Domain events are first-class** — every state change publishes a domain event to JetStream
+4. **API Gateway is the only HTTP entry point** — it translates external HTTP requests to NATS JetStream publish (with reply topic) and waits for response
 5. **AsyncAPI 2.6 is the primary contract format** — OpenAPI is used ONLY for the API Gateway's external-facing endpoints
-6. **Every agent that designs, implements, or tests inter-service communication MUST use NATS patterns exclusively**
+6. **Every agent that designs, implements, or tests inter-service communication MUST use NATS JetStream patterns exclusively**
+7. **JetStream ONLY — No core NATS** — `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` are FORBIDDEN. Only `js.Publish()`, `js.PublishMsg()`, `js.Subscribe()`, `js.QueueSubscribe()`, `js.PullSubscribe()` are allowed
+8. **Per-service streams** — Each service owns exactly one JetStream stream. Stream name = `{SERVICE_NAME}` (UPPER_SNAKE_CASE). Subjects: `["tenant.*.{service}.>", "{service}._reply.>"]`
+9. **Auto-stream creation on startup** — Every service MUST check/create its stream during initialization (idempotent). No reliance on external provisioning scripts for stream existence
+10. **Request-Reply via JetStream reply topics** — Subject convention: `tenant.{id}.{service}.{entity}.request.{operation}`. Reply subject: `{requester_service}._reply.{correlation_id}`. Requester maintains a reply router subscribing to `{service}._reply.>` on its own stream
+11. **All subscribers MUST use queue groups** — Ensures single-delivery across replicas. Queue group name = `{service}-{handler-name}`
 
 ### Resolved Architecture Decisions
 
@@ -203,16 +162,18 @@ Every design, implementation, and testing agent MUST ensure:
 | C8 | Support Portal | Descoped from Platform Foundation, deferred to module delivery phase |
 | MT | Multi-tenancy strategy | Database-per-tenant (NOT row-level security). Each tenant gets a separate PostgreSQL database |
 | SM | Service mesh | Kubernetes NetworkPolicy + cert-manager (NOT Istio). Simpler operational model |
+| NS | NATS communication model | JetStream ONLY — no core NATS. Pub/Sub with queue groups, request-reply via JetStream reply topics (NOT `nc.Request()`). Per-service streams with auto-creation on startup |
+| SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{action}` — tenant first, service-scoped. Reply subjects: `{service}._reply.{correlation_id}` |
+| ST | Stream topology | One stream per service (e.g., `IDENTITY` with subjects `["tenant.*.identity.>", "identity._reply.>"]`). Services consume from other service streams via filtered consumers |
+| GV | Go version | Go 1.26 pinned — go.mod, Dockerfile GO_VERSION, CI GO_VERSION, all skills and agent references. No older versions permitted. |
 
 ## Adding New Agents
-All new agents MUST follow the [Agent Creation Guide](docs/AGENT-CREATION-GUIDE.md) and pass its Final Checklist before being added to the fleet. The guide enforces all rules below (#1–#12) and prevents the 7 multi-agent anti-patterns.
+All new agents MUST follow the [Agent Creation Guide](AGENT-CREATION-GUIDE.md) and pass its Final Checklist before being added to the fleet.
 
 ## Adding New Skills
-All new skills MUST follow the [Skill Creation Guide](docs/SKILL-CREATION-GUIDE.md) and pass its Final Checklist. Skills provide reusable domain knowledge that agents invoke during their work.
+All new skills MUST follow the [Skill Creation Guide](SKILL-CREATION-GUIDE.md) and pass its Final Checklist.
 
 ## Pipeline Execution Order
-
-The system runs phases in this order. Frontend depends on Architecture outputs (OpenAPI specs, entity models) but NOT on Detailed Design, Implementation, or Testing. Backend and Frontend can run in parallel after Architecture completes.
 
 ```
 Phase 1: Architecture Design
@@ -222,103 +183,25 @@ Phase 1: Architecture Design
 Phase 2: Detailed Design                    Phase 5: Frontend Development
     ↓                                                  ↓
 Phase 3: Implementation (with TDD)          (produces src/frontend/, e2e/)
-    │  ├── Wave 0: Planning (implementation-planner + test-planner)
-    │  ├── Wave 1: Foundations (SDK, migrations, build config)
-    │  ├── Wave 1.5: SDK Verification Gate
-    │  ├── Wave 2: Per-Service TDD (skeleton → RED → GREEN → VERIFY)
-    │  ├── Wave 3-6: Quality, guardrails, reviews, resolution
     ↓
-Phase 4: Cross-Cutting Testing (slimmed — no test-planner, unit-test-agent fills gaps)
-    │  ├── Wave 1: Test data + Contract tests
-    │  ├── Wave 2: Integration, E2E, Performance, Security, Unit gap-fill
-    │  ├── Wave 3-6: Mutation, guardrails, reviews, resolution
+Phase 4: Cross-Cutting Testing
     ↓                                                  ↓
     └──────────────────────────────────────────────────┘
                             ↓
                   Phase 6: Feedback & Self-Learning
-                  (reads ALL phase outputs)
+                            ↓
+                  Phase 7: Deployment (docker compose)
 ```
-
-**Key changes from original pipeline:**
-1. **test-planner runs in Implementation Wave 0** (before code), not Testing Wave 1
-2. **TDD cycle in Implementation Wave 2**: skeleton → failing tests → implementation → verify → fix loop
-3. **New agents**: `implementation-planner` (work breakdown), `test-spec-generator` (TDD red phase)
-4. **Testing phase is slimmed**: focuses on cross-cutting concerns (E2E, perf, security, contracts)
-5. **Blocked services flag-and-continue**: failed TDD cycles don't halt the phase but block the final report
 
 ### Cross-Pipeline Contract Rule
 - OpenAPI specs from Architecture phase (`docs/architecture/api/openapi-specs/`) are the **contract** between backend and frontend
 - Frontend `api-hook-generator` generates TypeScript types from these specs
-- If Implementation phase changes any API contract, it MUST update the OpenAPI spec in `docs/architecture/api/openapi-specs/` and flag the change to `frontend-lead`
+- If Implementation phase changes any API contract, it MUST update the OpenAPI spec and flag the change to `frontend-lead`
 - Frontend guardrail `api-contract-check` validates generated TypeScript types against the OpenAPI specs
 
 ## Skill-Agent Mapping
 
-### How Agents Use Skills
-1. Skills are automatically discovered when their description matches the agent's task context
-2. Agents list their relevant skills in their `## Skills` section
-3. Agents invoke `/skill-name` when they need specific domain guidance
-4. Skills are passive knowledge — they inform decisions but don't produce output files
-
-### Cross-Phase Skills (used by ALL agents)
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/decision-logging` | Decision & lifecycle log format, entry limits | All agents |
-| `/context-summary-writing` | Context summary format, 200-line limit, revision history | All design agents |
-| `/lifecycle-events` | Startup, completion, failure protocols | All agents |
-| `/conflict-resolution` | Ownership matrix lookup, escalation format | Wave 2 agents, leads |
-| `/multi-tenancy-patterns` | TenantID, database-per-tenant, NATS subjects, context propagation | All design agents |
-
-### Architecture Phase Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/ddd-decomposition` | Bounded contexts, service boundaries, aggregates | system-decomposer, architecture-lead |
-| `/openapi-spec-design` | OpenAPI 3.1 for API Gateway external endpoints ONLY | api-designer |
-| `/asyncapi-nats-design` | AsyncAPI 2.6, NATS subjects, streams, consumers — PRIMARY contract format | api-designer, infrastructure-architect, sdk-designer, interface-designer |
-| `/aws-infrastructure-design` | EKS, VPC, RDS, ElastiCache, cost estimation | infrastructure-architect, simulated-cto, simulated-sre |
-| `/postgresql-schema-design` | Table template, data types, indexing, naming | database-architect, data-model-designer, simulated-dba |
-| `/security-threat-modeling` | STRIDE per service, risk scoring, mitigations | simulated-security-architect, simulated-security-engineer |
-
-### Detailed Design Phase Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/go-hexagonal-architecture` | Package structure, ports/adapters, DI wiring | component-designer, simulated-senior-developer |
-| `/go-struct-interface-design` | Struct tags, constructors, interface naming, godoc | component-designer, interface-designer |
-| `/go-error-handling-patterns` | AppError hierarchy, wrapping, sentinel errors | sdk-designer, interface-designer, component-designer |
-| `/go-concurrency-patterns` | Worker pools, channels, graceful shutdown | concurrency-designer, sdk-designer |
-| `/postgresql-rls-migration` | Database-per-tenant provisioning, golang-migrate files, zero-downtime | data-model-designer, simulated-dba |
-| `/sdk-library-design` | Functional options, SDK boundaries, init ordering | sdk-designer, component-designer |
-| `/workflow-state-machine-design` | State machine lifecycle, guards, side effects | algorithm-designer, component-designer |
-| `/dto-validation-design` | DTO structs, validation tags, response envelope | interface-designer, api-designer |
-
-### Review & Validation Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/architecture-review-criteria` | Verdict format, blocker classification, risk register | All Wave 3 review agents |
-| `/code-design-review-criteria` | Go idiom checks, testability, DBA criteria | All Wave 4 review agents |
-| `/guardrail-validation` | 10 automated checks with PASS/FAIL criteria | guardrail-validator, leads |
-
-### Frontend Phase Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
-| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton→RED→GREEN→VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
-| `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
-| `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
-| `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
-| `/react-hook-form-zod` | Form setup, Zod schemas, field arrays, validation timing | form-generator |
-| `/redux-toolkit-patterns` | Slice design, selectors, listener middleware, persistence | state-architect |
-| `/react-router-patterns` | Route config, nested layouts, lazy routes, guards | page-generator, ui-architect |
-| `/duckdb-patterns` | DuckDB WASM init, table schemas, batch inserts, sync_metadata | state-architect, page-generator |
-| `/websocket-patterns` | Connection lifecycle, reconnect, heartbeat, event routing | websocket-handler, state-architect |
-| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-spec-generator, frontend-test-generator |
-| `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking, visual regression | frontend-test-generator |
-| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | frontend-test-planner, a11y-auditor, frontend-code-reviewer |
-| `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | frontend-code-reviewer |
-| `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
-| `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
-| `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
-| `/library-sop` | Library SOP: export verification, import rules, hallucination prevention | ALL frontend agents that generate or review code |
+→ Full mapping tables for all phases: [SKILL-AGENT-MAP.md](SKILL-AGENT-MAP.md)
 
 ## Directory Reference
 ```
@@ -338,411 +221,18 @@ docs/adr/                        — Architecture Decision Records
 
 ---
 
-## Detailed Software Design Phase
-
-### Phase Input
-All files in `docs/architecture/` serve as input for this phase. Agents MUST read the architecture outputs before designing components.
-
-Critical input files:
-- `docs/architecture/ARCHITECTURE.md` — Final architecture document
-- `docs/architecture/context/` — All architecture agent summaries
-- `docs/architecture/decomposition/service-map.md` — Service boundaries and ownership
-- `docs/architecture/api/` — API contracts (AsyncAPI for inter-service, OpenAPI for API Gateway only)
-- `docs/architecture/data/schemas/` — Database schema designs
-- `docs/architecture/patterns/pattern-catalog.md` — Applied design patterns
-- `docs/architecture/infrastructure/nats-design.md` — NATS JetStream topology
-
-### Phase Rules (ALL detailed design agents MUST follow)
-
-All rules from the Architecture phase (#1–#12) apply equally to detailed design agents, with these phase-specific additions:
-
-1. **Decision Logging**: Same schema as architecture phase. Append to `docs/detailed-design/decisions/decision-log.jsonl`. Phase field should be one of: `component-design`, `interface-design`, `data-model`, `algorithm`, `concurrency`, `sdk-design`, `coding-guidelines`, `review`.
-
-2. **Context Sharing**: Read `docs/detailed-design/context/` before starting. Write `docs/detailed-design/context/<agent-name>-summary.md` when done.
-
-3. **Architecture Traceability**: Every component, interface, and data model MUST trace back to a specific service in the architecture's service map. Use the format `[traces-to: <service-name>]` in output files.
-
-4. **Go-Specific Requirements**:
-   - All struct/interface definitions must be valid Go syntax
-   - All method signatures must include context.Context as first parameter
-   - All public types must have godoc comments
-   - All error returns must use the project error type hierarchy
-   - No init() functions — use explicit initialization
-   - No global mutable state — use dependency injection
-
-5. **Multi-Tenancy in Every Design**:
-   - Tenant isolation is enforced at the database level (separate database per tenant). Application middleware routes connections based on tenant context from JWT.
-   - Every method that queries data must accept tenant context
-   - Every NATS subject must include tenant segment
-   - Every log line must include tenant_id field
-
-6. **Guardrail Compliance**: The guardrail-validator agent runs automated checks on all outputs. Agents must fix any FAIL results before marking tasks complete.
-
-### Detailed Design Ownership Matrix
-
-| Domain | Owner | Consulted | Notes |
-|---|---|---|---|
-| Go package structure & components | component-designer | interface-designer, sdk-designer | Foundation for all services |
-| Detailed SQL schemas & migrations | data-model-designer | component-designer | Elaborates architecture schemas |
-| Internal SDK libraries | sdk-designer | component-designer, concurrency-designer | Cross-cutting libraries |
-| DTOs, validation, error types | interface-designer | component-designer, data-model-designer | API surface layer |
-| Business logic algorithms | algorithm-designer | component-designer | Workflow, scheduling, routing |
-| Concurrency patterns | concurrency-designer | component-designer, sdk-designer | Worker pools, NATS consumers |
-| Coding guidelines | coding-guidelines-generator | ALL design agents | Reads all designs |
-| Guardrail validation | guardrail-validator | ALL | Automated checks |
-| Final detailed design synthesis | detailed-design-lead | ALL | Only writer of DETAILED-DESIGN.md |
-
-### Detailed Design Directory Reference
-```
-docs/detailed-design/context/          — SHARED: Agent context summaries
-docs/detailed-design/decisions/        — SHARED: Decision log (append-only)
-docs/detailed-design/components/       — component-designer output
-docs/detailed-design/interfaces/       — interface-designer output
-docs/detailed-design/data-models/      — data-model-designer output
-docs/detailed-design/algorithms/       — algorithm-designer output
-docs/detailed-design/concurrency/      — concurrency-designer output
-docs/detailed-design/sdk/              — sdk-designer output
-docs/detailed-design/coding-guidelines/ — coding-guidelines-generator output
-docs/detailed-design/reviews/          — review agent output (Wave 4)
-scripts/guardrails/                    — Guardrail validation scripts
-```
-
----
-
-## Software Implementation Phase
-
-### Phase Input
-All files in `docs/detailed-design/` serve as input for this phase. Agents MUST read the detailed design outputs before generating code.
-
-Critical input files:
-- `docs/detailed-design/DETAILED-DESIGN.md` — Final detailed design document
-- `docs/detailed-design/components/` — Go package structure, structs, interfaces per service
-- `docs/detailed-design/interfaces/` — DTOs, validation rules, error types, middleware
-- `docs/detailed-design/data-models/` — Detailed PostgreSQL schemas, migrations, queries
-- `docs/detailed-design/algorithms/` — Workflow engines, scheduling, routing algorithms
-- `docs/detailed-design/concurrency/` — Worker pools, NATS consumers, race analysis
-- `docs/detailed-design/sdk/` — Internal SDK library designs
-- `docs/detailed-design/coding-guidelines/` — Project coding standards
-
-### Phase Output
-- `src/` — Compilable, tested Go source code
-- `docs/implementation/` — Reports, reviews, coverage data
-
-### Phase Rules (ALL implementation agents MUST follow)
-
-All rules from the Architecture phase (#1–#12) apply equally to implementation agents, with these phase-specific additions:
-
-1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/implementation/decisions/decision-log.jsonl`. Phase field values: `sdk-impl`, `service-impl`, `test-impl`, `refactoring`, `build-config`, `review`.
-
-2. **Context Sharing**: Read `docs/implementation/context/` before starting. Write `docs/implementation/context/<agent-name>-summary.md` when done.
-
-3. **Code Must Compile**: `go build ./...` must pass before any task is marked complete.
-
-4. **Code Must Be Tested**: Every exported function must have at least one test. Target ≥80% coverage per package.
-
-5. **Code Must Be Linted**: `golangci-lint run` must pass with zero errors.
-
-6. **All Code Follows Coding Guidelines**: Adhere to `docs/detailed-design/coding-guidelines/` for naming, error handling, logging, and patterns.
-
-7. **SDK Before Services**: SDK packages (`src/pkg/`) are implemented before services (`src/services/`). Services import SDK packages.
-
-8. **Go-Specific Requirements**:
-   - Every Go file must have a header comment: `// Package <name> <description>`
-   - Every data-bearing struct must include TenantID
-   - Every method doing I/O must take `context.Context` as first parameter
-   - Every error must be wrapped with `fmt.Errorf("<context>: %w", err)` or project error type
-   - No `init()` functions, no global mutable state, no `panic()` in library code
-
-9. **Guardrail Compliance**: Scripts in `scripts/guardrails/implementation/` MUST all pass before the phase is marked complete.
-
-### Implementation Ownership Matrix
-
-| Domain | Owner | Consulted | Notes |
-|---|---|---|---|
-| Work breakdown & task decomposition | implementation-planner | implementation-lead | Dependency graph, parallel groups |
-| Test plan & TDD test contracts | test-planner | implementation-planner, test-spec-generator | Per-service test specs for TDD |
-| SDK library code (`src/pkg/`) | sdk-implementor | code-generator | Foundation for all services |
-| Service skeleton + implementation (`src/services/`) | code-generator | sdk-implementor, test-spec-generator | Two-phase: skeleton then GREEN |
-| TDD test specifications (RED phase) | test-spec-generator | test-planner, code-generator | Failing tests that define behavior |
-| TDD verification (`go test` execution) | implementation-lead | code-generator, test-spec-generator | Runs tests, manages fix loop |
-| DB migration files | migration-generator | code-generator | From detailed schemas |
-| Build config (Dockerfiles, CI, lint) | build-config-generator | code-generator | Cross-service infra |
-| Code quality reviews | code-reviewer | ALL | Read-only review |
-| Refactoring execution | refactoring-agent | code-reviewer, code-generator | Post-review fixes, `src/services/` only (NOT `src/pkg/`) |
-| Documentation (godoc, READMEs, runbooks) | documentation-agent | code-generator, sdk-implementor | Adds comments only, never modifies code logic |
-| Deployment config (docker-compose, NATS seeds, migration runner) | deployment-generator | build-config-generator | Local dev stack, stream provisioning |
-| Final implementation report | implementation-lead | ALL | Only writer of IMPLEMENTATION-REPORT.md |
-
-### Implementation Wave Model
-
-```
-Wave 0 (Planning — parallel):
-  implementation-planner (work breakdown, dependency graph, parallel groups)
-  test-planner (master test plan, per-service TDD test contracts)
-
-Wave 1 (Foundations — parallel):
-  sdk-implementor, migration-generator, build-config-generator, deployment-generator
-
-Wave 1.5 (SDK Verification Gate):
-  implementation-lead runs: go test ./pkg/... -v -count=1 -race
-
-Wave 2 (Per-Service TDD — parallel across groups, sequential within TDD cycle):
-  For each service (grouped by dependency):
-    A. code-generator (SKELETON) → compiles but stubs return nil/error
-    B. test-spec-generator (RED)  → compilable tests that FAIL against stubs
-    C. code-generator (GREEN)     → real implementations to PASS tests
-    D. implementation-lead (VERIFY) → go test ./services/<svc>/... -race
-    E. if FAIL → code-generator fixes (max 2 retries), else → flag BLOCKED & continue
-
-Wave 3 (Quality — parallel):
-  code-reviewer, refactoring-agent, documentation-agent
-
-Wave 4 (Guardrails — automated, all parallel):
-  import-path-check, gosum-check, compile-check, lint-check, test-check,
-  coverage-check, security-scan, secret-scan, license-check, migration-check,
-  migration-collision-check, docker-build-check, nats-streams-check, dev-mode-check
-
-Wave 5 (Human Reviews — parallel):
-  simulated-senior-engineer, simulated-security-reviewer,
-  simulated-qa-engineer, simulated-devops-reviewer
-
-Wave 6 (Resolution):
-  implementation-lead resolves failures, re-runs guardrails, writes report
-  NOTE: If blocked_services is non-empty, report is marked NOT READY FOR SIGN-OFF
-```
-
-### Implementation Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/tdd-patterns` | TDD cycle, skeleton→RED→GREEN→VERIFY, fix loop, assertion-first | test-spec-generator, code-generator, implementation-lead |
-| `/go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown | code-generator, sdk-implementor |
-| `/nats-patterns` | NATS JetStream pub/sub, request-reply, KV, tenant subjects | sdk-implementor, code-generator |
-| `/testing-patterns` | Table-driven tests, testcontainers, mocks, httptest | test-spec-generator, simulated-qa-engineer |
-| `/error-handling` | Error wrapping, AppError, sentinel errors, error catalog | sdk-implementor, code-generator |
-| `/postgres-patterns` | Repository pattern, tenant-aware connections, transactions, migrations | code-generator, migration-generator |
-| `/auth-middleware` | Cognito JWT, JWKS caching, OPA integration, tenant extraction | sdk-implementor, code-generator |
-| `/go-module-paths` | Go module import path derivation from go.mod | code-generator, sdk-implementor, build-config-generator |
-| `/dev-mode-patterns` | Dev-mode fallbacks for Cognito, encryption, SMTP, OTel | code-generator, deployment-generator |
-| `/cross-service-migration-coordination` | Table name collisions, per-service migration tracking | migration-generator, deployment-generator |
-
-### Implementation Directory Reference
-```
-src/pkg/                                — SDK libraries (shared across services)
-src/services/<service-name>/            — Microservice source code (+ TDD test files)
-docs/implementation/plan/               — implementation-planner outputs (work breakdown, parallel groups)
-docs/implementation/test-plan/          — test-planner outputs (master plan, per-service TDD contracts)
-docs/implementation/test-plan/per-service/ — Per-service TDD test contracts
-docs/implementation/context/            — SHARED: Agent context summaries
-docs/implementation/decisions/          — SHARED: Decision log (append-only)
-docs/implementation/reviews/            — Review outputs (code review, human reviews, guardrails)
-docs/implementation/coverage/           — Test coverage reports
-docs/implementation/IMPLEMENTATION-REPORT.md — Final synthesis document
-scripts/guardrails/implementation/      — Implementation phase guardrail scripts
-scripts/docker/                         — Docker support scripts (NATS seed, migration runner)
-docker-compose.yml                      — Local development stack (generated by deployment-generator)
-```
-
----
-
-## Software Testing Phase
-
-### Phase Input
-All files in `src/` (Go source code), `docs/detailed-design/` (designs to test against), `docs/requirements/` (requirements for traceability), and `docs/implementation/` (implementation reports) serve as input for this phase.
-
-Critical input files:
-- `docs/implementation/IMPLEMENTATION-REPORT.md` — Implementation completion report (includes TDD metrics per service)
-- `docs/implementation/test-plan/master-test-plan.md` — Master test plan (written by test-planner in Implementation Wave 0)
-- `docs/implementation/test-plan/traceability-matrix.md` — Requirement-to-test mapping
-- `docs/implementation/test-plan/risk-assessment.md` — Risk scores per service
-- `src/pkg/` and `src/services/` — Go source code to test (includes TDD tests from implementation)
-- `docs/requirements/platform-foundation/` — Requirements for traceability
-- `docs/detailed-design/coding-guidelines/` — Testing guidelines
-- `docs/architecture/reviews/slo-definitions.md` — SLO targets for performance tests
-
-### Phase Output
-- Test code in `src/tests/` and per-service test directories
-- Reports and analysis in `docs/testing/`
-- `docs/testing/TESTING-REPORT.md` — Final synthesis with release readiness verdict
-
-### Phase Rules (ALL testing agents MUST follow)
-
-All rules from the Architecture phase (#1–#12) apply equally to testing agents, with these phase-specific additions:
-
-1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/testing/decisions/decision-log.jsonl`. Phase field values: `test-planning`, `unit-test`, `integration-test`, `e2e-test`, `performance-test`, `security-test`, `contract-test`, `test-data`, `mutation-test`, `defect-analysis`, `review`.
-
-2. **Context Sharing**: Read `docs/testing/context/` before starting. Write `docs/testing/context/<agent-name>-summary.md` when done.
-
-3. **Defect Logging**: All test failures MUST be logged to `docs/testing/defects/defect-log.jsonl` with schema:
-   ```json
-   {"id":"<DEF-NNN>","timestamp":"<ISO>","found_by":"<agent>","severity":"critical|high|medium|low","priority":"P0|P1|P2|P3","category":"functional|performance|security|data|concurrency|integration","service":"<service>","title":"<short>","description":"<detail>","steps_to_reproduce":"<steps>","expected":"<expected>","actual":"<actual>","root_cause":"<cause>","suggested_fix":"<fix>","status":"open|in-progress|fixed|verified|wont-fix","test_level":"unit|integration|e2e|performance|security"}
-   ```
-
-4. **Test Naming**: `Test<Function>_<Scenario>_<Expected>` (e.g., `TestCreateUser_DuplicateEmail_ReturnsConflict`)
-
-5. **Table-Driven Tests REQUIRED**: For any function with >2 test cases, use table-driven tests with `t.Run` subtests.
-
-6. **Test Independence**: Every test must be independent — no shared mutable state between tests. Every integration test must clean up its own data (`t.Cleanup` / `defer` teardown).
-
-7. **Race Detection**: All tests MUST pass with `-race` flag enabled.
-
-8. **Multi-Tenant Isolation**: Must be explicitly tested in every service. Tenant A data must never be accessible with Tenant B context.
-
-9. **Performance Thresholds**: Performance tests must define pass/fail thresholds (SLO-based), not just measure.
-
-10. **Flaky Tests Are BUGS**: Quarantine immediately. Do not merge flaky tests. Fix within 24h equivalent.
-
-11. **Build Tags**: Integration tests use `//go:build integration`, E2E tests use `//go:build e2e`, security tests use `//go:build security`, contract tests use `//go:build contract`.
-
-12. **Coverage Targets**: ≥85% branch coverage per package (WARN below 85%, BLOCK below 70%). ≥70% mutation score on critical business logic.
-
-### Testing Ownership Matrix
-
-**NOTE**: test-planner runs in Implementation Phase Wave 0, NOT in this phase. Its outputs are read from `docs/implementation/test-plan/`.
-
-| Domain | Owner | Consulted | Notes |
-|---|---|---|---|
-| Unit test gap-filling (85%+ coverage) | unit-test-agent | test-data-agent | Enhances TDD tests from implementation |
-| Cross-service integration tests | integration-test-agent | test-data-agent | Testcontainers, tenant isolation verification |
-| E2E tests | e2e-test-agent | test-data-agent | Multi-service user journeys |
-| Performance tests | performance-test-agent | testing-lead | k6 scripts, benchmarks |
-| Security tests | security-test-agent | testing-lead | DAST, fuzzing, auth bypass |
-| Contract tests | contract-test-agent | testing-lead | Pact, event schemas |
-| Test data & factories | test-data-agent | ALL test agents | Factory functions, fixtures |
-| Mutation testing | mutation-test-agent | unit-test-agent | Critical logic mutation score |
-| Defect analysis | defect-analyzer | ALL test agents | Failure classification |
-| Final test report | testing-lead | ALL | Only writer of TESTING-REPORT.md |
-
-### Testing Wave Model
-
-```
-NOTE: test-planner already ran in Implementation Wave 0.
-      TDD tests (60-70% coverage) already exist from Implementation Wave 2.
-      This phase focuses on cross-cutting concerns and coverage gap-filling.
-
-Wave 1 (Test Infrastructure — parallel):
-  ├── test-data-agent          → Factory functions, fixtures, seed data generators
-  └── contract-test-agent      → Pact consumer/provider tests, event schema contracts
-
-Wave 2 (Cross-Cutting Test Generation — parallel):
-  ├── unit-test-agent          → Fill coverage gaps to reach 85%+ (reads existing TDD tests first)
-  ├── integration-test-agent   → Cross-service integration tests (DB, NATS, cache)
-  ├── e2e-test-agent           → End-to-end user journey tests
-  ├── performance-test-agent   → k6 load scripts, benchmarks, stress test configs
-  └── security-test-agent      → ZAP automation, fuzz inputs, auth bypass tests
-
-Wave 3 (Advanced Analysis — parallel):
-  ├── mutation-test-agent      → Mutation testing on critical business logic
-  └── defect-analyzer          → Analyze failures from Wave 2, classify, suggest fixes
-
-Wave 4 (Guardrails — automated, all parallel):
-  unit-test-gate, coverage-gate, integration-test-gate, contract-test-gate,
-  performance-gate, security-scan-gate, fuzz-gate, goroutine-leak-gate,
-  flaky-detector, tenant-isolation-gate, migration-test-gate,
-  mutation-score-gate, traceability-gate
-
-Wave 5 (Human Reviews — parallel):
-  simulated-qa-manager, simulated-performance-engineer,
-  simulated-security-tester, simulated-uat-stakeholder, simulated-sdet-lead
-
-Wave 6 (Resolution):
-  testing-lead resolves failures, re-runs guardrails, writes TESTING-REPORT.md
-```
-
-### Testing Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/table-driven-tests` | Go table-driven test patterns, subtests, naming | unit-test-agent, integration-test-agent |
-| `/testcontainers-setup` | PostgreSQL, NATS, Redis testcontainers lifecycle | integration-test-agent, e2e-test-agent |
-| `/mock-patterns` | gomock usage, custom matchers, mock vs fake vs stub | unit-test-agent, contract-test-agent |
-| `/k6-load-tests` | k6 script patterns, ramping VUs, thresholds, tenant-scoped load | performance-test-agent |
-| `/pact-contracts` | Pact consumer/provider tests, broker integration, versioning | contract-test-agent |
-| `/e2e-patterns` | Multi-service E2E orchestration, API chaining, cleanup | e2e-test-agent |
-| `/fuzz-patterns` | Go native fuzzing, corpus management, crash triage | security-test-agent, unit-test-agent |
-
-### Testing Directory Reference
-```
-docs/testing/context/                    — SHARED: Agent context summaries
-docs/testing/decisions/                  — SHARED: Decision log (append-only)
-docs/testing/test-plan/                  — Test strategy, traceability, risk assessment
-docs/testing/test-cases/                 — Test case specs per level (unit/integration/e2e/perf/security/contract)
-docs/testing/test-data/                  — Factory specs, fixture definitions, seed data
-docs/testing/test-results/               — Coverage, performance baselines, mutation reports, security reports
-docs/testing/defects/                    — Defect log and analysis
-docs/testing/reviews/                    — Human review outputs and guardrail report
-docs/testing/TESTING-REPORT.md           — Final synthesis (testing-lead only)
-src/tests/                               — Shared test infrastructure code
-scripts/guardrails/testing/              — Testing phase guardrail scripts
-```
-
----
-
-## Frontend Development Phase
-
-### Project Context — Frontend
-Multi-tenant SaaS frontend built on:
-- **Framework**: React 18+ with TypeScript (strict mode)
-- **Build**: Vite
-- **Styling**: Tailwind CSS with `mdt-` prefix + Class Variance Authority (CVA)
-- **Component Library**: `motadata-react-library` (custom, Radix UI based, 40+ components) — **READ-ONLY**
-  - Source: Local at `lib/motadata-react-library/` (not hosted remotely)
-  - Install: `npm install` resolves via `"motadata-react-library": "file:lib/motadata-react-library"` in package.json
-  - Component knowledge: Read Storybook stories (`.stories.tsx`) and source files from `lib/motadata-react-library/src/`
-- **State (Client)**: Redux Toolkit (UI state only — no server data)
-- **State (Server)**: TanStack Query v5 (simple CRUD)
-- **Local Analytics DB**: DuckDB WASM (listing pages — client-side sort/filter/search)
-- **Real-time**: Native WebSocket API → SyncManager → DuckDB
-- **Forms**: React Hook Form + Zod
-- **Routing**: React Router v7
-- **i18n**: react-i18next (English + Hindi)
-- **Testing**: Vitest + React Testing Library (unit), Playwright (E2E)
-- **Class Merging**: clsx + tailwind-merge via library's `cn()`
-
-### Frontend Tech Stack Constraints (Non-Negotiable)
-- `motadata-react-library` (`lib/motadata-react-library/`) is READ-ONLY — agents NEVER modify it
-- All Tailwind classes use `mdt-` prefix
-- All components use `forwardRef` + `displayName`
-- All class merging via `cn()` — no string interpolation
-- All styling variants via CVA — no inline conditional classes
-- Semantic color tokens only — no hardcoded hex/hsl values
-- Dark and light mode support required on all components
-- WCAG 2.1 AA accessibility compliance required
-- No hardcoded user-facing strings — all text through i18n
-- Runtime dependencies must have MIT/Apache-2.0/BSD/ISC/0BSD license
-
-### Data Layer Discipline (Non-Negotiable)
-
-| Data Type | Storage Layer | Rule |
-|---|---|---|
-| Listing pages (50+ records) | DuckDB WASM | Client-side sort/filter/search, no API calls |
-| Simple CRUD | TanStack Query v5 | Cache + mutations, write-through to server |
-| Real-time updates | WebSocket → SyncManager → DuckDB | Server pushes diffs, DuckDB applies delta |
-| UI state (filters, selections, sidebar) | Redux Toolkit | No server data in Redux — ever |
-| Auth tokens | Memory + HttpOnly cookie | Never in DuckDB, never in Redux, never in localStorage |
-
-Violating this separation is a code review **BLOCKER**.
-
-### Phase Input
-Frontend agents READ from backend outputs but never write to backend directories:
-- `docs/requirements/` — User stories with acceptance criteria and test scenarios
-- `docs/architecture/api/openapi-specs/` — Backend OpenAPI specs for TypeScript type generation
-- `docs/architecture/api/contracts.md` — Error contracts for error handling UI patterns
-- `docs/architecture/context/api-summary.md` — Auth design for login flow, token management
-- `docs/architecture/decomposition/entity-relationship.md` — Entity models for TypeScript types
-- Figma link (optional) — Design specs via Figma MCP tools
-
-### Phase Output
-- `src/frontend/` — React source code (components, pages, hooks, services, store)
-- `e2e/` — Playwright E2E tests
-- `docs/frontend/` — Context summaries, decisions, reviews, reports
-- `docs/frontend/FRONTEND-REPORT.md` — Final synthesis (frontend-lead only)
-
-### Phase Rules (ALL frontend agents MUST follow)
-
-All rules from the Architecture phase (#1–#12) apply equally to frontend agents, with these phase-specific additions:
-
-1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/frontend/decisions/decision-log.jsonl`. Phase field values: `ui-architecture`, `design-analysis`, `theme`, `api-integration`, `state-design`, `i18n`, `build-config`, `component-impl`, `page-impl`, `form-impl`, `websocket`, `testing`, `review`.
-
-2. **Context Sharing**: Read `docs/frontend/context/` before starting. Write `docs/frontend/context/<agent-name>-summary.md` when done.
+## Phase-Specific References
+
+Each phase has its own detailed document with phase input/output, rules, ownership matrix, wave model, skills, and directory reference.
+
+| Phase | Document |
+|---|---|
+| Detailed Software Design | [phases/DETAILED-DESIGN-PHASE.md](phases/DETAILED-DESIGN-PHASE.md) |
+| Software Implementation (with TDD) | [phases/IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md) |
+| Cross-Cutting Software Testing | [phases/TESTING-PHASE.md](phases/TESTING-PHASE.md) |
+| Frontend Development | [phases/FRONTEND-PHASE.md](phases/FRONTEND-PHASE.md) |
+| Feedback & Self-Learning | [phases/FEEDBACK-PHASE.md](phases/FEEDBACK-PHASE.md) |
+| Deployment | [phases/DEPLOYMENT-PHASE.md](phases/DEPLOYMENT-PHASE.md) |
 
 3. **Library First**: Always check `motadata-react-library` components before creating new ones. Use library components wherever possible. Never duplicate library functionality.
 
@@ -1058,3 +548,5 @@ Wave 4 (Learning & Evolution — end of pipeline):
   guardrail-candidates/<guardrail>.json      — Guardrails identified as needed
 scripts/feedback/                            — Feedback pipeline scripts
 ```
+All phase documents inherit rules #1–#12 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
+All phase documents inherit rules #1–#12 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).

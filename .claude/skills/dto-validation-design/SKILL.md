@@ -2,7 +2,7 @@
 name: dto-validation-design
 description: >
   Guides design of request/response DTOs, field-level and cross-field validation,
-  and input sanitization for Go 1.22+ APIs in a multi-tenant platform. DTOs serve
+  and input sanitization for Go 1.26+ APIs in a multi-tenant platform. DTOs serve
   two roles: HTTP request/response types for the API Gateway's external endpoints,
   and NATS message payloads for inter-service communication. Covers
   go-playground/validator struct tags (required, min, max, oneof, uuid), custom

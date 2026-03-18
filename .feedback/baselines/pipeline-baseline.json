@@ -1,0 +1,116 @@
+{
+  "version": 2,
+  "updated_at": "2026-03-18T17:30:00Z",
+  "run_id": "feedback-run-2",
+  "pipeline_quality": {
+    "baseline_mean_quality": 0.87,
+    "baseline_median_quality": 0.88,
+    "baseline_min_quality": 0.35,
+    "baseline_max_quality": 1.0,
+    "total_agents": 41,
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z",
+    "trend": "improving",
+    "history": [
+      {
+        "run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+        "mean_quality": 0.883,
+        "total_agents": 10,
+        "phases_covered": ["architecture"],
+        "date": "2026-03-11T09:48:43Z"
+      },
+      {
+        "run_id": "feedback-run-2",
+        "mean_quality": 0.87,
+        "total_agents": 41,
+        "phases_covered": ["architecture", "detailed-design", "implementation", "testing", "frontend"],
+        "date": "2026-03-18T17:30:00Z"
+      }
+    ]
+  },
+  "coverage": {
+    "baseline_statement_coverage_pct": 81.8,
+    "baseline_mutation_score_pct": 100.0,
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z",
+    "source": "docs/testing/test-results/coverage/unit-coverage-report.txt",
+    "notes": "Statement coverage 81.8% from unit test run. Branch coverage unverifiable (no Go runtime). Mutation score 100% post-fix (6 critical packages, 45 new mutation-killing tests added).",
+    "history": [
+      {
+        "run_id": "feedback-run-2",
+        "statement_coverage_pct": 81.8,
+        "mutation_score_pct": 100.0,
+        "date": "2026-03-18T14:30:00Z"
+      }
+    ]
+  },
+  "defect_counts": {
+    "baseline_total_defects": 16,
+    "baseline_critical": 0,
+    "baseline_high": 5,
+    "baseline_medium": 7,
+    "baseline_low": 4,
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z",
+    "notes": "DEF-001 downgraded from CRITICAL to FALSE POSITIVE by testing-lead (TL-001). DEF-007 confirmed LOW. 16 total defects across implementation and testing phases.",
+    "history": [
+      {
+        "run_id": "feedback-run-2",
+        "total": 16,
+        "critical": 0,
+        "high": 5,
+        "medium": 7,
+        "low": 4,
+        "date": "2026-03-18T14:30:00Z"
+      }
+    ]
+  },
+  "test_counts": {
+    "baseline_total_tests": 411,
+    "by_type": {
+      "unit": 145,
+      "integration": 58,
+      "contract": 71,
+      "security": 34,
+      "fuzz": 9,
+      "mutation": 45,
+      "benchmark": 19,
+      "e2e": 25,
+      "k6_scripts": 5
+    },
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z",
+    "history": [
+      {
+        "run_id": "feedback-run-2",
+        "total": 411,
+        "date": "2026-03-18T14:45:00Z"
+      }
+    ]
+  },
+  "event_driven_compliance": {
+    "baseline_percentage": 100.0,
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z",
+    "target": 100.0,
+    "status": "PASS",
+    "evidence": "SDET-002 decision log confirms no HTTP between services. All inter-service communication verified via NATS JetStream. E2E HTTP patterns confined to API Gateway external boundary only.",
+    "history": [
+      {
+        "run_id": "feedback-run-2",
+        "percentage": 100.0,
+        "date": "2026-03-18T17:30:00Z"
+      }
+    ]
+  },
+  "pipeline_health": {
+    "release_verdict": "CONDITIONAL",
+    "total_retries": 5,
+    "total_failures": 1,
+    "agents_degraded": 1,
+    "guardrail_pass_rate": 0.89,
+    "systemic_issues": 3,
+    "baseline_run": "feedback-run-2",
+    "last_updated": "2026-03-18T17:30:00Z"
+  }
+}

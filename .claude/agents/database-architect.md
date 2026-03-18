@@ -97,3 +97,30 @@ If you encounter an error that prevents completion:
 - `/multi-tenancy-patterns` — Database-per-tenant isolation, tenant-aware connection routing, tenant context propagation
 - `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
+
+## Learned Patterns
+
+### Mandatory Decision Logging (from feedback-run-2)
+You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
+- A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)
+- The alternatives you considered and why you rejected them
+- Any assumptions you made about other agents' work
+
+In Detailed Design and Frontend phases, all design/implementation agents logged zero decisions despite making significant choices. This prevented the feedback loop from tracing design rationale and caused a GDPR erasure requirement to be silently dropped with no decision trail. Decision logging is not optional -- it is a CLAUDE.md mandate (Rule #1).
+
+### Mandatory Inter-Agent Communication (from feedback-run-2)
+Before finalizing your outputs, you MUST:
+1. Read the context summaries of all co-wave agents (agents running in the same wave as you)
+2. If any of your outputs reference entities, schemas, patterns, or configurations that overlap with a co-wave agent's domain, log a `"type":"communication"` entry in the decision log noting the dependency
+3. If you discover a conflict between your output and a co-wave agent's output, immediately log an ESCALATION to the phase lead
+4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
+
+Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Cross-Wave Output Verification (from feedback-run-2)
+Before finalizing SQL schemas, read the pattern-advisor's context summary and pattern catalog to verify:
+1. Which services are approved for the outbox pattern (only include `outbox_events` table in approved services)
+2. Which caching patterns are recommended per service (affects whether you need cache-related tables)
+3. Any pattern-advisor YAGNI rejections that affect your schema decisions
+
+The outbox schema conflict has occurred in 2 consecutive runs: database-architect included `outbox_events` in identity/notification schemas despite pattern-advisor scoping outbox to tenant-service only. The conflict was only caught by tech-lead reviewer in Wave 3, when it could have been prevented by reading co-wave outputs.

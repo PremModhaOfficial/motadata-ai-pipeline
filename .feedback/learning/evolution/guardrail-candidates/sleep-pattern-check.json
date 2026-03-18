@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "sleep-pattern-check",
+  "description": "Scans test files for time.Sleep patterns that introduce non-deterministic timing dependencies, which cause CI flakiness under load.",
+  "rationale": "time.Sleep(2s) at jetstream_integration_test.go:478 and time.Sleep(5s) at line 532 were independently flagged by SDET review (SDET-003) and testing retrospective as HIGH flakiness risk. Automated detection prevents recurrence.",
+  "source_evidence": ["testing-retro: time.Sleep patterns in integration tests", "SDET-001: flaky sleep patterns identified", "sdet-lead event: flaky_pattern_identified"],
+  "confidence": "high",
+  "check_logic": "grep -rn 'time\\.Sleep' --include='*_test.go' src/ e2e/ | grep -v '// sleep-ok' | count matches. The '// sleep-ok' comment allows intentional sleeps to be whitelisted.",
+  "pass_criteria": "Zero time.Sleep calls in test files without a '// sleep-ok' whitelist comment",
+  "fail_criteria": "Any time.Sleep found in test files without whitelist comment. Output: file path, line number, sleep duration",
+  "phase": "testing",
+  "run_id": "feedback-run-2"
+}

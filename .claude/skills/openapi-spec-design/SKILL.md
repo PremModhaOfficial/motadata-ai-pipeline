@@ -6,7 +6,7 @@ description: >
   schema, error response format with RFC 7807 problem details, multi-tenant
   header propagation (X-Tenant-ID), AWS Cognito JWT bearer security scheme,
   URL path versioning (/v1/), rate limit response headers, and reusable
-  component schemas. Targets Go 1.22+ services behind AWS ALB + Kubernetes
+  component schemas. Targets Go 1.26+ services behind AWS ALB + Kubernetes
   Ingress on EKS with PostgreSQL 16. Keywords: OpenAPI, REST API, Swagger,
   response envelope, pagination, cursor, JWT, Cognito, rate limiting,
   multi-tenant, error handling, API versioning, YAML spec.

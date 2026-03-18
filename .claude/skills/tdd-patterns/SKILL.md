@@ -1,6 +1,6 @@
 ---
 name: tdd-patterns
-description: Go Test-Driven Development patterns for the multi-agent implementation pipeline. Covers the skeleton→failing-test→implementation→verify cycle, interface-driven test design, assertion-first test writing, stub patterns, mock-based TDD, table-driven TDD, fix-loop patterns, and RED/GREEN/REFACTOR workflow in Go 1.22+. Keywords: TDD, test-driven, red-green-refactor, skeleton, stub, failing test, test-first, specification test, behavior test.
+description: Go Test-Driven Development patterns for the multi-agent implementation pipeline. Covers the skeleton→failing-test→implementation→verify cycle, interface-driven test design, assertion-first test writing, stub patterns, mock-based TDD, table-driven TDD, fix-loop patterns, and RED/GREEN/REFACTOR workflow in Go 1.26+. Keywords: TDD, test-driven, red-green-refactor, skeleton, stub, failing test, test-first, specification test, behavior test.
 ---
 
 # Go TDD Patterns for Multi-Agent Implementation

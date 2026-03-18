@@ -8,7 +8,7 @@ description: >
   race condition prevention (mutex vs channel decision framework),
   sync.Pool for high-allocation paths, goroutine leak prevention,
   bounded concurrency with semaphore pattern, and testing concurrent
-  code with -race flag and t.Parallel(). Targets Go 1.22+.
+  code with -race flag and t.Parallel(). Targets Go 1.26+.
   Keywords: goroutine, errgroup, channel, mutex, context, shutdown,
   worker pool, fan-out, semaphore, race detector, NATS, concurrency.
 ---
@@ -65,7 +65,7 @@ func RunPool(
     g.SetLimit(concurrency)
 
     for job := range jobs {
-        j := job // capture for closure (Go <1.22 safety)
+        j := job // capture for closure (Go <1.26 safety)
         g.Go(func() error {
             if err := handler(ctx, j); err != nil {
                 logger.Error("job failed",

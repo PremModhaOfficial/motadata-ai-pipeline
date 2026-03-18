@@ -1,0 +1,19 @@
+# Prometheus configuration — Dev profile
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Enable remote write receiver for OTel Collector
+# (Prometheus 2.x+ with --web.enable-remote-write-receiver flag)
+
+scrape_configs:
+  # Scrape Prometheus itself
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Scrape NATS monitoring endpoint
+  - job_name: nats
+    static_configs:
+      - targets: ["nats:8222"]
+    metrics_path: /metrics

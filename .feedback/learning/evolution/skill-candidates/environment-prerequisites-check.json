@@ -1,0 +1,16 @@
+{
+  "skill_name": "environment-prerequisites-check",
+  "description": "Guides phase leads to verify runtime tool availability at phase start: Go compiler, Node.js/npm, gcc, golangci-lint, gosec, and phase-specific tools. Provides a checklist and remediation guidance for missing tools.",
+  "rationale": "Missing runtimes caused cascading guardrail failures across 4 phases: Go runtime missing in implementation/testing (race detector deferred, fuzz/flaky guardrails failed), Node.js missing in frontend (11 guardrails skipped, 100% skip rate), gcc missing in implementation (CGO disabled). Without runtime availability, quality gates produce zero signal.",
+  "source_evidence": ["impl-retro: environment-limitation pattern", "testing-retro: Go runtime not installed", "frontend-retro: Node.js not installed blocking 11 guardrails", "arch-retro: no guardrail scripts existed"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "Go Phase Prerequisites (go, gcc, golangci-lint, gosec, go-mutesting)",
+    "Frontend Phase Prerequisites (node, npm, tsc, vitest, playwright)",
+    "Verification Script Template",
+    "Missing Tool Impact Matrix (which guardrails are affected)",
+    "Remediation Guidance (install commands per platform)"
+  ],
+  "primary_users": ["implementation-lead", "testing-lead", "frontend-lead"],
+  "run_id": "feedback-run-2"
+}

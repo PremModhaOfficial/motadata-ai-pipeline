@@ -2,7 +2,7 @@
 name: workflow-state-machine-design
 description: >
   Guides design of workflow engines and finite state machines for entity
-  lifecycles in Go 1.22+ multi-tenant systems. Covers state definitions,
+  lifecycles in Go 1.26+ multi-tenant systems. Covers state definitions,
   transition guards, side effects (notifications, timer/deadline updates,
   NATS JetStream events), table-driven versus state pattern implementation,
   tenant-configurable workflow definitions stored in PostgreSQL 16, and
