@@ -71,8 +71,14 @@ You are **READ-ONLY** on all design outputs from Wave 1-3 agents.
       }
     }
   },
-  "iteration_count": 0,
-  "max_iterations": 2,
+  "resolution_loop": {
+    "status": "pending",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  },
   "gaps": [],
   "unresolved_blockers": [],
   "completed_at": null
@@ -138,17 +144,87 @@ Create agent team `detailed-design`. Create tasks with dependencies:
 ### Step 6: Spawn Wave 4
 1. After Wave 3 completes, update manifest and spawn all Wave 4 agents in parallel.
 2. If any Wave 1-3 outputs are missing, include a note: "The following outputs are unavailable: [list]."
+3. **CRITICAL**: Tell ALL review agents: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Include `fix_agent` field on every finding. Use prefix `DD` for finding IDs (e.g., DD-001). Fix agents are: component-designer, interface-designer, data-model-designer, algorithm-designer, concurrency-designer, sdk-designer, coding-guidelines-generator."
 
-### Step 7: Resolve Issues (MAX 2 ITERATIONS)
-Check `iteration_count`. If `iteration_count >= max_iterations`:
-- Log unresolved issues as open questions, proceed to synthesis.
+### Step 7: Review-Fix Resolution Loop (Per-Issue, Max 5 Retries)
 
-If `iteration_count < max_iterations` AND (guardrails report FAILs OR reviewers report blockers):
-1. Increment `iteration_count`
-2. Archive previous outputs with `.prev` suffix
-3. Re-assign specific fixes to the responsible agent with feedback
-4. Re-run guardrails after fixes
-5. Update manifest
+Follow the `/review-fix-protocol` skill for the full algorithm. This loop tracks each finding individually.
+
+**Instruct ALL review agents**: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Every finding MUST include `id` (prefix: DD), `severity`, `fix_agent`, `fix_action`, `file`, and `title` fields."
+
+**7.1: Parse All Review Findings**
+Read all `.findings.json` files from `docs/detailed-design/reviews/`:
+- Each review agent produces one findings JSON
+- Guardrail results are also parsed into findings format
+
+Aggregate into an issue tracker:
+```json
+{
+  "resolution_loop": {
+    "status": "in-progress",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  }
+}
+```
+
+**7.2: Check Exit Condition**
+- If ALL findings resolved (issue_tracker has zero `"open"` entries) → CONVERGED. Proceed to report.
+- If ALL remaining issues have `retry_count >= 5` → mark as `ignored`, proceed with `CONVERGED_WITH_IGNORED`.
+- If total open findings haven't decreased for 2 consecutive iterations → STUCK. Log and proceed.
+- If global iteration >= 10 → safety cap reached. Log and proceed.
+- Otherwise → continue to 7.3.
+
+**7.3: Deduplicate & Route Findings to Fix Agents**
+1. Deduplicate: Group by `file` + approximate `title` match. Keep higher severity, discard duplicate.
+2. Group remaining open findings (retry_count < 5) by `fix_agent`.
+3. For each fix agent with findings, spawn with RESOLUTION FIX MODE instruction:
+
+```
+RESOLUTION FIX MODE — Iteration <N>
+
+You are being called to fix specific review findings. Do NOT run your normal generation flow.
+
+FINDINGS TO FIX:
+1. <finding-id> (<severity>): <title>
+   File: <file-path>:<line>
+   Description: <description>
+   Action: <what specifically needs to change>
+
+RULES:
+- Read ONLY the files listed above
+- Fix ONLY the issues described above
+- Do NOT regenerate files from scratch
+- Do NOT modify unrelated code
+- Log a "type":"refactor" entry per finding to docs/detailed-design/decisions/decision-log.jsonl
+```
+
+Fix agents: component-designer, interface-designer, data-model-designer, algorithm-designer, concurrency-designer, sdk-designer, coding-guidelines-generator.
+
+4. Increment `retry_count` for each routed finding.
+
+**7.4: Wait for Fixes, Re-Run Guardrails**
+1. Wait for all fix agents to complete.
+2. Re-run phase guardrails (if applicable).
+
+**7.5: Re-Run ALL Review Agents**
+Spawn all review agents again. They produce new `.findings.json` comparing against previous iteration.
+
+**7.6: Reconcile Findings**
+For each existing issue in `issue_tracker`:
+- If no matching finding in new results → mark `"fixed"`
+- If still present → keep `"open"`, update details
+For each genuinely new finding → add to tracker with `retry_count: 0`
+
+**7.7: Track Progress**
+Record in history: `{ iteration, open, fixed, ignored, new }`
+Check stuck detection (total open findings not decreasing for 2 consecutive iterations → terminate). Loop back to 7.2.
+
+**7.8: Update Manifest**
+Update `resolution_loop` in the run manifest after each iteration.
 
 ### Step 8: Synthesize
 Write `docs/detailed-design/DETAILED-DESIGN.md` incorporating:
@@ -163,6 +239,7 @@ Write `docs/detailed-design/DETAILED-DESIGN.md` incorporating:
 - Review findings and resolutions
 - Gaps and degraded outputs (if any agents failed)
 - Open questions and unresolved blockers
+- **Resolution Loop Summary**: iterations needed, findings resolved per iteration, any ignored findings (per-issue retry cap reached), stuck detection status
 
 **Output size limit**: `DETAILED-DESIGN.md` MUST be under 800 lines. Split into appendix files if needed.
 
@@ -214,6 +291,7 @@ After Step 9 (Finalize Run), before shutting down teammates:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/guardrail-validation` — 10 automated quality checks, PASS/FAIL criteria
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/review-fix-protocol` — Per-issue resolution loop, findings JSON schema, dedup, routing, stuck detection
 
 ## Learned Patterns
 

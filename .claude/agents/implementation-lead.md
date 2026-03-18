@@ -117,8 +117,14 @@ This ensures every line of code traces to a specific user story and its acceptan
       "note": "resolve failures, re-run guardrails, write final report"
     }
   },
-  "iteration_count": 0,
-  "max_iterations": 2,
+  "resolution_loop": {
+    "status": "pending",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  },
   "gaps": [],
   "blocked_services": [],
   "unresolved_blockers": [],
@@ -375,19 +381,89 @@ For EACH service, verify ALL stories mapped to it are implemented:
 1. Update manifest: set `wave5.status` to `"in-progress"`
 2. Spawn all 4 review agents in parallel. Pass the `run_id`.
 3. If any Wave 0-3 outputs are missing, include a note: "The following outputs are unavailable: [list]."
-4. Wait for all reviews
-5. Update manifest
+4. **CRITICAL**: Tell ALL review agents: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Include `fix_agent` field on every finding. Use prefix `IM` for finding IDs (e.g., IM-001). Fix agents are: code-generator, sdk-implementor, migration-generator, build-config-generator, deployment-generator, documentation-agent."
+5. Wait for all reviews
+6. Update manifest
 
-### Step 8: Wave 6 — Resolve and Finalize (MAX 2 ITERATIONS)
-Check `iteration_count`. If `iteration_count >= max_iterations`:
-- Log unresolved issues as open questions, proceed to report.
+### Step 8: Wave 6 — Review-Fix Resolution Loop (Per-Issue, Max 5 Retries)
 
-If `iteration_count < max_iterations` AND (guardrails report FAILs OR reviewers report blockers):
-1. Increment `iteration_count`
-2. Archive previous outputs with `.prev` suffix
-3. Re-assign specific fixes to the responsible agent with feedback
-4. Re-run guardrails after fixes
-5. Update manifest
+Follow the `/review-fix-protocol` skill for the full algorithm. This loop tracks each finding individually.
+
+**Instruct ALL review agents**: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Every finding MUST include `id` (prefix: IM), `severity`, `fix_agent`, `fix_action`, `file`, and `title` fields."
+
+**8.1: Parse All Review Findings**
+Read all `.findings.json` files from `docs/implementation/reviews/`:
+- Each review agent produces one findings JSON
+- Guardrail results are also parsed into findings format
+
+Aggregate into an issue tracker:
+```json
+{
+  "resolution_loop": {
+    "status": "in-progress",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  }
+}
+```
+
+**8.2: Check Exit Condition**
+- If ALL findings resolved (issue_tracker has zero `"open"` entries) → CONVERGED. Proceed to report.
+- If ALL remaining issues have `retry_count >= 5` → mark as `ignored`, proceed with `CONVERGED_WITH_IGNORED`.
+- If total open findings haven't decreased for 2 consecutive iterations → STUCK. Log and proceed.
+- If global iteration >= 10 → safety cap reached. Log and proceed.
+- Otherwise → continue to 8.3.
+
+**8.3: Deduplicate & Route Findings to Fix Agents**
+1. Deduplicate: Group by `file` + approximate `title` match. Keep higher severity, discard duplicate.
+2. Group remaining open findings (retry_count < 5) by `fix_agent`.
+3. For each fix agent with findings, spawn with RESOLUTION FIX MODE instruction:
+
+```
+RESOLUTION FIX MODE — Iteration <N>
+
+You are being called to fix specific review findings. Do NOT run your normal generation flow.
+
+FINDINGS TO FIX:
+1. <finding-id> (<severity>): <title>
+   File: <file-path>:<line>
+   Description: <description>
+   Action: <what specifically needs to change>
+
+RULES:
+- Read ONLY the files listed above
+- Fix ONLY the issues described above
+- Do NOT regenerate files from scratch
+- Do NOT modify unrelated code
+- Log a "type":"refactor" entry per finding to docs/implementation/decisions/decision-log.jsonl
+```
+
+Fix agents: code-generator, sdk-implementor, migration-generator, build-config-generator, deployment-generator, documentation-agent.
+
+4. Increment `retry_count` for each routed finding.
+
+**8.4: Wait for Fixes, Re-Run Guardrails**
+1. Wait for all fix agents to complete.
+2. Re-run phase guardrails (scripts in `scripts/guardrails/implementation/`).
+
+**8.5: Re-Run ALL Review Agents**
+Spawn all review agents again. They produce new `.findings.json` comparing against previous iteration.
+
+**8.6: Reconcile Findings**
+For each existing issue in `issue_tracker`:
+- If no matching finding in new results → mark `"fixed"`
+- If still present → keep `"open"`, update details
+For each genuinely new finding → add to tracker with `retry_count: 0`
+
+**8.7: Track Progress**
+Record in history: `{ iteration, open, fixed, ignored, new }`
+Check stuck detection (total open findings not decreasing for 2 consecutive iterations → terminate). Loop back to 8.2.
+
+**8.8: Update Manifest**
+Update `resolution_loop` in the run manifest after each iteration.
 
 ### Step 9: Write Final Report
 Write `docs/implementation/IMPLEMENTATION-REPORT.md` incorporating:
@@ -422,6 +498,7 @@ Write `docs/implementation/IMPLEMENTATION-REPORT.md` incorporating:
 - Review findings and resolutions
 - Gaps and degraded outputs (if any agents failed)
 - Open questions and unresolved blockers
+- **Resolution Loop Summary**: iterations needed, findings resolved per iteration, any ignored findings (per-issue retry cap reached), stuck detection status
 
 **REPORT SIGN-OFF RULE**: If `blocked_services` is non-empty, the report MUST include a prominent "BLOCKED — NOT READY FOR SIGN-OFF" banner at the top with the list of blocked services and their failing tests.
 
@@ -512,6 +589,7 @@ After Wave 2 (service implementation) completes, check whether any generated cod
 - `/spec-driven-development` — Story-level TDD orchestration, feature-guardian triggers, cross-service contracts
 - `/guardrail-validation` — Automated quality checks, PASS/FAIL criteria
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/review-fix-protocol` — Per-issue resolution loop, findings JSON schema, dedup, routing, stuck detection
 - `/go-module-paths` — Import path derivation, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for external dependencies
 - `/cross-service-migration-coordination` — Table name collisions, migration isolation

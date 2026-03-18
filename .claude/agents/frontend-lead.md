@@ -99,7 +99,9 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
   "resolution_loop": {
     "status": "pending",
     "current_iteration": 0,
-    "max_iterations": 5,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
     "history": [],
     "final_findings": null,
     "unresolved_findings": []
@@ -322,9 +324,11 @@ After Wave 4 quality agents complete:
 4. Wait for completion. Update manifest.
 5. Verify that `.findings.json` files were produced by all 4 review agents (2 from Wave 4 + 2 from Wave 5). If any missing, send the agent a follow-up.
 
-### Step 9: Review-Fix Resolution Loop (iterate until ALL findings are ZERO)
+### Step 9: Review-Fix Resolution Loop (Per-Issue, Max 5 Retries)
 
-This is the core quality convergence loop. It runs until every review finding (BLOCKER, HIGH, MEDIUM, LOW) across all reviewers is resolved — zero open findings.
+Follow the `/review-fix-protocol` skill for the full algorithm. This loop tracks each finding individually.
+
+**Instruct ALL review agents**: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Every finding MUST include `id` (prefix: FE), `severity`, `fix_agent`, `fix_action`, `file`, and `title` fields."
 
 **9.1: Parse All Review Findings**
 Read all `.findings.json` files from `docs/frontend/reviews/`:
@@ -336,24 +340,43 @@ Read all `.findings.json` files from `docs/frontend/reviews/`:
 
 If any `.findings.json` is missing (agent didn't produce it), log a warning and send the agent a follow-up message: "You MUST produce a .findings.json file. See /frontend-review-criteria § Structured Findings JSON."
 
-Aggregate all findings into a resolution tracker:
+Aggregate into an issue tracker:
 ```json
 {
-  "iteration": 1,
-  "total_findings": 0,
-  "by_severity": { "blocker": 0, "high": 0, "medium": 0, "low": 0 },
-  "by_agent": {
-    "<fix_agent>": [
-      { "id": "FCR-001", "severity": "high", "title": "...", "file": "...", "description": "..." }
-    ]
-  },
-  "history": []
+  "resolution_loop": {
+    "status": "in-progress",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  }
+}
+```
+
+Each finding becomes an entry in `issue_tracker`:
+```json
+{
+  "<finding-id>": {
+    "id": "<finding-id>",
+    "severity": "blocker|high|medium|low",
+    "title": "...",
+    "file": "...",
+    "fix_agent": "...",
+    "fix_action": "...",
+    "status": "open",
+    "retry_count": 0,
+    "first_seen_iteration": 1,
+    "last_seen_iteration": 1
+  }
 }
 ```
 
 **9.2: Check Exit Condition**
-- If `total_findings == 0` → ALL CLEAR. Proceed to Step 10.
-- If `resolution_iteration >= max_resolution_iterations` (default: 5) → log remaining findings as unresolved, proceed to Step 10 with warning.
+- If ALL findings resolved (issue_tracker has zero `"open"` entries) → CONVERGED. Proceed to Step 10.
+- If ALL remaining issues have `retry_count >= 5` → mark as `ignored`, proceed with `CONVERGED_WITH_IGNORED`.
+- If total open findings haven't decreased for 2 consecutive iterations → STUCK. Log and proceed.
+- If global iteration >= 10 → safety cap reached. Log and proceed.
 - Otherwise → continue to 9.3.
 
 **9.3: Deduplicate & Route Findings to Fix Agents**
@@ -365,7 +388,7 @@ Multiple reviewers may flag the same issue (e.g., `frontend-code-reviewer` flags
 3. Log discarded duplicates: `"Deduplicated: <id-kept> supersedes <id-discarded> (same file, same issue, higher severity)"`
 
 **Step B — Group by fix_agent and prepare instructions:**
-Group all (deduplicated) findings by their `fix_agent` field. For each unique fix agent with findings, prepare a spawning message in this exact format:
+Group all open findings with `retry_count < 5` by their `fix_agent` field. For each unique fix agent with findings, prepare a spawning message in this exact format:
 
 ```
 RESOLUTION FIX MODE — Iteration <N>
@@ -403,6 +426,8 @@ Launch all fix agents with findings simultaneously:
 
 Only spawn agents that have findings assigned. Skip agents with zero findings.
 
+Increment `retry_count` for each routed finding.
+
 **Step D — Wait and verify:**
 1. Wait for all fix agents to complete.
 2. For each agent, verify it produced a context summary update with `## Resolution Fixes (Iteration N)` section.
@@ -430,33 +455,40 @@ Review agents:
 
 Wait for all review agents to complete.
 
-**9.6: Track Progress & Stuck Detection**
-1. Parse new `.findings.json` files → get new `total_findings`
-2. Record in `history`:
+**9.6: Reconcile Findings**
+For each existing issue in `issue_tracker`:
+- If no matching finding in new results → mark `"fixed"`
+- If still present → keep `"open"`, update `last_seen_iteration`
+For each genuinely new finding → add to tracker with `retry_count: 0`
+
+**9.7: Track Progress & Stuck Detection**
+1. Record in `history`:
    ```json
-   { "iteration": N, "total": X, "blocker": B, "high": H, "medium": M, "low": L, "resolved": R, "new": N }
+   { "iteration": N, "open": X, "fixed": F, "ignored": I, "new": W }
    ```
-3. **Progress check**:
-   - If `total_findings` decreased from previous iteration → PROGRESS. Continue loop (go to 9.2).
-   - If `total_findings` is same or increased for 2 consecutive iterations → STUCK.
+2. **Progress check**:
+   - If total open findings decreased from previous iteration → PROGRESS. Continue loop (go to 9.2).
+   - If total open findings is same or increased for 2 consecutive iterations → STUCK.
      - Log a decision entry: `"Stuck detection triggered — findings not decreasing after N iterations"`
      - Break the loop. Proceed to Step 10 with remaining findings logged as unresolved.
-4. Increment `resolution_iteration`.
-5. Go to 9.2.
+3. Increment `resolution_iteration`.
+4. Go to 9.2.
 
-**9.7: Resolution Loop Manifest Tracking**
-Update manifest throughout the loop:
+**9.8: Update Manifest**
+Update `resolution_loop` in the run manifest after each iteration:
 ```json
 {
   "resolution_loop": {
-    "status": "in-progress|completed|stuck",
+    "status": "in-progress|completed|converged_with_ignored|stuck",
     "current_iteration": N,
-    "max_iterations": 5,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": { ... },
     "history": [
-      { "iteration": 1, "total": 15, "resolved": 0, "new": 0 },
-      { "iteration": 2, "total": 8, "resolved": 9, "new": 2 },
-      { "iteration": 3, "total": 3, "resolved": 6, "new": 1 },
-      { "iteration": 4, "total": 0, "resolved": 3, "new": 0 }
+      { "iteration": 1, "open": 15, "fixed": 0, "ignored": 0, "new": 0 },
+      { "iteration": 2, "open": 8, "fixed": 9, "ignored": 0, "new": 2 },
+      { "iteration": 3, "open": 3, "fixed": 6, "ignored": 1, "new": 1 },
+      { "iteration": 4, "open": 0, "fixed": 3, "ignored": 1, "new": 0 }
     ],
     "final_findings": 0,
     "unresolved_findings": []
@@ -475,7 +507,7 @@ Write `docs/frontend/FRONTEND-REPORT.md` (under 800 lines) incorporating:
 - Accessibility audit results
 - Review verdicts and scores (FINAL iteration scores)
 - Missing components logged
-- **Resolution Loop summary**: iterations needed, findings resolved per iteration, any unresolved findings
+- **Resolution Loop Summary**: iterations needed, findings resolved per iteration, any ignored findings (per-issue retry cap reached), stuck detection status
 - **Gaps and degraded outputs** (if any agents failed)
 - **Final verdict**: APPROVE (zero findings) | APPROVE_WITH_CAVEATS (only LOW remaining) | NOT_READY (HIGH+ remaining)
 
@@ -514,6 +546,7 @@ Use the schema from AGENT-CREATION-GUIDE.md §10. For conflict resolutions, add 
 - `/context-summary-writing` — Context summary format, 200-line limit
 - `/multi-tenancy-patterns` — Tenant context in frontend (headers, routing)
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/review-fix-protocol` — Per-issue resolution loop, findings JSON schema, dedup, routing, stuck detection
 - `/library-sop` — Library export verification process (for diagnosing import errors in Step 6.5)
 
 ## Feedback Integration

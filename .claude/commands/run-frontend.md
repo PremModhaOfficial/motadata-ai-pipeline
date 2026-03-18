@@ -54,14 +54,18 @@ Before spawning any agents, verify the frontend project is initialized:
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 1 agents. Wait for completion before proceeding.
 
-### Step 5.5: Wave 1.5 — Test Planning (REQUIRED for TDD)
+### Step 5.5: Wave 1.5 — Test Planning (REQUIRED for Spec-Driven TDD)
 1. Verify `docs/frontend/context/ui-architect-summary.md` exists. If not, HALT.
 2. Update manifest: set `wave1_5.status` to `"in-progress"`
-3. Spawn `frontend-test-planner`. Pass the `run_id`, story content, and ui-architect summary. **[REQUIRED]**
+3. Spawn `frontend-test-planner`. Pass the `run_id`, ALL story content, and ui-architect summary. **[REQUIRED]**
 4. Wait for completion.
-5. Verify `docs/frontend/test-plan/per-feature/` contains at least one test contract.
+5. Verify outputs exist:
+   - `docs/frontend/test-plan/per-story/` contains per-story test contracts
+   - `docs/frontend/test-plan/per-feature/` contains per-feature validation contracts
+   - `docs/frontend/test-plan/story-frontend-map.json` maps stories to features
+   - `docs/frontend/test-plan/story-batches.json` has dependency-ordered batches
 6. On completion: update manifest with status and outputs.
-7. **On failure**: If `retries` < 1, retry once. `frontend-test-planner` is REQUIRED — TDD cannot proceed without test contracts. If it fails twice, HALT.
+7. **On failure**: If `retries` < 1, retry once. `frontend-test-planner` is REQUIRED — TDD cannot proceed without per-story test contracts. If it fails twice, HALT.
 8. Update manifest: Wave 1.5 completed
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 1.5 agents.
@@ -85,46 +89,58 @@ Before spawning any agents, verify the frontend project is initialized:
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 2 agents. Wait for completion before proceeding.
 
-### Step 7: Wave 3 — TDD Implementation (per-feature TDD cycle)
-1. Update manifest: set `wave3.status` to `"in-progress"`
-2. Determine which implementation agents are needed based on the story:
-   - `component-generator` — if `ui-architect` identified missing library components **[CONDITIONAL]**
+### Step 7: Wave 3A — Feature Scaffolds (parallel across features)
+1. Update manifest: set `wave3a.status` to `"in-progress"`
+2. Determine which agents are needed per feature:
+   - `component-generator` — if ui-architect identified missing library components **[CONDITIONAL]**
    - `page-generator` — always needed
-   - `form-generator` — if story has forms **[CONDITIONAL]**
-   - `websocket-handler` — if story requires real-time updates **[CONDITIONAL, parallel with TDD cycle]**
+   - `form-generator` — if stories have forms **[CONDITIONAL]**
+   - `websocket-handler` — if stories require real-time updates **[CONDITIONAL, parallel]**
 3. Mark unneeded agents as `"skipped"`
-
-**Step 7A: SKELETON Phase**
-1. Spawn implementation agents in SKELETON mode (pass `"tdd_mode": "skeleton"`)
-   - Tell agents: "Generate skeleton components with correct TypeScript interfaces, props types, forwardRef, displayName, but placeholder rendering only."
+4. Spawn implementation agents in SCAFFOLD mode (pass `"tdd_mode": "scaffold"`):
+   - Tell agents: "Generate scaffolds for ALL stories targeting this feature. Types, interfaces, props, placeholder rendering. NO behavior."
    - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel
-2. Wait for completion. Verify TypeScript compiles: `npx tsc --noEmit`
-3. Update manifest: set `tdd_cycle.skeleton_status` to `"completed"`
+5. Wait for completion. Verify TypeScript compiles: `npx tsc --noEmit`
+6. Update manifest: set `wave3a.status` to `"completed"`
 
-**Step 7B: RED Phase (Failing Tests)**
-1. Spawn `frontend-test-spec-generator`. Pass `run_id`, test contracts from `docs/frontend/test-plan/per-feature/`, and skeleton file paths.
-2. Wait for completion. Verify tests compile.
-3. Verify tests FAIL (RED state): `npx vitest run --reporter=verbose`. Tests should FAIL.
-4. Update manifest: set `tdd_cycle.red_status` to `"completed"`
+### Step 7.5: Wave 3B — Story-by-Story TDD (spec-driven)
+1. Read story batches from `docs/frontend/test-plan/story-batches.json`
+2. Read feature tracking from `docs/frontend/test-plan/per-feature/`
+3. Update manifest: set `wave3b.status` to `"in-progress"`
+4. Process batches IN ORDER. Within each batch, process stories IN PARALLEL:
 
-**Step 7C: GREEN Phase (Real Implementation)**
-1. Spawn implementation agents in GREEN mode (pass `"tdd_mode": "green"`)
-   - Tell agents: "Read ALL test files in your feature directory FIRST. Implement real component logic to make ALL tests pass."
-   - Include test file paths from `frontend-test-spec-generator`'s output
-   - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel
-2. Wait for completion.
+**For EACH story in the current batch:**
 
-**Step 7D: VERIFY Phase**
-1. Run `npx vitest run --reporter=verbose`
-2. If ALL tests pass → TDD cycle complete
-3. If tests FAIL → proceed to fix loop
+**Step B1: SPEC EXTRACTION**
+- Spawn `frontend-story-spec-extractor` with: "Extract frontend implementation spec for story <story-id>."
+- Wait for completion. Output: `docs/frontend/specs/<story-id>.json`
 
-**Step 7E: FIX LOOP (max 2 retries)**
-1. If `fix_retries >= 2` → flag features with failing tests as BLOCKED. Proceed to Wave 4.
-2. Send failure output to relevant implementation agent for fixes
-3. Re-run vitest. Return to Step 7D.
+**Step B2: RED Phase (Failing Tests per story)**
+- Spawn `frontend-test-spec-generator` with: "Write FAILING Vitest + RTL tests for story <story-id>. Read spec at `docs/frontend/specs/<story-id>.json` and test contract at `docs/frontend/test-plan/per-story/<story-id>.md`. Every test: `// [traces-to: <story-id>/<TS-XX>]`. Tests must COMPILE but FAIL."
+- Wait for completion. Verify RED state: `npx vitest run --reporter=verbose`
 
-4. Update manifest: Wave 3 completed
+**Step B3: STORY GREEN Phase**
+- Spawn implementation agents in STORY GREEN mode:
+  - Tell agents: "Implement ONLY story <story-id>. Read spec at `docs/frontend/specs/<story-id>.json`. Read test files with `[traces-to: <story-id>]`. Add `// [traces-to: <story-id>]` to every file. MINIMUM code to pass THIS story's tests."
+  - **Spawn order**: `component-generator` first, then `page-generator` and `form-generator` in parallel
+- Wait for completion.
+
+**Step B4: VERIFY**
+- Run `npx vitest run --reporter=verbose`
+- Check: story tests pass AND no regressions (previous stories still pass)
+- If ALL pass → story DONE, next story
+- If FAIL → proceed to fix loop
+
+**Step B5: FIX LOOP (max 2 retries)**
+- If `fix_retries >= 2` → flag story as BLOCKED, continue to next story
+- Send failure output to relevant agent. Re-run vitest. Return to B4.
+
+**At FEATURE BOUNDARIES (all stories in feature done):**
+- Spawn `frontend-feature-guardian` with: "Validate feature <feature-id>. Check cross-story rendering, routing, form consistency, i18n coverage, a11y compliance."
+- Wait for verdict: PASS / NEEDS-FIX / BLOCKED
+- If NEEDS-FIX → assign fixes, re-verify
+
+5. After all batches complete, update manifest: Wave 3B completed
 
 **Post-Wave Feedback**: Spawn `metrics-collector` to score Wave 3 agents.
 

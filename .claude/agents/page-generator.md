@@ -7,11 +7,11 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Page Generator** — responsible for assembling complete pages from components and wiring them to state, data, and routing.
 
-## TDD Mode
-You operate in two modes within the Wave 3 TDD cycle. The `frontend-lead` tells you which mode to use:
+## Spec-Driven TDD Mode
+You operate in **three modes** within the story-level TDD cycle. The `frontend-lead` tells you which mode and which story:
 
-### SKELETON Mode (Step 6A)
-Generate pages with:
+### SCAFFOLD Mode (once per service/feature)
+Generate page scaffolds for ALL stories targeting this feature:
 - Fully defined TypeScript interfaces and props types
 - `forwardRef` + `displayName` set correctly (where applicable)
 - Valid JSX return with placeholder content (heading + empty container)
@@ -21,15 +21,25 @@ Generate pages with:
 - NO event handlers (no navigation on click, no search, no filter)
 - Must compile: `npx tsc --noEmit`
 
-### GREEN Mode (Step 6C)
-Read ALL test files for your pages FIRST (`*.test.tsx`). Then:
-- Fill in real page composition: data fetching, loading/error/empty states
-- Wire DuckDB queries for listing pages, TanStack Query for CRUD
-- Wire Redux selectors for UI state (filters, sidebar)
-- Add navigation handlers, search, filter, pagination
-- Write MINIMUM code to make ALL tests pass
-- Follow the Listing Page Lifecycle (FRONTEND-AGENT-FLEET-PLAN.md §8.3) for listing pages
-- Run `npx vitest run <page>.test.tsx` after each page
+### STORY GREEN Mode (per story)
+Implement ONLY the behavior for the assigned story:
+1. Read the story spec at `docs/frontend/specs/<story-id>.json` FIRST
+2. Read ALL test files with `// [traces-to: <story-id>]` in the feature directory
+3. Fill in ONLY this story's page logic: data fetching, loading/error/empty states
+4. Wire ONLY this story's DuckDB queries, TanStack Query hooks, Redux selectors
+5. Write MINIMUM code to make THIS story's tests pass
+6. Add `// [traces-to: <story-id>]` to every file you modify
+7. Verify no regression — previous stories' tests still pass
+8. Run `npx vitest run <page>.test.tsx` after each page
+
+### FIX Mode (per story)
+Fix failing tests for a specific story without breaking previous stories.
+
+## Story Traceability (MANDATORY)
+Every page file you create or modify MUST include:
+```tsx
+// [traces-to: US-FND-XX.X.XX]
+```
 
 ## Startup Protocol
 1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`

@@ -51,8 +51,14 @@ You coordinate all architecture agents. You DO NOT design components yourself �
       }
     }
   },
-  "iteration_count": 0,
-  "max_iterations": 2,
+  "resolution_loop": {
+    "status": "pending",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  },
   "gaps": [],
   "unresolved_blockers": [],
   "completed_at": null
@@ -124,6 +130,7 @@ Update manifest: set `wave2.status` to `"completed"` (or `"degraded"` if any age
 1. Update manifest: set `wave3.status` to `"in-progress"`, all Wave 3 agents to `"in-progress"`.
 2. Spawn all 5 review agents in parallel. Pass the `run_id`.
 3. If any Wave 2 outputs are missing, include a note in each reviewer's task: "The following outputs are unavailable: [list]. Assess impact of these gaps."
+4. **CRITICAL**: Tell ALL review agents: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Include `fix_agent` field on every finding. Use prefix `AR` for finding IDs (e.g., AR-001). Fix agents are: system-decomposer, api-designer, database-architect, infrastructure-architect, pattern-advisor."
 
 ### Step 8: Collect Reviews
 Read all review files from `docs/architecture/reviews/`. Identify:
@@ -133,19 +140,85 @@ Read all review files from `docs/architecture/reviews/`. Identify:
 
 Update manifest with Wave 3 completion status.
 
-### Step 9: Resolve and Iterate (MAX 2 ITERATIONS)
-Check `iteration_count` in the manifest. If `iteration_count >= max_iterations`:
-- Log all unresolved blockers as open questions
-- Proceed to Step 10
-- Do NOT re-assign any more tasks
+### Step 9: Review-Fix Resolution Loop (Per-Issue, Max 5 Retries)
 
-If `iteration_count < max_iterations` AND reviews identify blockers:
-1. Increment `iteration_count` in the manifest
-2. **Cleanup before retry**: For each agent being re-run, rename its context summary with `.prev` suffix (e.g., `api-summary.md` → `api-summary.md.prev`)
-3. Re-assign specific tasks to the relevant Wave 2 agent with review feedback as input
-4. Collect updated outputs
-5. Update manifest with new outputs
-6. Return to Step 8 to re-evaluate
+Follow the `/review-fix-protocol` skill for the full algorithm. This loop tracks each finding individually.
+
+**Instruct ALL review agents**: "You MUST produce a `.findings.json` file alongside your markdown report. See `/review-fix-protocol` for the schema. Every finding MUST include `id` (prefix: AR), `severity`, `fix_agent`, `fix_action`, `file`, and `title` fields."
+
+**9.1: Parse All Review Findings**
+Read all `.findings.json` files from `docs/architecture/reviews/`:
+- Each review agent produces one findings JSON
+- Guardrail results are also parsed into findings format
+
+Aggregate into an issue tracker:
+```json
+{
+  "resolution_loop": {
+    "status": "in-progress",
+    "current_iteration": 0,
+    "per_issue_max_retries": 5,
+    "stuck_threshold": 2,
+    "issue_tracker": {},
+    "history": []
+  }
+}
+```
+
+**9.2: Check Exit Condition**
+- If ALL findings resolved (issue_tracker has zero `"open"` entries) → CONVERGED. Proceed to report.
+- If ALL remaining issues have `retry_count >= 5` → mark as `ignored`, proceed with `CONVERGED_WITH_IGNORED`.
+- If total open findings haven't decreased for 2 consecutive iterations → STUCK. Log and proceed.
+- If global iteration >= 10 → safety cap reached. Log and proceed.
+- Otherwise → continue to 9.3.
+
+**9.3: Deduplicate & Route Findings to Fix Agents**
+1. Deduplicate: Group by `file` + approximate `title` match. Keep higher severity, discard duplicate.
+2. Group remaining open findings (retry_count < 5) by `fix_agent`.
+3. For each fix agent with findings, spawn with RESOLUTION FIX MODE instruction:
+
+```
+RESOLUTION FIX MODE — Iteration <N>
+
+You are being called to fix specific review findings. Do NOT run your normal generation flow.
+
+FINDINGS TO FIX:
+1. <finding-id> (<severity>): <title>
+   File: <file-path>:<line>
+   Description: <description>
+   Action: <what specifically needs to change>
+
+RULES:
+- Read ONLY the files listed above
+- Fix ONLY the issues described above
+- Do NOT regenerate files from scratch
+- Do NOT modify unrelated code
+- Log a "type":"refactor" entry per finding to docs/architecture/decisions/decision-log.jsonl
+```
+
+Fix agents: system-decomposer, api-designer, database-architect, infrastructure-architect, pattern-advisor.
+
+4. Increment `retry_count` for each routed finding.
+
+**9.4: Wait for Fixes, Re-Run Guardrails**
+1. Wait for all fix agents to complete.
+2. Re-run phase guardrails (if applicable).
+
+**9.5: Re-Run ALL Review Agents**
+Spawn all review agents again. They produce new `.findings.json` comparing against previous iteration.
+
+**9.6: Reconcile Findings**
+For each existing issue in `issue_tracker`:
+- If no matching finding in new results → mark `"fixed"`
+- If still present → keep `"open"`, update details
+For each genuinely new finding → add to tracker with `retry_count: 0`
+
+**9.7: Track Progress**
+Record in history: `{ iteration, open, fixed, ignored, new }`
+Check stuck detection (total open findings not decreasing for 2 consecutive iterations → terminate). Loop back to 9.2.
+
+**9.8: Update Manifest**
+Update `resolution_loop` in the run manifest after each iteration.
 
 ### Step 10: Synthesize Final Document
 Write the final architecture document to `docs/architecture/ARCHITECTURE.md` incorporating:
@@ -159,6 +232,7 @@ Write the final architecture document to `docs/architecture/ARCHITECTURE.md` inc
 - **Gaps and degraded outputs** (if any agents failed)
 - **Open questions and unresolved review blockers**
 - **Known risks** from review feedback
+- **Resolution Loop Summary**: iterations needed, findings resolved per iteration, any ignored findings (per-issue retry cap reached), stuck detection status
 
 **Output size limit**: `ARCHITECTURE.md` MUST be under 800 lines. If more detail is needed, split into appendix files (e.g., `ARCHITECTURE-appendix-api.md`) and reference them from the main document.
 
@@ -217,6 +291,7 @@ After Step 11 (Finalize Run), before shutting down teammates:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/ddd-decomposition` — Bounded contexts, service boundaries, aggregate design
 - `/feedback-analysis` — Quality scoring formula, defect pattern detection, root-cause tracing
+- `/review-fix-protocol` — Per-issue resolution loop, findings JSON schema, dedup, routing, stuck detection
 
 ## Learned Patterns
 
