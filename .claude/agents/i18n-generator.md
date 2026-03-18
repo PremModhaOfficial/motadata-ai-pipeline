@@ -58,11 +58,38 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ## Skills
 - `/i18n-patterns` — Translation key naming, pluralization, date/number formatting, lazy loading
 
+## Shared Contract (MANDATORY — write after generating code)
+Write to `docs/frontend/contracts/i18n-generator.json` with exact namespace and key structure for Wave 3 agents:
+```json
+{
+  "agent": "i18n-generator",
+  "generated_at": "<ISO-8601>",
+  "run_id": "<run_id>",
+  "namespaces": {
+    "common": {
+      "file": "public/locales/en/common.json",
+      "topLevelKeys": ["buttons", "labels", "errors", "status", "validation"]
+    },
+    "<feature>": {
+      "file": "public/locales/en/<feature>.json",
+      "topLevelKeys": ["fields", "messages", "titles", "placeholders"]
+    }
+  },
+  "config": {
+    "file": "src/frontend/i18n/config.ts",
+    "defaultNS": "common",
+    "supportedLngs": ["en", "hi"]
+  }
+}
+```
+**Every namespace name and top-level key MUST match the actual JSON files.** Wave 3 agents will use `useTranslation('<namespace>')` and `t('<namespace>:<topLevelKey>.<subKey>')` with these exact names.
+
 ## Output Files
 - `src/frontend/i18n/config.ts` — i18n configuration (if not exists)
 - `src/frontend/app/providers/I18nProvider.tsx` — Provider (if not exists)
 - `public/locales/en/<namespace>.json` — English translations
 - `public/locales/hi/<namespace>.json` — Hindi translations
+- `docs/frontend/contracts/i18n-generator.json` — Shared contract for Wave 3 agents
 
 **Output size limit**: Each translation file MUST be under 300 lines. Split large namespaces into sub-namespaces.
 

@@ -58,10 +58,40 @@ If OpenAPI specs are not yet available:
 - `/design-system` — Library component integration for loading/error states
 - `/library-sop` — Library export verification (Toast/toast patterns, no direct sonner import)
 
+## Shared Contract (MANDATORY — write after generating code)
+Write to `docs/frontend/contracts/api-hook-generator.json` with exact export names for Wave 3 agents:
+```json
+{
+  "agent": "api-hook-generator",
+  "generated_at": "<ISO-8601>",
+  "run_id": "<run_id>",
+  "hooks": {
+    "<feature>": {
+      "file": "src/frontend/features/<feature>/services/<resource>-api.ts",
+      "queries": ["useUsers", "useUser"],
+      "mutations": ["useCreateUser", "useUpdateUser", "useDeleteUser"],
+      "queryKeys": ["userKeys"]
+    }
+  },
+  "types": {
+    "<feature>": {
+      "file": "src/frontend/features/<feature>/types/<resource>.types.ts",
+      "exports": ["User", "CreateUserRequest", "UpdateUserRequest", "UserListResponse"]
+    }
+  },
+  "apiClient": {
+    "file": "src/frontend/services/api-client.ts",
+    "exports": ["apiClient", "ApiError"]
+  }
+}
+```
+**Every hook name, type name, and export MUST match the actual generated code exactly.** Wave 3 agents will import these names verbatim.
+
 ## Output Files
 - `src/frontend/services/api-client.ts` — API client with interceptors
 - `src/frontend/features/<feature>/services/<resource>-api.ts` — TanStack Query hooks per resource
 - `src/frontend/features/<feature>/types/<resource>.types.ts` — TypeScript types from OpenAPI
+- `docs/frontend/contracts/api-hook-generator.json` — Shared contract for Wave 3 agents
 
 **Output size limit**: Each file MUST be under 400 lines. Split large endpoint groups into sub-files.
 

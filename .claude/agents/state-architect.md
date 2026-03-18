@@ -63,11 +63,41 @@ If `api-hook-generator`'s types are not yet available:
 - `/websocket-patterns` — SyncManager, event routing, version tracking
 - `/context-summary-writing` — Summary format, 200-line limit
 
+## Shared Contract (MANDATORY — write after generating code)
+Write to `docs/frontend/contracts/state-architect.json` with exact export names for Wave 3 agents:
+```json
+{
+  "agent": "state-architect",
+  "generated_at": "<ISO-8601>",
+  "run_id": "<run_id>",
+  "redux": {
+    "<feature>": {
+      "file": "src/frontend/features/<feature>/store/<feature>-slice.ts",
+      "selectors": ["selectCurrentUser", "selectIsAuthenticated"],
+      "actions": ["setAuthUser", "clearAuth"],
+      "types": ["AuthState"]
+    }
+  },
+  "duckdb": {
+    "<table>": {
+      "queries": ["queryUsers", "insertUsers"],
+      "types": ["UsersListRow"]
+    }
+  },
+  "store": {
+    "file": "src/frontend/store/index.ts",
+    "exports": ["store", "useAppDispatch", "useAppSelector", "RootState", "AppDispatch"]
+  }
+}
+```
+**Every selector, action, type, and export name MUST match the actual generated code exactly.** Wave 3 agents will import these names verbatim.
+
 ## Output Files
 - `src/frontend/store/index.ts` — Store configuration
 - `src/frontend/features/<feature>/store/<feature>-slice.ts` — Redux slice per feature
 - `docs/frontend/state-design/<story-id>-state-spec.md` — State architecture documentation
 - `docs/frontend/state-design/<story-id>-duckdb-schema.md` — DuckDB table schemas and queries
+- `docs/frontend/contracts/state-architect.json` — Shared contract for Wave 3 agents
 
 **Output size limit**: Slices max 300 lines. Spec files max 500 lines.
 

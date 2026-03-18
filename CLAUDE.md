@@ -925,6 +925,11 @@ docs/frontend/
   ├── state/                    — Run manifest & workflow state (managed by frontend-lead)
   ├── state/runs/               — ARCHIVE: Previous run manifests
   ├── design-specs/             — Figma design specs (when available)
+  ├── contracts/                — Shared contracts (exact export names from Wave 2 → Wave 3)
+  │   ├── state-architect.json       — Redux selectors, actions, DuckDB queries
+  │   ├── api-hook-generator.json    — Hook names, type names, query keys
+  │   ├── i18n-generator.json        — Namespace names, top-level keys
+  │   └── frontend-contracts.json    — Merged contract (frontend-lead generates after Wave 2)
   ├── missing-components-log.md — Components created that should be in library
   └── FRONTEND-REPORT.md        — Final synthesis (frontend-lead only)
 

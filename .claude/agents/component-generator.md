@@ -38,6 +38,7 @@ Read ALL test files for your components FIRST (`*.test.tsx`). Then:
 - `docs/frontend/context/ui-architect-summary.md` — Missing components list (CRITICAL)
 - `docs/frontend/context/figma-analyzer-summary.md` — Design spec for component appearance (if available)
 - `docs/frontend/context/theme-generator-summary.md` — Theme tokens
+- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim)**
 - `docs/frontend/context/i18n-generator-summary.md` — Translation namespaces
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns (CRITICAL)
 - `.claude/skills/tailwind-cva-patterns/SKILL.md` — Styling patterns (CRITICAL)

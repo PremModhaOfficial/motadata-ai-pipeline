@@ -40,6 +40,7 @@ Read ALL test files for your pages FIRST (`*.test.tsx`). Then:
 - `docs/frontend/context/ui-architect-summary.md` — Component hierarchy, routing, data strategy (CRITICAL)
 - `docs/frontend/context/component-generator-summary.md` — Created project components (CRITICAL)
 - `docs/frontend/context/state-architect-summary.md` — Redux slices, DuckDB schemas (CRITICAL)
+- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim, do NOT guess)**
 - `docs/frontend/context/api-hook-generator-summary.md` — API hooks and query keys
 - `docs/frontend/context/i18n-generator-summary.md` — Translation namespaces
 - `docs/frontend/context/theme-generator-summary.md` — Theme tokens
@@ -85,9 +86,9 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ## Cross-Reference Verification (MANDATORY — run after generating each page)
 After writing each page component:
 1. **Library imports**: Read `lib/motadata-react-library/dist/index.d.ts` and verify every imported name exists
-2. **Project imports**: For every import from `@/features/*/store/*` or `@/features/*/services/*`, read the source file and verify the exported name matches exactly
+2. **Project imports**: For every import from `@/features/*/store/*` or `@/features/*/services/*`, look up the exact name in `docs/frontend/contracts/frontend-contracts.json`. Do NOT guess — if the name is not in the contract, read the source file to confirm.
 3. **Package imports**: If using any package not in `package.json`, flag it in your context summary under "## Additional Dependencies Required"
-4. **i18n namespaces**: Verify every `useTranslation('ns')` call has a matching `public/locales/en/<ns>.json` file
+4. **i18n namespaces**: Verify every `useTranslation('ns')` call uses a namespace from the contract's `i18n-generator.namespaces` section
 
 ## Skills
 - `/react-component-patterns` — Composition, Suspense, lazy loading, ErrorBoundary

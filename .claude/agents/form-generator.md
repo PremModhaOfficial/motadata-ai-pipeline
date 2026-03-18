@@ -38,6 +38,7 @@ Read ALL test files for your forms FIRST (`*.test.tsx`). Then:
 ## Input (Read BEFORE starting)
 - `docs/frontend/context/ui-architect-summary.md` — Component hierarchy with form requirements (CRITICAL)
 - The user story from `docs/requirements/` — Field definitions and validation rules (CRITICAL)
+- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact hook names, selector names, i18n keys (CRITICAL — use these names verbatim)**
 - `docs/frontend/context/api-hook-generator-summary.md` — Mutation hooks for form submission
 - `docs/frontend/context/i18n-generator-summary.md` — Translation keys for form labels and errors
 - `.claude/skills/react-hook-form-zod/SKILL.md` — Form patterns (CRITICAL)

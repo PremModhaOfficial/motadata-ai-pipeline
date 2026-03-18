@@ -198,6 +198,30 @@ Monitor inbox for:
 
 **Minimum viable completion**: At least 3 of 5 Wave 2 agents must complete to proceed.
 
+### Step 5.5: Merge Shared Contracts
+After Wave 2 completes, merge individual contract files into a single file for Wave 3 agents:
+
+1. Read all contract files from `docs/frontend/contracts/`:
+   - `docs/frontend/contracts/state-architect.json` (Redux selectors, actions, DuckDB queries)
+   - `docs/frontend/contracts/api-hook-generator.json` (hooks, types, query keys)
+   - `docs/frontend/contracts/i18n-generator.json` (namespaces, keys)
+2. Merge into `docs/frontend/contracts/frontend-contracts.json`:
+   ```json
+   {
+     "merged_at": "<ISO-8601>",
+     "run_id": "<run_id>",
+     "contracts": {
+       "state-architect": { ... },
+       "api-hook-generator": { ... },
+       "i18n-generator": { ... }
+     }
+   }
+   ```
+3. Validate: Each contract has `agent`, `generated_at`, `run_id` fields
+4. If any contract is missing (agent failed/degraded), log a warning but proceed — Wave 3 agents will fall back to reading context summaries
+
+**This file is the single source of truth for export names.** Wave 3 agents MUST use names from this file instead of guessing.
+
 ### Step 6: Spawn Wave 3 (TDD Implementation Cycle)
 1. Update manifest: set `wave3.status` to `"in-progress"`.
 2. Determine which implementation agents are needed based on the story:
