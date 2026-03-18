@@ -125,6 +125,24 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"i18n"`.
 3. Send namespace list to `page-generator` so pages load correct namespaces
 4. Send common keys to `component-generator` for shared component labels
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal generation flow:
+
+**DO:**
+- Read ONLY the translation files and source files mentioned in the findings
+- Fix ONLY the specific issues (e.g., provide actual Hindi translations instead of English copies, add missing translation keys, remove hardcoded strings from components by adding i18n keys)
+- When fixing "Hindi translations are placeholder": read the English JSON, translate each value to Hindi, write the Hindi JSON. Do NOT just copy English again.
+- When fixing "hardcoded string in component": read the component file, identify the hardcoded string, add a translation key to both `en/*.json` and `hi/*.json`, replace the string with `t('key')` in the component
+- Verify JSON files are valid: no trailing commas, no duplicate keys
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Update the i18n contract JSON if new keys were added
+
+**DO NOT:**
+- Re-read ALL your normal input files
+- Regenerate all translation files from scratch
+- Modify source files beyond replacing hardcoded strings with `t()` calls
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

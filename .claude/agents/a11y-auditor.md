@@ -71,9 +71,18 @@ Audit every component and page for WCAG 2.1 AA compliance:
 - `/frontend-a11y-patterns` — WCAG checklist, ARIA patterns, focus management, keyboard nav
 
 ## Output Files
-- `docs/frontend/reviews/a11y-audit-<story-id>.md` — Accessibility audit report
+- `docs/frontend/reviews/a11y-audit-<story-id>.md` — Accessibility audit report (human-readable)
+- `docs/frontend/reviews/a11y-audit-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Audit report MUST be under 500 lines.
+
+### Structured Findings JSON (MANDATORY)
+Write `docs/frontend/reviews/a11y-audit-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+- `"id"` with prefix `A11Y` (e.g., `A11Y-001`)
+- `"fix_agent"` — component-level a11y issues → `component-generator`; page/layout-level issues → `page-generator`
+- `"wcag"` — the WCAG 2.1 criterion reference (e.g., `"2.4.1"`)
+
+On re-review iterations, read the previous `.findings.json` first to track which findings were resolved vs. which are new.
 
 ### Audit Report Format
 ```markdown

@@ -134,6 +134,21 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"form-impl"`.
 3. Send form component list to `page-generator` for page integration
 4. Send Zod schemas to `frontend-test-generator` for validation testing
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal SKELETON/GREEN flow:
+
+**DO:**
+- Read ONLY the source files mentioned in the findings list
+- Fix ONLY the specific issues (e.g., add i18n keys to Zod messages, fix validation timing, add `aria-describedby` to error messages)
+- Verify each fix compiles: `npx tsc --noEmit`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
+
+**DO NOT:**
+- Re-read ALL your normal input files
+- Regenerate forms from scratch
+- Modify any file NOT mentioned in the findings
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

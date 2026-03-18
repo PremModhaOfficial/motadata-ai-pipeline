@@ -343,8 +343,16 @@ Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
   └── simulated-frontend-lead     React idioms, performance, state management, architecture
 
-Wave 6 (Resolution):
-  └── frontend-lead resolves issues, re-runs checks, writes FRONTEND-REPORT.md
+Wave 6 (Resolution Loop — iterate until ALL findings zero):
+  └── frontend-lead runs Review-Fix Resolution Loop:
+      9.1: Parse all .findings.json from reviewers (structured JSON output)
+      9.2: Check exit: total_findings == 0 → done; iteration >= 5 → stuck
+      9.3: Route findings to fix agents by fix_agent field (parallel)
+      9.4: Re-run guardrails (tsc, vitest, build, lint)
+      9.5: Re-run ALL 4 review agents (produce new .findings.json)
+      9.6: Track progress — if findings not decreasing for 2 iterations → stuck
+      9.7: Loop back to 9.2
+      → Writes FRONTEND-REPORT.md with resolution loop summary
 ```
 
 ### Frontend Skills
@@ -412,6 +420,8 @@ docs/frontend/
   │   ├── mock-data-shapes.md       — Mock data definitions for test setup
   │   └── per-feature/              — Per-feature TDD test contracts
   ├── reviews/                  — Review agent outputs (code review, a11y, UX, lead)
+  │   ├── *-<story-id>.md            — Human-readable review reports
+  │   └── *-<story-id>.findings.json — Machine-parseable findings for Resolution Loop
   ├── state/                    — Run manifest & workflow state (managed by frontend-lead)
   ├── state/runs/               — ARCHIVE: Previous run manifests
   ├── design-specs/             — Figma design specs (when available)

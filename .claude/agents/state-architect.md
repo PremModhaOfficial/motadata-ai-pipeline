@@ -136,6 +136,24 @@ Use the schema from AGENT-CREATION-GUIDE.md §10 with `"phase":"state-design"`.
 4. Send Redux slice structure to `page-generator` for state wiring
 5. Send SyncManager config to `websocket-handler` for implementation
 
+## Resolution Fix Mode
+
+You may be spawned during Wave 6 Resolution Loop to fix specific review findings. When your spawning message contains **"RESOLUTION FIX MODE"**, follow these rules instead of your normal generation flow:
+
+**DO:**
+- Read ONLY the source files mentioned in the findings list
+- Fix ONLY the specific issues (e.g., implement real DuckDB manager functions instead of TODO stubs, fix Redux slice issues, add missing selectors)
+- When fixing "DuckDB skeleton only": read `/duckdb-patterns` skill, implement real `initDuckDB()`, `queryTable()`, `insertRows()`, `executeSql()` functions with DuckDB WASM
+- When fixing Redux issues: make targeted changes to the specific slice file
+- Verify each fix compiles: `npx tsc --noEmit`
+- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Update the state-architect contract JSON if new exports were added
+
+**DO NOT:**
+- Re-read ALL your normal input files
+- Regenerate all store files and DuckDB manager from scratch
+- Modify any file NOT mentioned in the findings
+
 ## On Failure
 If you encounter an error that prevents completion:
 1. Log a lifecycle entry with `"event":"failed"` and describe the error

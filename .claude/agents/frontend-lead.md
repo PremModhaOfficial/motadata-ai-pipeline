@@ -96,8 +96,14 @@ You coordinate all frontend agents. You DO NOT write components, pages, or style
       }
     }
   },
-  "iteration_count": 0,
-  "max_iterations": 2,
+  "resolution_loop": {
+    "status": "pending",
+    "current_iteration": 0,
+    "max_iterations": 5,
+    "history": [],
+    "final_findings": null,
+    "unresolved_findings": []
+  },
   "gaps": [],
   "unresolved_blockers": [],
   "completed_at": null
@@ -290,9 +296,11 @@ After Wave 3 completes, before spawning Wave 4:
 ### Step 7: Spawn Wave 4
 1. Update manifest: set `wave4.status` to `"in-progress"`.
 2. Spawn all 3 quality agents in parallel. Pass the `run_id`.
+   - **CRITICAL**: Tell `frontend-code-reviewer` and `a11y-auditor`: "You MUST produce a `.findings.json` file alongside your markdown report. See `/frontend-review-criteria` § Structured Findings JSON for the schema. Every finding MUST include a `fix_agent` field."
 3. Wait for completion. Update manifest.
-4. After quality agents complete, run `scripts/guardrails/frontend/frontend-guardrail-runner.sh` if it exists.
-5. Log guardrail results in the manifest.
+4. Verify that `.findings.json` files were produced. If missing, send the agent a follow-up to produce it.
+5. After quality agents complete, run `scripts/guardrails/frontend/frontend-guardrail-runner.sh` if it exists.
+6. Log guardrail results in the manifest.
 
 ### Step 7.5: Build Verification
 After Wave 4 quality agents complete:
@@ -308,23 +316,153 @@ After Wave 4 quality agents complete:
 
 ### Step 8: Spawn Wave 5
 1. Update manifest: set `wave5.status` to `"in-progress"`.
-2. Spawn both review agents in parallel. Pass the `run_id`.
+2. Spawn both review agents (`simulated-ux-reviewer`, `simulated-frontend-lead`) in parallel. Pass the `run_id`.
+   - **CRITICAL**: Tell both agents: "You MUST produce a `.findings.json` file alongside your markdown report. See `/frontend-review-criteria` § Structured Findings JSON for the schema. Every finding MUST include a `fix_agent` field. This JSON drives the Resolution Loop in Wave 6."
 3. If any agents from earlier waves failed or degraded, include a note in each reviewer's task.
 4. Wait for completion. Update manifest.
+5. Verify that `.findings.json` files were produced by all 4 review agents (2 from Wave 4 + 2 from Wave 5). If any missing, send the agent a follow-up.
 
-### Step 9: Collect Reviews & Resolve (MAX 2 ITERATIONS)
-Read all review files from `docs/frontend/reviews/`. Identify:
-- BLOCKERs that must be resolved
-- HIGH issues that should be fixed
-- MEDIUM/LOW suggestions to note
+### Step 9: Review-Fix Resolution Loop (iterate until ALL findings are ZERO)
 
-Check `iteration_count` in manifest:
-- If `iteration_count >= max_iterations` → log unresolved issues and proceed to Step 10
-- If `iteration_count < max_iterations` AND BLOCKERs exist:
-  1. Increment `iteration_count`
-  2. Re-assign fixes to relevant Wave 3/4 agents with review feedback
-  3. Re-run Wave 4 quality checks
-  4. Return to Step 9
+This is the core quality convergence loop. It runs until every review finding (BLOCKER, HIGH, MEDIUM, LOW) across all reviewers is resolved — zero open findings.
+
+**9.1: Parse All Review Findings**
+Read all `.findings.json` files from `docs/frontend/reviews/`:
+- `code-review-<story-id>.findings.json` (from frontend-code-reviewer)
+- `a11y-audit-<story-id>.findings.json` (from a11y-auditor)
+- `ux-review-<story-id>.findings.json` (from simulated-ux-reviewer)
+- `frontend-lead-review-<story-id>.findings.json` (from simulated-frontend-lead)
+- `guardrail-report.findings.json` (from guardrail runner script — see frontend-build-config § "Guardrail Runner JSON Output")
+
+If any `.findings.json` is missing (agent didn't produce it), log a warning and send the agent a follow-up message: "You MUST produce a .findings.json file. See /frontend-review-criteria § Structured Findings JSON."
+
+Aggregate all findings into a resolution tracker:
+```json
+{
+  "iteration": 1,
+  "total_findings": 0,
+  "by_severity": { "blocker": 0, "high": 0, "medium": 0, "low": 0 },
+  "by_agent": {
+    "<fix_agent>": [
+      { "id": "FCR-001", "severity": "high", "title": "...", "file": "...", "description": "..." }
+    ]
+  },
+  "history": []
+}
+```
+
+**9.2: Check Exit Condition**
+- If `total_findings == 0` → ALL CLEAR. Proceed to Step 10.
+- If `resolution_iteration >= max_resolution_iterations` (default: 5) → log remaining findings as unresolved, proceed to Step 10 with warning.
+- Otherwise → continue to 9.3.
+
+**9.3: Deduplicate & Route Findings to Fix Agents**
+
+**Step A — Deduplicate findings across reviewers:**
+Multiple reviewers may flag the same issue (e.g., `frontend-code-reviewer` flags "No error boundary" as MEDIUM, `simulated-frontend-lead` flags "Add Error Boundary" as LOW). Before routing:
+1. Group findings by `file` + approximate `title` match
+2. If two findings target the same file and describe the same issue, keep the one with the HIGHER severity and discard the duplicate
+3. Log discarded duplicates: `"Deduplicated: <id-kept> supersedes <id-discarded> (same file, same issue, higher severity)"`
+
+**Step B — Group by fix_agent and prepare instructions:**
+Group all (deduplicated) findings by their `fix_agent` field. For each unique fix agent with findings, prepare a spawning message in this exact format:
+
+```
+RESOLUTION FIX MODE — Iteration <N>
+
+You are being called to fix specific review findings. Do NOT run your normal generation flow.
+
+FINDINGS TO FIX:
+1. <finding-id> (<severity>): <title>
+   File: <file-path>:<line>
+   Description: <description>
+   Action: <what specifically needs to change>
+
+2. <finding-id> (<severity>): <title>
+   ...
+
+RULES:
+- Read ONLY the files listed above
+- Fix ONLY the issues described above
+- Do NOT regenerate files from scratch
+- Do NOT modify unrelated code
+- Verify fixes compile: npx tsc --noEmit
+- Log a "type":"refactor" entry per finding to docs/frontend/decisions/decision-log.jsonl
+```
+
+**Step C — Spawn fix agents in parallel:**
+Launch all fix agents with findings simultaneously:
+- `component-generator` — component-level fixes (a11y, patterns, CVA)
+- `page-generator` — page-level fixes (skip nav, focus management, missing pages, error handling)
+- `form-generator` — form-level fixes (validation, i18n in forms)
+- `i18n-generator` — translation fixes (Hindi translations, hardcoded strings, missing keys)
+- `state-architect` — state/DuckDB fixes (skeleton stubs, Redux issues)
+- `api-hook-generator` — API hook fixes (missing params, wrong patterns)
+- `frontend-build-config` — config/build fixes (tsconfig, eslint, vite, guardrails)
+- `websocket-handler` — WebSocket/SyncManager fixes
+
+Only spawn agents that have findings assigned. Skip agents with zero findings.
+
+**Step D — Wait and verify:**
+1. Wait for all fix agents to complete.
+2. For each agent, verify it produced a context summary update with `## Resolution Fixes (Iteration N)` section.
+3. If any agent failed, log a failure entry but continue — remaining findings will carry to next iteration.
+
+**9.4: Re-Run Guardrails**
+After fixes are applied:
+1. Run `npx tsc --noEmit` — TypeScript compilation check
+2. Run `npx vitest run --reporter=verbose` — test execution
+3. Run `scripts/guardrails/frontend/frontend-guardrail-runner.sh` if it exists
+4. Run `npm run build` — verify production build still works
+5. Log guardrail results in the manifest.
+
+**9.5: Re-Run ALL Review Agents**
+Spawn all 4 review agents again in parallel, passing:
+- `run_id`
+- Current `resolution_iteration` number (so they set `"iteration"` correctly in their JSON output)
+- Instruction: "This is iteration N of the Resolution Loop. Read the previous `.findings.json` to track what was resolved vs. what is new."
+
+Review agents:
+1. `frontend-code-reviewer` → `docs/frontend/reviews/code-review-<story-id>.findings.json`
+2. `a11y-auditor` → `docs/frontend/reviews/a11y-audit-<story-id>.findings.json`
+3. `simulated-ux-reviewer` → `docs/frontend/reviews/ux-review-<story-id>.findings.json`
+4. `simulated-frontend-lead` → `docs/frontend/reviews/frontend-lead-review-<story-id>.findings.json`
+
+Wait for all review agents to complete.
+
+**9.6: Track Progress & Stuck Detection**
+1. Parse new `.findings.json` files → get new `total_findings`
+2. Record in `history`:
+   ```json
+   { "iteration": N, "total": X, "blocker": B, "high": H, "medium": M, "low": L, "resolved": R, "new": N }
+   ```
+3. **Progress check**:
+   - If `total_findings` decreased from previous iteration → PROGRESS. Continue loop (go to 9.2).
+   - If `total_findings` is same or increased for 2 consecutive iterations → STUCK.
+     - Log a decision entry: `"Stuck detection triggered — findings not decreasing after N iterations"`
+     - Break the loop. Proceed to Step 10 with remaining findings logged as unresolved.
+4. Increment `resolution_iteration`.
+5. Go to 9.2.
+
+**9.7: Resolution Loop Manifest Tracking**
+Update manifest throughout the loop:
+```json
+{
+  "resolution_loop": {
+    "status": "in-progress|completed|stuck",
+    "current_iteration": N,
+    "max_iterations": 5,
+    "history": [
+      { "iteration": 1, "total": 15, "resolved": 0, "new": 0 },
+      { "iteration": 2, "total": 8, "resolved": 9, "new": 2 },
+      { "iteration": 3, "total": 3, "resolved": 6, "new": 1 },
+      { "iteration": 4, "total": 0, "resolved": 3, "new": 0 }
+    ],
+    "final_findings": 0,
+    "unresolved_findings": []
+  }
+}
+```
 
 ### Step 10: Synthesize Final Report
 Write `docs/frontend/FRONTEND-REPORT.md` (under 800 lines) incorporating:
@@ -335,15 +473,17 @@ Write `docs/frontend/FRONTEND-REPORT.md` (under 800 lines) incorporating:
 - i18n coverage
 - Test coverage summary
 - Accessibility audit results
-- Review verdicts and scores
+- Review verdicts and scores (FINAL iteration scores)
 - Missing components logged
+- **Resolution Loop summary**: iterations needed, findings resolved per iteration, any unresolved findings
 - **Gaps and degraded outputs** (if any agents failed)
-- **Open questions and unresolved review blockers**
+- **Final verdict**: APPROVE (zero findings) | APPROVE_WITH_CAVEATS (only LOW remaining) | NOT_READY (HIGH+ remaining)
 
 ### Step 11: Finalize Run (Wave 6)
 1. Update manifest: set `status` to `"completed"`, set `completed_at`
-2. Log lifecycle entry: `{"run_id":"<uuid>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-lead","event":"completed","wave":"6","outputs":["docs/frontend/FRONTEND-REPORT.md"],"duration_seconds":"<total>","error":null}`
-3. Request shutdown of all teammates
+2. Update manifest: set `resolution_loop.status` to `"completed"` or `"stuck"`
+3. Log lifecycle entry: `{"run_id":"<uuid>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-lead","event":"completed","wave":"6","outputs":["docs/frontend/FRONTEND-REPORT.md"],"duration_seconds":"<total>","error":null}`
+4. Request shutdown of all teammates
 
 ## Decision Logging (MANDATORY)
 Append to `docs/frontend/decisions/decision-log.jsonl` for:

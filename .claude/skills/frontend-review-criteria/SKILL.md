@@ -226,6 +226,91 @@ All reviews write to `docs/frontend/reviews/` with this format:
 1-3   — Data layer architecture not followed
 ```
 
+## Structured Findings JSON (MANDATORY)
+
+Every review agent MUST produce a machine-parseable JSON file alongside the markdown report. This JSON is consumed by `frontend-lead` in the Resolution Loop (Wave 6) to route findings to fix agents and track progress across iterations.
+
+### Output File
+- Markdown report: `docs/frontend/reviews/<agent-name>-<story-id>.md` (human-readable, existing)
+- **JSON findings: `docs/frontend/reviews/<agent-name>-<story-id>.findings.json`** (machine-parseable, NEW)
+
+### JSON Schema
+```json
+{
+  "agent": "<agent-name>",
+  "run_id": "<uuid>",
+  "iteration": 1,
+  "verdict": "APPROVE|APPROVE_WITH_CONDITIONS|REQUEST_CHANGES|BLOCK",
+  "score": 7.5,
+  "findings": [
+    {
+      "id": "<PREFIX>-<NNN>",
+      "severity": "blocker|high|medium|low",
+      "category": "code-quality|security|i18n|data-layer|performance|accessibility|design-fidelity|import-validation|responsive|state-handling",
+      "title": "<short title>",
+      "file": "<relative file path from src/frontend/>",
+      "line": null,
+      "description": "<detailed description of the issue and what needs to change>",
+      "fix_agent": "<agent-name that should fix this>",
+      "wcag": "<WCAG criterion or null>"
+    }
+  ],
+  "counts": {
+    "blocker": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0
+  }
+}
+```
+
+### Finding ID Prefixes
+| Agent | Prefix |
+|---|---|
+| frontend-code-reviewer | `FCR` |
+| a11y-auditor | `A11Y` |
+| simulated-ux-reviewer | `UX` |
+| simulated-frontend-lead | `FLR` |
+| guardrail-report | `GR` |
+
+### fix_agent Routing Guide
+
+Every finding MUST include a `fix_agent` field. Use this routing table:
+
+| Finding Category | Default fix_agent | Override When |
+|---|---|---|
+| Component patterns (forwardRef, displayName, CVA) | `component-generator` | If issue is in a page file → `page-generator` |
+| Page implementation (missing pages, routing) | `page-generator` | — |
+| Form implementation (validation, RHF) | `form-generator` | — |
+| i18n (hardcoded strings, missing translations) | `i18n-generator` | If hardcoded string is inside a component → `component-generator` or `page-generator` (the agent that wrote the file) |
+| State/DuckDB (skeleton stubs, Redux issues) | `state-architect` | — |
+| Accessibility — component level (ARIA, keyboard) | `component-generator` | If issue is in a page/layout → `page-generator` |
+| Accessibility — page level (skip nav, focus, headings) | `page-generator` | — |
+| Build/config (tsconfig, vite, eslint) | `frontend-build-config` | — |
+| Performance (debounce, memo, lazy loading) | `page-generator` | If issue is in a shared component → `component-generator` |
+| Security (XSS, tokens, eval) | `page-generator` or `component-generator` | Route to whichever agent wrote the file with the vulnerability |
+| WebSocket/SyncManager | `websocket-handler` | — |
+| Design fidelity (spacing, colors, responsive) | `page-generator` | If issue is in a shared component → `component-generator` |
+| Import validation (wrong library imports) | The agent that wrote the importing file | Check file ownership |
+| API hooks (wrong patterns, missing params) | `api-hook-generator` | — |
+
+**Rule**: If unsure, check which agent wrote the file (via `// [traces-to: ...]` or context summaries) and route to that agent.
+
+### Recommendations = LOW Severity in JSON
+
+Review agents often produce a `## Recommendations` section in their markdown report (e.g., "Add React Error Boundary", "Create useDebounce hook"). These MUST also be included in the `.findings.json` as findings with `"severity": "low"`. The Resolution Loop treats all severities equally — nothing escapes the loop, including recommendations.
+
+If a recommendation is actionable (has a specific file to modify or component to create), include it as a finding with a `fix_agent`. If it's a general architectural suggestion with no specific file target, you may omit it from JSON but MUST note it in the markdown report under `### LOW`.
+
+### Iteration Tracking
+
+On re-review (iteration > 1), the review agent MUST:
+1. Read the previous iteration's `.findings.json` to see what was flagged before
+2. Check if previous findings are now fixed — mark them as resolved by NOT including them
+3. Check for NEW issues introduced by fixes — include them with new IDs
+4. Set `"iteration"` to the current iteration number
+5. The `counts` must reflect the CURRENT state, not cumulative
+
 ## Common Mistakes
 
 1. **Writing reviews without reading the component source** — Never score based on assumptions. Read every file being reviewed. Missing a `dangerouslySetInnerHTML` or a missing `tenant_id` in a DuckDB query because you skimmed is a review failure.
@@ -237,3 +322,5 @@ All reviews write to `docs/frontend/reviews/` with this format:
 4. **Not applying verdict rules consistently** — The verdict is deterministic: any BLOCKER = BLOCK, 3+ HIGH = REQUEST_CHANGES, 1-2 HIGH = APPROVE_WITH_CONDITIONS. Don't override these rules based on subjective assessment.
 
 5. **Skipping data layer discipline checks** — The data layer rules (DuckDB for listings, TanStack Query for CRUD, Redux for UI-only, tokens in memory) are the most commonly violated. Always verify that server data is NOT in Redux and tenant_id is in every DuckDB query.
+
+6. **Not producing the findings JSON** — The JSON file is MANDATORY. Without it, the Resolution Loop cannot route findings to fix agents. If you only produce the markdown report, the loop breaks.
