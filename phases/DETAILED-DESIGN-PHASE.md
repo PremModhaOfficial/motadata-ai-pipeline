@@ -1,7 +1,9 @@
 # Detailed Software Design Phase
 
 > This document is the authoritative reference for all agents in the Detailed Design phase.
-> Core rules (#1-#12) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+> Core rules (#1-#13) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+>
+> **Rule #13 (Post-Iteration Review)**: If this phase includes review agents and a rework iteration occurs, ALL review agents MUST be re-run against updated artifacts before synthesis. See CLAUDE.md Rule #13.
 
 ## Detailed Software Design Phase
 

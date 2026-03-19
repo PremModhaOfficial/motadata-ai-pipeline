@@ -105,8 +105,14 @@ Wave 5 (Human Reviews — parallel):
   simulated-qa-manager, simulated-performance-engineer,
   simulated-security-tester, simulated-uat-stakeholder, simulated-sdet-lead
 
-Wave 6 (Resolution):
-  testing-lead resolves failures, re-runs guardrails, writes TESTING-REPORT.md
+Wave 6 (Resolution — MANDATORY post-iteration review per CLAUDE.md Rule #13):
+  6.1: testing-lead routes review findings to fix agents
+  6.2: Fix agents apply targeted changes
+  6.3: Re-run ALL guardrails
+  6.4: Re-run ALL Wave 5 review agents against updated artifacts (NON-NEGOTIABLE)
+  6.5: If new blockers found AND iteration < max → loop back to 6.1
+  6.6: If no blockers → write TESTING-REPORT.md
+  6.7: If iteration >= max → log unresolved items, write report
 ```
 
 ### Testing Skills

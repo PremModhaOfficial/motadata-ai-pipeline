@@ -115,7 +115,48 @@ When two agents produce incompatible outputs:
 - The run manifest serves as the single source of truth for run status
 - Agents MUST timestamp their context summary files with a `<!-- Generated: ISO-8601 | Run: run_id -->` comment
 
-**Note on Phase-Specific Paths**: Rules #1–#12 reference `docs/architecture/` paths as the canonical example. Each phase overrides these paths for its own context. See each phase document for specific paths.
+### 13. Post-Iteration Review Re-Run — MANDATORY (NON-NEGOTIABLE)
+After ANY rework iteration (fixes applied to resolve review findings), the phase lead MUST re-run ALL review agents against the updated artifacts before proceeding to synthesis or the next phase. This is a hard gate — no exceptions.
+
+**Why this rule exists**: In run `eb0457b6`, the architecture-lead skipped the post-iteration review, trusting agent self-reports instead of independent verification. Review agents exist to catch issues that authors miss — including rework authors. Self-reported "fix applied" is NOT equivalent to "fix verified."
+
+**Protocol**:
+1. Rework agents apply targeted fixes
+2. Phase lead re-runs ALL review agents (not just the ones whose findings triggered rework) — rework may introduce new issues or affect areas other reviewers own
+3. Review agents produce updated findings against the reworked artifacts
+4. If new blockers are found AND iteration_count < max_iterations → another rework iteration
+5. If no blockers → proceed to synthesis
+6. If iteration_count >= max_iterations → log unresolved items and proceed
+
+**Applies to all phases with review waves**: Architecture (Wave 3 reviewers), Detailed Design (if reviewers added), Implementation (Wave 5 reviewers), Testing (Wave 5 reviewers), Frontend (Wave 5 reviewers — already enforced in Wave 6 Resolution Loop).
+
+### 14. Implementation Completeness — MANDATORY (NON-NEGOTIABLE)
+
+The Implementation phase MUST iterate until the code is **functionally complete**, not just compilable. "Compilable skeleton with mocks" is NOT a completed implementation. The phase lead MUST NOT write the final report until ALL of the following exit criteria are met:
+
+**Exit Criteria (ALL must be TRUE):**
+1. **No stub methods remain** — Every method that returns `ErrNotImplemented` must be replaced with real business logic. The lead must grep for `ErrNotImplemented` and `TODO` in `src/services/` — any match means the implementation is incomplete.
+2. **Adapter layer is implemented** — Every PostgreSQL repository must execute real SQL queries (parameterized). Every NATS handler must register as a JetStream subscriber with a queue group. The lead must verify: (a) zero `ErrNotImplemented` in `adapters/`, (b) every `handler.go` calls `QueueSubscribe`.
+3. **Tests validate real behavior** — At minimum, application-layer tests must verify the full call chain from handler → service → repository (with mocked I/O at the boundary). Domain model tests must cover all validation rules. Integration tests with testcontainers must exist for at least the critical path (auth, permission resolution).
+4. **Coverage meets targets** — Per-package coverage must meet the test-planner's risk-based targets (90% for critical, 80% for standard). If coverage is below target, the lead must assign test-writing tasks.
+5. **Services can start** — `cmd/<service>/main.go` must wire all dependencies, register all NATS subscriptions, and handle graceful shutdown. The lead must verify this by reading the main.go files.
+6. **All review findings are addressed** — Wave 5 reviewer findings rated HIGH or above must be fixed, not "tracked for next iteration." MEDIUM findings may be deferred with explicit rationale logged.
+
+**Iteration Model:**
+- The implementation phase uses **unbounded iterations** until exit criteria are met, NOT a fixed `max_iterations` cap
+- Each iteration: fix findings → re-run guardrails → re-run ALL reviewers (Rule #13) → check exit criteria
+- **Safety valve**: If the same finding persists after 5 fix attempts, it is marked `stuck` and escalated. If total open HIGH+ findings don't decrease for 3 consecutive iterations, the lead logs a HALT with root cause analysis.
+- The `max_iterations: 2` in the manifest is for the review-rework loop of *review findings*, not for the overall implementation completeness. The lead continues spawning implementation agents until the code is done.
+
+**Why this rule exists**: In run `0b3029a5`, the implementation-lead stopped after one pass through Waves 0-6, leaving: adapter stubs returning `ErrNotImplemented`, NATS handlers not wired as subscribers, 35% test coverage (target 80%), zero integration tests, and services that cannot process requests. The code compiled and mock tests passed, but the system was non-functional. A compilable skeleton is Wave 2A output, not the phase deliverable.
+
+**What "done" looks like for each story:**
+- Application logic: implemented (not stubbed)
+- Adapter logic: implemented with real SQL and NATS operations
+- Tests: unit tests for domain + application, mock-boundary tests for adapters, story-level integration test
+- The story's acceptance criteria are executable — running the tests demonstrates the behavior described in the AC
+
+**Note on Phase-Specific Paths**: Rules #1–#14 reference `docs/architecture/` paths as the canonical example. Each phase overrides these paths for its own context. See each phase document for specific paths.
 
 ## Tech Stack Constraints (Non-Negotiable)
 - **Go 1.26 PINNED** — ALL Go code, Dockerfiles, CI pipelines, and deployment artifacts MUST use Go 1.26. No older versions. `go.mod` must declare `go 1.26`. Dockerfile `GO_VERSION` arg must be `1.26`. CI `GO_VERSION` env must be `1.26.x`. Agents generating Go code or build files MUST enforce this.
@@ -356,7 +397,7 @@ Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
   └── simulated-frontend-lead     React idioms, performance, state management, architecture
 
-Wave 6 (Resolution Loop — iterate until ALL findings zero):
+Wave 6 (Resolution Loop — MANDATORY per CLAUDE.md Rule #13 — iterate until ALL findings zero):
   └── frontend-lead runs Review-Fix Resolution Loop:
       9.1: Parse all .findings.json from reviewers (structured JSON output)
       9.2: Check exit: total_findings == 0 → done; iteration >= 5 → stuck
@@ -571,5 +612,5 @@ Wave 4 (Learning & Evolution — end of pipeline):
   guardrail-candidates/<guardrail>.json      — Guardrails identified as needed
 scripts/feedback/                            — Feedback pipeline scripts
 ```
-All phase documents inherit rules #1–#12 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
-All phase documents inherit rules #1–#12 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
+All phase documents inherit rules #1–#14 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
+All phase documents inherit rules #1–#14 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).

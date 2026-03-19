@@ -115,11 +115,13 @@ All rules from the Architecture phase (#1–#12) apply equally to frontend agent
 | DuckDB schema and queries | state-architect | page-generator | Local data layer |
 | SyncManager (WebSocket → DuckDB bridge) | state-architect | websocket-handler | Version tracking, conflict resolution |
 | Translation keys and files | i18n-generator | page-generator | All user-facing strings |
-| Frontend test strategy and TDD contracts | frontend-test-planner | ui-architect, frontend-test-spec-generator | Wave 1.5 — test-first contracts |
-| TDD test specifications (RED phase) | frontend-test-spec-generator | frontend-test-planner, component-generator, page-generator, form-generator | Wave 3B — failing tests that define behavior |
-| Page-level React components (SKELETON + GREEN) | page-generator | component-generator | TDD cycle: skeleton then real impl |
-| Project-level components (SKELETON + GREEN) | component-generator | page-generator | TDD cycle: skeleton then real impl |
-| Form schemas and validation (SKELETON + GREEN) | form-generator | page-generator | Zod schemas in skeleton, RHF wiring in GREEN |
+| Frontend test strategy and per-story TDD contracts | frontend-test-planner | ui-architect, frontend-test-spec-generator | Wave 1.5 — per-story test-first contracts from AC |
+| Frontend story spec extraction | frontend-story-spec-extractor | frontend-test-planner, component-generator | Wave 3B — story → frontend implementation spec |
+| TDD test specifications (RED phase, per story) | frontend-test-spec-generator | frontend-test-planner, component-generator, page-generator, form-generator | Wave 3B — failing tests per story's AC |
+| Feature-level frontend validation | frontend-feature-guardian | frontend-lead, component-generator | At feature boundaries — cross-story coherence |
+| Page-level React components (SCAFFOLD + STORY GREEN) | page-generator | component-generator | Scaffold once, then per-story GREEN |
+| Project-level components (SCAFFOLD + STORY GREEN) | component-generator | page-generator | Scaffold once, then per-story GREEN |
+| Form schemas and validation (SCAFFOLD + STORY GREEN) | form-generator | page-generator | Zod schemas in scaffold, per-story RHF wiring |
 | WebSocket implementation | websocket-handler | state-architect | Real-time features |
 | Test gap-filling + E2E tests | frontend-test-generator | frontend-test-spec-generator | Wave 4 — fills to 85%+ coverage |
 | Code quality review | frontend-code-reviewer | ALL | Read-only review |
@@ -144,9 +146,10 @@ Wave 1 (Design Analysis — sequential/parallel):
   ├── ui-architect          [REQUIRED] Component hierarchy, routing, state strategy
   └── figma-analyzer        [OPTIONAL] Only if Figma link provided
 
-Wave 1.5 (Test Planning — after Wave 1, REQUIRED):
-  └── frontend-test-planner [REQUIRED] Per-feature TDD test contracts from user stories
-                             Produces: test scope, contracts, mock data shapes, AC mapping
+Wave 1.5 (Test Planning — after Wave 1, REQUIRED — SPEC-DRIVEN):
+  └── frontend-test-planner [REQUIRED] Per-STORY TDD test contracts from user story AC
+                             Produces: per-story test contracts, story-frontend-map.json,
+                             story-batches.json, per-feature test contracts, traceability matrix
 
 Wave 2 (Foundation — parallel, after Wave 1.5 completes):
   ├── theme-generator       Theme tokens, dark/light mode setup
@@ -155,18 +158,34 @@ Wave 2 (Foundation — parallel, after Wave 1.5 completes):
   ├── i18n-generator        Translation infrastructure + string extraction
   └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, nginx, deployment spec, guardrails
 
-Wave 3 (TDD Implementation — per-feature TDD cycle):
-  ├── websocket-handler     WebSocket connection setup (conditional — runs in parallel with TDD cycle below)
-  └── For each feature (sequential TDD cycle):
-      A. component-generator + page-generator + form-generator (SKELETON)
-         → Correct types/props, placeholder rendering, compiles but no behavior
-      B. frontend-test-spec-generator (RED)
-         → Vitest + RTL tests that FAIL against skeletons (defines expected behavior)
-      C. component-generator + page-generator + form-generator (GREEN)
-         → Real implementations reading test files, minimum code to pass ALL tests
-      D. frontend-lead (VERIFY)
+Wave 3A (Feature Scaffolds — parallel across features):
+  ├── websocket-handler     WebSocket connection setup (conditional)
+  └── For each feature (parallel):
+      component-generator + page-generator + form-generator (SCAFFOLD mode)
+        → Types/props/interfaces for ALL stories in the feature
+        → Placeholder rendering, compiles but no behavior
+        → npx tsc --noEmit MUST pass
+
+Wave 3B (Story-by-Story TDD — ordered by dependency, parallel within batches):
+  For each story batch (from docs/frontend/test-plan/story-batches.json):
+    For each story in batch (parallel):
+      1. frontend-story-spec-extractor → extract frontend implementation spec
+      2. frontend-test-spec-generator (RED) → Vitest + RTL tests from story AC
+         → Tests COMPILE but FAIL against scaffolds
+         → Every test: // [traces-to: <story-id>/<TS-XX>]
+      3. component-generator + page-generator + form-generator (STORY GREEN)
+         → Implement ONLY this story's behavior
+         → MINIMUM code to pass THIS story's tests
+         → // [traces-to: <story-id>] in every file
+      4. frontend-lead (VERIFY)
          → npx vitest run --reporter=verbose
-      E. if FAIL → GREEN agents fix (max 2 retries), else flag BLOCKED & continue
+         → Story tests pass + no regressions
+      5. if FAIL → GREEN agents fix (max 2 retries), else flag BLOCKED & continue
+
+    At feature boundaries (all stories in feature done):
+      frontend-feature-guardian → validate cross-story behavior
+        → Routing, form consistency, i18n coverage, a11y, state
+        → Verdict: PASS / NEEDS-FIX / BLOCKED
 
 Wave 4 (Quality + Gap-Filling + Build Verification + Guardrails — parallel then sequential):
   ├── frontend-test-generator   Gap-fill to 85%+ coverage + E2E (Playwright) + smoke tests + mocks
@@ -174,14 +193,21 @@ Wave 4 (Quality + Gap-Filling + Build Verification + Guardrails — parallel the
   ├── a11y-auditor              WCAG 2.1 AA accessibility audit
   └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
                                  build verification (vite build → dist/), E2E smoke (Playwright mocked),
-                                 import-check (library import validation), i18n-check (translation key cross-reference)
+                                 import-check (library import validation), i18n-check (translation key cross-reference),
+                                 story-coverage-check (story traceability verification)
 
 Wave 5 (Reviews — parallel, READ-ONLY):
   ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
   └── simulated-frontend-lead     React idioms, performance, state management, architecture
 
-Wave 6 (Resolution):
-  └── frontend-lead resolves issues, re-runs checks, writes FRONTEND-REPORT.md
+Wave 6 (Resolution — MANDATORY post-iteration review per CLAUDE.md Rule #13):
+  6.1: frontend-lead routes review findings to fix agents
+  6.2: Fix agents apply targeted changes
+  6.3: Re-run ALL guardrails (tsc, eslint, vitest, coverage, bundle, license, secrets, build, E2E smoke)
+  6.4: Re-run ALL Wave 5 review agents against updated artifacts (NON-NEGOTIABLE)
+  6.5: If new blockers found AND iteration < max → loop back to 6.1
+  6.6: If no blockers → write FRONTEND-REPORT.md
+  6.7: If iteration >= max → log unresolved items, write report
 ```
 
 ### Frontend Skills
@@ -245,10 +271,16 @@ docs/frontend/
   ├── decisions/                — SHARED: Decision log (append-only)
   ├── test-plan/                — Frontend test planning (frontend-test-planner output)
   │   ├── master-test-plan.md       — Test scope matrix, entry/exit criteria
-  │   ├── traceability-matrix.md    — Acceptance criteria to test mapping
+  │   ├── traceability-matrix.md    — Story AC to test mapping
   │   ├── mock-data-shapes.md       — Mock data definitions for test setup
-  │   └── per-feature/              — Per-feature TDD test contracts
+  │   ├── story-frontend-map.json   — Story-to-frontend-feature mapping
+  │   ├── story-batches.json        — Story execution order (batches by dependency)
+  │   ├── per-story/                — Per-story TDD test contracts
+  │   └── per-feature/              — Per-feature validation contracts for feature-guardian
+  ├── specs/                    — frontend-story-spec-extractor outputs
+  │   └── <story-id>.json          — Frontend implementation spec per story
   ├── reviews/                  — Review agent outputs (code review, a11y, UX, lead)
+  │   └── feature-<feature-id>.md  — Frontend feature guardian reports
   ├── state/                    — Run manifest & workflow state (managed by frontend-lead)
   ├── state/runs/               — ARCHIVE: Previous run manifests
   ├── design-specs/             — Figma design specs (when available)

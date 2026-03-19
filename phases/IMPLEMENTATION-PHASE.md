@@ -1,7 +1,9 @@
 # Software Implementation Phase
 
 > This document is the authoritative reference for all agents in the Implementation phase.
-> Core rules (#1-#12) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+> Core rules (#1-#14) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+>
+> **Rule #14 (Implementation Completeness)**: The implementation phase iterates until code is FUNCTIONALLY COMPLETE — not just compilable. Stub methods, unwired handlers, mock-only tests, and zero adapter implementations are NOT acceptable as final output. See CLAUDE.md Rule #14 for exit criteria.
 
 ## Software Implementation Phase
 
@@ -56,6 +58,21 @@ All rules from the Architecture phase (#1–#12) apply equally to implementation
 
 12. **Cross-Service Contracts Before Code**: For stories that touch multiple services, NATS message contracts MUST be defined (in `cross-service-contracts.json`) BEFORE implementation begins. No story implementation may start without its contracts.
 
+13. **Full-Stack Story Implementation (NON-NEGOTIABLE per CLAUDE.md Rule #14)**: Implementing a story means ALL layers are complete — not just the application service layer with mocks. For each story:
+    - **Domain layer**: Real validation rules, real factory functions, real state transitions. Tested with unit tests.
+    - **Application layer**: Real orchestration calling port interfaces. Tested with mock-port unit tests.
+    - **PostgreSQL adapter**: Real parameterized SQL queries, real transaction handling, real connection routing via TenantRouter. Tested with at minimum mock-row tests, ideally testcontainers integration tests for critical paths.
+    - **NATS adapter**: Real message parsing, real subscription registration (QueueSubscribe with queue group), real ACK/NAK, real event publishing. Tested with mock NATS client or embedded NATS server.
+    - **cmd/main.go wiring**: All handlers registered, all subscriptions active, graceful shutdown works.
+    - A story is NOT done if any method in its call chain returns `ErrNotImplemented`.
+
+14. **Integration Test Requirement for Critical Paths**: The following flows MUST have integration tests using testcontainers (PostgreSQL + embedded NATS):
+    - User creation → DB insert → user.created event published
+    - Authentication → DB query → session creation → token returned
+    - Permission resolution → role query → group query → permission union
+    - Tenant provisioning → DB creation → migrations → seed data
+    These tests verify the full chain works, not just individual layers.
+
 ### Implementation Ownership Matrix
 
 | Domain | Owner | Consulted | Notes |
@@ -97,20 +114,41 @@ Wave 2A (Service Scaffolds — parallel across services):
     - Method stubs (errNotImplemented) — NO business logic
     - Must compile: go build ./services/<service>/...
 
-Wave 2B (Story-by-Story TDD — ordered by story dependency, parallel within batches):
+Wave 2B (Story-by-Story FULL Implementation — ordered by story dependency, parallel within batches):
   For each story batch (ordered by dependency graph):
     For each story in batch (parallel):
       1. story-spec-extractor → extract implementation spec from user story
       2. test-spec-generator (RED) → failing tests from story AC + test scenarios
-      3. code-generator (GREEN) → implement ONLY this story's behavior
+         Tests MUST cover ALL THREE layers:
+         a. Domain unit tests — validation rules, factory functions, state transitions
+         b. Application service tests — orchestration logic with mocked ports
+         c. Adapter tests — NATS handler message parsing, PostgreSQL repo SQL execution
+            (use testcontainers for integration tests on critical paths)
+      3. code-generator (GREEN) → implement ALL layers for this story:
+         a. Domain models — real validation, real business rules
+         b. Application service — real orchestration, real error handling
+         c. PostgreSQL adapter — real SQL queries (parameterized), real transactions
+         d. NATS handler — real message parsing, real subscription registration, real ACK/NAK
+         e. NATS publisher — real event publishing via outbox (if applicable)
       4. implementation-lead (VERIFY) → go test (story tests + regression check)
-      5. if FAIL → code-generator fixes (max 2 retries), else → flag BLOCKED & continue
+         Verification MUST confirm: zero ErrNotImplemented in story's files
+      5. if FAIL → code-generator fixes (max 3 retries), else → flag BLOCKED & continue
 
     At feature boundaries (all stories in a feature complete):
       feature-guardian → validate feature-level behavior, cross-story coherence
+      feature-guardian MUST verify:
+        - All NATS handlers for the feature are registered as subscribers
+        - All PostgreSQL repos execute real queries (not stubs)
+        - Cross-story event chains work (e.g., user.created → welcome email)
 
   After all batches:
-    Service completeness check → verify no stubs remain, all stories implemented
+    Service completeness check (MANDATORY per Rule #14):
+      - grep -r "ErrNotImplemented" src/services/ → MUST be empty
+      - grep -r "TODO" src/services/ → MUST be empty (or tracked with story ID)
+      - Every handler.go calls QueueSubscribe
+      - Every repository method executes SQL
+      - go test ./... with -race passes
+      - Coverage per package meets test-planner targets
 
 Wave 3 (Quality — parallel):
   code-reviewer, refactoring-agent, documentation-agent
@@ -125,9 +163,26 @@ Wave 5 (Human Reviews — parallel):
   simulated-senior-engineer, simulated-security-reviewer,
   simulated-qa-engineer, simulated-devops-reviewer
 
-Wave 6 (Resolution):
-  implementation-lead resolves failures, re-runs guardrails, writes report
-  NOTE: If blocked_stories is non-empty, report is marked NOT READY FOR SIGN-OFF
+Wave 6 (Resolution — UNBOUNDED iterations per CLAUDE.md Rule #14):
+  6.1: implementation-lead checks Rule #14 exit criteria:
+       a. Zero ErrNotImplemented in src/services/
+       b. All adapters have real SQL/NATS implementations
+       c. All NATS handlers registered as subscribers
+       d. Coverage meets test-planner targets
+       e. All HIGH+ review findings fixed
+       f. go build + go test -race pass
+  6.2: If ANY exit criterion fails → route to fix agents (code-generator, sdk-implementor, refactoring-agent)
+  6.3: Fix agents implement real code (not stubs, not "tracked items")
+  6.4: Re-run ALL guardrails (compile, test, lint, coverage, security, story-coverage)
+  6.5: Re-run ALL Wave 5 review agents (NON-NEGOTIABLE per Rule #13)
+  6.6: Loop back to 6.1 — NO fixed iteration cap
+  6.7: Safety valve: same finding stuck after 5 attempts → escalate. Findings not decreasing for 3 iterations → HALT with RCA.
+  6.8: When ALL exit criteria pass AND all reviewers APPROVE → write IMPLEMENTATION-REPORT.md
+
+  NOTE: Unelaboated stories (no AC file) remain BLOCKED — they do NOT fail exit criteria.
+        But ALL elaborated stories must be fully implemented (not stubbed) for sign-off.
+  NOTE: "Fully implemented" means adapter code executes real SQL and NATS operations,
+        not just application-layer logic against mocks.
 ```
 
 ### Implementation Skills
