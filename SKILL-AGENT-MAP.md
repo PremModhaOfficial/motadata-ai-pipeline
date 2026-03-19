@@ -15,6 +15,7 @@
 | `/conflict-resolution` | Ownership matrix lookup, escalation format | Wave 2 agents, leads |
 | `/multi-tenancy-patterns` | TenantID, database-per-tenant, NATS subjects, context propagation | All design agents |
 | `/environment-prerequisites-check` | Runtime tool verification at phase start (Go, Node.js, gcc, lint) | All phase leads |
+| `/review-fix-protocol` | Per-issue resolution loop (max 5 retries/issue), findings JSON schema, dedup, fix-agent routing, stuck detection | architecture-lead, detailed-design-lead, implementation-lead, testing-lead, frontend-lead |
 
 ## Architecture Phase Skills
 | Skill | Purpose | Primary Users |
@@ -50,6 +51,7 @@
 ## Implementation Phase Skills
 | Skill | Purpose | Primary Users |
 |---|---|---|
+| `/spec-driven-development` | Story-level TDD, story spec extraction, feature validation, cross-service contracts, incremental service building | implementation-planner, implementation-lead, story-spec-extractor, test-spec-generator, code-generator, feature-guardian |
 | `/tdd-patterns` | TDD cycle, skeleton->RED->GREEN->VERIFY, fix loop, assertion-first | test-spec-generator, code-generator, implementation-lead |
 | `/go-service-scaffold` | Go microservice boilerplate, DI wiring, graceful shutdown | code-generator, sdk-implementor |
 | `/nats-patterns` | NATS JetStream pub/sub with queue groups, request-reply via reply topics, per-service streams, auto-stream creation, tenant subjects | sdk-implementor, code-generator |
@@ -82,8 +84,9 @@
 ## Frontend Phase Skills
 | Skill | Purpose | Primary Users |
 |---|---|---|
+| `/spec-driven-development` | Story-level frontend TDD, story spec extraction, feature validation, story dependency ordering | frontend-test-planner, frontend-story-spec-extractor, frontend-test-spec-generator, frontend-feature-guardian, frontend-lead |
 | `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
-| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton->RED->GREEN->VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
+| `/frontend-tdd-patterns` | Frontend TDD cycle: scaffold->RED->GREEN->VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
 | `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
 | `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
 | `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
