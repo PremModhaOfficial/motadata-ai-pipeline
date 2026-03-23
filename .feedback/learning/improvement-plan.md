@@ -1,281 +1,243 @@
-<!-- Generated: 2026-03-18T17:00:00Z | Run: feedback-run-2 -->
-# Improvement Plan — feedback-run-2
+<!-- Generated: 2026-03-19T14:30:00Z | Run: f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c -->
+# Improvement Plan -- Run #3
 
 ## Summary
 - Total improvements proposed: 18
-- By category: prompt patches (8), skills (3), guardrails (2), process changes (4), threshold changes (1)
-- By confidence: 7 high, 7 medium, 4 low
-- Auto-applicable (HIGH confidence, LOW risk): 5
-- Proposals requiring review: 13
-- Recurring from previous run (4f5f5de0): 6
-- Previous plan items resolved: 4 (api-designer OPA/JWT patches applied; infra-architect operational readiness/deployment profiles applied; pattern-advisor YAGNI gate applied)
+- By category: 8 prompt patches, 3 skill candidates, 3 guardrail candidates, 3 process changes, 1 threshold change
+- By confidence: 8 high, 7 medium, 3 low
+- Recurring from previous runs: 10 (of 18)
+- Previous plan items resolved: 3 fully, 3 partially, 4 not effective or not implemented
 
-## Previous Plan Status
+## Status of Previous Improvements (Run #2)
 
-### Resolved (patches applied in run a1b2c3d4)
-| # | Original Item | Status | Evidence |
-|---|--------------|--------|----------|
-| 1 | api-designer OPA enforcement mapping | RESOLVED | api-designer quality score rose from 0.65 to 0.93; 0 critical findings in run 2 |
-| 2 | api-designer JWT lifecycle documentation | RESOLVED | 0 high security findings on JWT in run 2 |
-| 3 | infrastructure-architect operational readiness | PARTIALLY RESOLVED | Score rose from 0.65 to 0.75 but still 3 HIGH security findings (TLS, session TTL, AES key) |
-| 4 | pattern-advisor YAGNI gate | RESOLVED | Outbox scoped to tenant-service only; CQRS label not reapplied |
-| 5 | architecture-lead ASSUMPTION resolution | NOT ADDRESSED | 1 unresolved assumption still at phase close (infra-architect to api-designer) |
-| 6 | system-decomposer scope alignment | NOT ADDRESSED | Not retested (scope conflict did not recur) |
+| ID | Description | Status | Evidence |
+|----|------------|--------|----------|
+| IMP-001 | Mandatory inter-agent communication logging | PARTIALLY RESOLVED | Architecture: 14 comms (was 0). Testing: 4 comms. DD: still 0. Impl: still 0. FE Wave 2-3: still 0. Patch reached arch/testing but not DD/Impl/FE agents. |
+| IMP-002 | Mandatory decision logging minimum | NOT EFFECTIVE | DD agents still logged 0 decisions in run #3. Patch applied but agents not reading Learned Patterns section. |
+| IMP-003 | Infrastructure-architect security posture checklist | PARTIALLY RESOLVED | Score stable at 0.75 (was 0.75 in run #2). TLS/session addressed but NKey ACL and caching conflict remain. Needs expansion. |
+| IMP-004 | Defect-analyzer Go package scope awareness | NOT RETESTED | No false-positive CRITICAL in run #3. Assumed effective but cannot confirm without recurrence. |
+| IMP-005 | Sleep pattern check guardrail | APPLIED | sleep-pattern-check.sh created in run #2. Not yet exercised in run #3 (Wave 4 skipped). |
+| IMP-006 | Database-architect cross-wave output reading | RESOLVED | Outbox conflict did NOT recur in run #3. database-architect confirmed scope with decomposer. |
+| IMP-007 | Deployment-generator failure escalation | RESOLVED | deployment-generator recovered from 0.35 to 0.78 (+0.43). Produced 5 output files. Silent failure pattern eliminated. |
+| IMP-008 | Integration-test-agent shared testcontainer | RESOLVED | TestMain shared PostgreSQL container pattern applied. Per-function container proliferation eliminated. |
+| IMP-009 | Environment prerequisites check skill | NOT IMPLEMENTED | No skill created. Wave 3+4 still skipped in testing. Frontend guardrails not exercised. |
+| IMP-010 | Observability test patterns skill | NOT IMPLEMENTED | No skill created. No observability-test-agent added. SOC2 gap persists (2nd run). |
+| IMP-011 | cmd/main.go as Wave 1 deliverable | PARTIALLY RESOLVED | cmd/main.go files exist for all 6 services. BUT NATS not wired: no EnsureStream, no QueueSubscribe. Services start but cannot process messages. |
+| IMP-012 | Environment prerequisites gate | NOT IMPLEMENTED | Phase leads still do not verify runtime availability. |
+| IMP-013 | Detailed design review wave | NOT IMPLEMENTED | DD still has 0 reviewer agents. 100% rework rate persists. |
+| IMP-014 | Adapter completeness check guardrail | NOT IMPLEMENTED | Guardrail spec exists but not created as script. |
+| IMP-015 | cmd entry point generator skill | NOT IMPLEMENTED | Skill spec exists but not created. |
+| IMP-016 | Placeholder deliverable gate | NOT IMPLEMENTED | Frontend DuckDB/WebSocket still shallow. |
+| IMP-017 | Metrics downstream_impact default | NOT IMPLEMENTED | All DD agents score identically. |
+| IMP-018 | Architecture-lead question resolution gate | NOT IMPLEMENTED | DTO assumptions still carry forward at phase close. |
 
-## Auto-Applicable Improvements (HIGH confidence, LOW risk)
+## New Improvements
 
-| # | Category | Target | Description | Source Evidence | Expected Impact |
-|---|----------|--------|-------------|----------------|-----------------|
-| IMP-001 | prompt-patch | all-agents | Mandatory inter-agent communication logging | 5 retros: zero comms in all phases | Breaks agent isolation pattern |
-| IMP-002 | prompt-patch | all-design-agents | Mandatory decision logging minimum | DD-retro, FE-retro: 0 decisions logged | Ensures design rationale captured |
-| IMP-003 | prompt-patch | infrastructure-architect | Security posture checklist | Arch-retro: 3 HIGH security findings, 3rd consecutive low score | Reduces HIGH findings |
-| IMP-004 | prompt-patch | defect-analyzer | Go package scope awareness | Testing-retro: DEF-001 false-positive CRITICAL | Eliminates false-positive CRITICALs |
-| IMP-005 | guardrail | sleep-pattern-check | Grep test files for time.Sleep in test functions | Testing-retro: time.Sleep flakiness; SDET review | Catches flaky patterns before CI |
+### HIGH Confidence (Auto-Apply Eligible)
 
----
+| # | Category | Target | Description | Occurrences | Risk |
+|---|----------|--------|-------------|-------------|------|
+| IMP-R3-001 | prompt-patch | sdk-implementor | NATS wiring checklist for cmd/main.go: EnsureStream + QueueSubscribe + drain | 2 runs (impl #2, #3) | LOW |
+| IMP-R3-002 | guardrail | nats-wiring-check | Grep cmd/*/main.go for EnsureStream and QueueSubscribe; fail if absent | 2 runs | LOW |
+| IMP-R3-003 | prompt-patch | DD agents (5) | Pre-submission security+GDPR checklist; co-wave context read step | 3 runs (0 comms), 2 runs (100% rework) | LOW |
+| IMP-R3-004 | prompt-patch | infrastructure-architect | Expanded security: NKey ACL matrix + read pattern-advisor caching output before finalizing | 3 runs at 0.75 | LOW |
+| IMP-R3-005 | prompt-patch | component-generator | Library-first table check: search dist/index.d.ts for DataTable before creating raw HTML tables | 2 runs (FCR-007) | LOW |
+| IMP-R3-006 | prompt-patch | page-generator | Pagination: sliding window (current +/- 2), never hard-cap pages; post-fix type contract verification | 2 runs (FLR-005, FCR-V3-001) | LOW |
+| IMP-R3-007 | prompt-patch | api-hook-generator | Env-var only for API base URLs: import.meta.env.VITE_API_URL, never hardcoded IPs | 2 runs (hardcoded IP) | LOW |
+| IMP-R3-008 | guardrail | env-url-check | Grep frontend source for IP address patterns in non-test files; fail if found | 2 runs | LOW |
 
-## IMP-001: Mandatory Inter-Agent Communication Logging
-- **Category**: prompt-patch
-- **Target**: All agents across all phases
-- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
-- **Recurrence**: YES (seen in runs 4f5f5de0 and a1b2c3d4/feedback-run-2 -- all 5 phases)
-- **Description**: Agents across all 5 phases logged zero inter-agent communications. Architecture (outbox conflict not self-detected), Detailed Design (0 comms, 5 agents), Implementation (0 comms, shared go.mod), Testing (1 comm total from reviewer), Frontend (0 comms). This is the most systemic issue in the pipeline.
-- **Rationale**: Without communication, agents cannot detect cross-agent conflicts (outbox schema inconsistency), coordinate shared resources (go.mod, pkg/), or resolve assumptions (infra-architect pending response). This pattern appeared in every phase across 2 runs.
-- **Implementation**: Append to all agent prompts. Patch file: `.feedback/learning/evolution/prompt-patches/all-agents-comms-patch.md`
+### MEDIUM Confidence (Propose Only)
 
-## IMP-002: Mandatory Decision Logging Minimum
-- **Category**: prompt-patch
-- **Target**: All Wave 2+ design/implementation agents
-- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
-- **Recurrence**: YES (Detailed Design: 0 decisions from 5 agents; Frontend: 0 decisions from Wave 2-3 agents)
-- **Description**: Design agents in Detailed Design and Frontend phases logged zero decisions despite making significant design choices. Decision logging mandate in CLAUDE.md is systematically ignored by non-lead agents.
-- **Rationale**: Without decision logs, the feedback loop cannot trace design rationale. The GDPR erasure gap in Detailed Design was dropped silently because no decision captured its deferral.
-- **Implementation**: Append to agent prompts. Patch file: `.feedback/learning/evolution/prompt-patches/all-agents-decisions-patch.md`
+| # | Category | Target | Description | Source Evidence | Risk |
+|---|----------|--------|-------------|----------------|------|
+| IMP-R3-009 | skill | /nats-service-wiring | Canonical cmd/main.go NATS wiring pattern with EnsureStream, QueueSubscribe, drain | SP-2, impl-retro #2+#3 | LOW |
+| IMP-R3-010 | skill | /security-dto-patterns | Input validation patterns: https_url, password_strength, header injection for Go validator | DD-retro: 3 HIGH security findings per run | LOW |
+| IMP-R3-011 | skill | /observability-test-patterns | OTel trace propagation testing, metric emission, tenant_id correlation | BP-010, 2 runs SOC2 gap | LOW |
+| IMP-R3-012 | process | DD Wave 3 review agents | Add simulated-tech-lead + simulated-security-engineer as DD reviewers | 3 runs with 0 reviewers, 100% rework | MEDIUM |
+| IMP-R3-013 | process | test-data-agent scheduling | Move test-data-agent to Wave 2 (after integration-test-agent schema available) | 2 runs with 2-retry plateau at 0.75 | LOW |
+| IMP-R3-014 | guardrail | observability-coverage-check | Verify tests/ contains at least 1 OTel/trace/metric test file | 2 runs | LOW |
+| IMP-R3-015 | prompt-patch | testing-lead | Log FAILURE for skipped waves with scope impact estimate | 2 runs (Wave 3+4 silently skipped) | LOW |
 
-## IMP-003: Infrastructure-Architect Security Posture Checklist
-- **Category**: prompt-patch
-- **Target**: infrastructure-architect
-- **Impact**: HIGH | **Confidence**: HIGH | **Risk**: LOW
-- **Recurrence**: YES (3rd consecutive run with lowest design-agent score: 0.65, 0.85, 0.75)
-- **Description**: Infrastructure-architect consistently scores below peers, driven by missing security documentation: TLS config per environment, session TTL, key management. Previous operational readiness patch addressed DR/deployment but not security posture.
-- **Rationale**: The operational readiness patch from run 1 improved cost optimization (prototype profile worked) but did not address the security dimension. Three HIGH findings in run 2 (TLS gap, session TTL, AES key management) show this is a separate gap.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/infrastructure-architect-security-patch.md`
+### LOW Confidence (Track Only)
 
-## IMP-004: Defect-Analyzer Go Package Scope Awareness
-- **Category**: prompt-patch
-- **Target**: defect-analyzer
-- **Impact**: MEDIUM | **Confidence**: HIGH | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN (but severity was CRITICAL false-positive requiring lead intervention)
-- **Description**: defect-analyzer classified cross-package function declarations as duplicates within the same package (DEF-001). The agent does not distinguish between same-directory different-package vs same-package declarations.
-- **Rationale**: A CRITICAL false-positive wastes lead triage time and creates noise in defect metrics. The fix is precise: verify package path before classifying duplicates.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/defect-analyzer-patch.md`
-
-## IMP-005: Sleep Pattern Check Guardrail
-- **Category**: guardrail
-- **Target**: Testing phase
-- **Impact**: MEDIUM | **Confidence**: HIGH | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN (but flagged by 2 independent agents: SDET and testing-retro)
-- **Description**: time.Sleep(2s) and time.Sleep(5s) in jetstream_integration_test.go are HIGH flakiness risk under CI load. Automated guardrail to grep test files for time.Sleep patterns.
-- **Rationale**: SDET review independently flagged the same pattern. Automated check prevents recurrence.
-- **Implementation**: Guardrail spec: `.feedback/learning/evolution/guardrail-candidates/sleep-pattern-check.json`
+| # | Category | Target | Description | Source Evidence |
+|---|----------|--------|-------------|----------------|
+| IMP-R3-016 | process | Frontend Wave 6 post-fix contract validation | After H-fixes touching data shapes, verify type contracts with state-architect.json | FCR-V3-001 type mismatch |
+| IMP-R3-017 | process | Story elaboration gate before Wave 2B | Flag unelaborated epics in Wave 1; escalate before coding starts | 39 stories blocked 2 runs |
+| IMP-R3-018 | threshold | metrics downstream_impact | Change from 0.5 default to measured phase-to-phase attribution | DD agents all score identically |
 
 ---
 
-## Medium-Confidence Improvements (requires review)
+## Proposed Prompt Patches
 
-| # | Category | Target | Description | Source Evidence | Expected Impact |
-|---|----------|--------|-------------|----------------|-----------------|
-| IMP-006 | prompt-patch | database-architect | Read pattern-advisor output before schema finalization | Arch-retro: outbox conflict 2nd run | Eliminates cross-agent schema inconsistency |
-| IMP-007 | prompt-patch | deployment-generator | Mandatory failure escalation on zero outputs | Impl-retro: silent 0-output failure | Prevents degraded agents passing silently |
-| IMP-008 | prompt-patch | integration-test-agent | TestMain shared testcontainer pattern | Testing-retro: per-function containers | 90% reduction in container starts |
-| IMP-009 | skill | environment-prerequisites-check | Runtime availability verification | 4 phases with missing runtimes | Prevents cascading guardrail skips |
-| IMP-010 | skill | observability-test-patterns | OTel trace/metric test patterns | Testing-retro: no observability tests | Closes SOC2 audit trail gap |
-| IMP-011 | process | cmd/main.go as Wave 1 deliverable | Implementation: cmd/ entry points | Impl+Testing retros: missing cmd/ | Unblocks E2E testing |
-| IMP-012 | process | Environment prerequisites gate | Phase lead verifies runtime at start | All phases: tool gaps | Prevents 100% guardrail skip rates |
+### IMP-R3-001: sdk-implementor -- NATS Service Wiring Checklist
+Patch file: `.feedback/learning/evolution/prompt-patches/sdk-implementor-patch-run3.md`
 
-## IMP-006: Database-Architect Cross-Wave Output Reading
-- **Category**: prompt-patch
-- **Target**: database-architect
-- **Impact**: MEDIUM | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: YES (outbox schema conflict in 2 consecutive runs)
-- **Description**: database-architect included outbox_events in identity/notification schemas despite pattern-advisor scoping outbox to tenant-service only. Second occurrence.
-- **Rationale**: The conflict was caught by tech-lead reviewer, not by the agents themselves. Adding a read-before-finalize step would catch this in-wave.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/database-architect-patch.md`
+Append to `## Learned Patterns`:
+- Every cmd/main.go MUST include: (1) NATS JetStream client creation, (2) EnsureStream call for the service's stream, (3) QueueSubscribe registration for all handler subjects, (4) NATS drain in graceful shutdown. Also: embed `pkg/config.BaseConfig`, call `observability.Init()`, and use returned providers for logging/tracing.
 
-## IMP-007: Deployment-Generator Failure Escalation
-- **Category**: prompt-patch
-- **Target**: deployment-generator
-- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN (but impact was CRITICAL: 0 outputs, no K8s manifests, no retry)
-- **Description**: deployment-generator completed with status "degraded", 0 output files, quality score 0.35, and no failure event logged. No escalation to lead. No retry triggered.
-- **Rationale**: Silent failure of a critical infrastructure agent means no Kubernetes manifests exist. The agent must escalate when it cannot produce outputs.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/deployment-generator-patch.md`
+### IMP-R3-003: DD Agents -- Security/GDPR Pre-Submission Checklist
+Patch file: `.feedback/learning/evolution/prompt-patches/dd-agents-patch-run3.md`
 
-## IMP-008: Integration-Test-Agent Shared Testcontainer
-- **Category**: prompt-patch
-- **Target**: integration-test-agent
-- **Impact**: MEDIUM | **Confidence**: MEDIUM | **Risk**: MEDIUM
-- **Recurrence**: FIRST_SEEN (flagged by SDET review as MEDIUM priority)
-- **Description**: Each integration test function starts its own PostgreSQL testcontainer. 33+ container starts. TestMain-based shared container per package with per-test database isolation achieves equivalent isolation at 90% lower cost.
-- **Rationale**: SDET flagged this independently. Pattern is well-established in Go testing.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/integration-test-agent-patch.md`
+Append to `## Learned Patterns`:
+- Before submitting, self-check: (a) all URL fields use `https_url` validator, (b) password fields use `password_strength`, (c) free-text fields sanitized for header injection, (d) identity schema includes `status` column with `erased` value and `erased_at` timestamp for GDPR, (e) read co-wave agent context summaries and flag any schema/type overlaps.
 
-## IMP-009: Environment Prerequisites Check Skill
-- **Category**: skill
-- **Target**: All phase leads
-- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: YES (Go missing in impl+testing, Node.js missing in frontend, gcc missing in impl -- 4 phases)
-- **Description**: Missing runtimes (Go, Node.js, gcc) caused cascading guardrail failures across 4 phases. 11 frontend guardrails skipped (100%), fuzz/flaky guardrails failed in testing, race detector deferred in implementation.
-- **Rationale**: The pattern of "missing tool causes guardrail skip which causes zero quality signal" appeared in every non-architecture phase.
-- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/environment-prerequisites-check.json`
+### IMP-R3-004: infrastructure-architect -- Expanded Security
+Patch file: `.feedback/learning/evolution/prompt-patches/infrastructure-architect-patch-run3.md`
 
-## IMP-010: Observability Test Patterns Skill
-- **Category**: skill
-- **Target**: testing-lead, testing agents
-- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN (but SOC2 compliance requirement makes it high-impact)
-- **Description**: No agent was assigned observability tests. OTel trace propagation with tenant_id is a SOC2 audit trail requirement. Guardrail flagged the gap but no skill exists to guide test writing.
-- **Rationale**: Observability testing requires domain-specific knowledge (OTel SDK, trace context propagation, metric registries). A skill would enable testing agents to produce these tests.
-- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/observability-test-patterns.json`
+Append to `## Learned Patterns`:
+- NKey ACL matrix: for every service, enumerate publish/subscribe subject patterns with explicit allow/deny. Include cross-service consumer permissions. Before finalizing caching/session design, read pattern-advisor output; if unavailable, mark caching decisions as ASSUMPTION with conflict-resolution flag (ElastiCache vs NATS KV conflict occurred in 2 consecutive runs).
 
-## IMP-011: cmd/main.go as Wave 1 Deliverable
-- **Category**: process
-- **Target**: implementation-lead, sdk-implementor
-- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: YES (flagged in implementation, confirmed blocking in testing E2E)
-- **Description**: Missing cmd/{service}/main.go entry points block E2E test execution. E2E tests are written but cannot run without startable services.
-- **Current state**: cmd/ wiring deferred or not assigned
-- **Proposed state**: sdk-implementor or a dedicated agent produces cmd/main.go stubs per service in Wave 1 with basic NATS/DB wiring
-- **Justification**: Both implementation and testing retrospectives identify this as a cross-phase blocker.
+### IMP-R3-005: component-generator -- Library-First Tables
+Patch file: `.feedback/learning/evolution/prompt-patches/component-generator-patch-run3.md`
 
-## IMP-012: Environment Prerequisites Gate
-- **Category**: process
-- **Target**: All phase leads
-- **Impact**: HIGH | **Confidence**: MEDIUM | **Risk**: LOW
-- **Recurrence**: YES (4 consecutive phases with missing runtimes)
-- **Description**: Phase leads should verify runtime availability (Go, Node.js, gcc, golangci-lint) at phase start and log blockers with scope impact estimates.
-- **Current state**: Tools assumed present; guardrails fail silently or get skipped
-- **Proposed state**: Phase lead runs environment check script; if tools missing, logs blocker with estimated scope impact before proceeding
-- **Justification**: 11 frontend guardrails skipped, fuzz/flaky tests failed, race detector deferred -- all due to missing tools.
+Append to `## Learned Patterns`:
+- When creating any table component, ALWAYS check library for DataTable/Table sub-components first by reading `dist/index.d.ts`. If unavailable, use `<table>` with library-compatible styling and `mdt-` prefix classes. Never use raw `<thead>/<tbody>/<tr>/<th>/<td>` without library wrapper. Log the library check result in decision log.
+
+### IMP-R3-006: page-generator -- Pagination and Post-Fix Contracts
+Patch file: `.feedback/learning/evolution/prompt-patches/page-generator-patch-run3.md`
+
+Append to `## Learned Patterns`:
+- Pagination: use sliding window pattern (current page +/- 2, always show first/last, ellipsis for gaps). Never hard-cap page count with `Math.min(totalPages, N)`. After applying any fix from resolution-log, verify type contracts with state-architect.json and api-hook-generator.json; log a communication entry noting any data shape changes.
+
+### IMP-R3-007: api-hook-generator -- Env-Var URLs
+Patch file: `.feedback/learning/evolution/prompt-patches/api-hook-generator-patch-run3.md`
+
+Append to `## Learned Patterns`:
+- Never hardcode IP addresses or hostnames in generated hook base URLs. Always use `import.meta.env.VITE_API_URL` or equivalent environment variable. If a URL is not env-driven, log a warning in the decision log. This applies to all `fetch()`, `axios()`, and API client initialization calls.
+
+### IMP-R3-015: testing-lead -- Wave Skip Protocol
+Patch file: `.feedback/learning/evolution/prompt-patches/testing-lead-patch-run3.md`
+
+Append to `## Learned Patterns`:
+- If any wave (especially mutation testing Wave 3 or guardrails Wave 4) is skipped, log a FAILURE entry (not just wave status "skipped") with: scope impact estimate, list of quality signals lost, and proposed date/trigger for execution. Silent wave skips create technical debt that persists across runs.
 
 ---
 
-## Low-Confidence Improvements (proposals only)
+## Proposed New Skills
 
-| # | Category | Target | Description | Source Evidence | Expected Impact |
-|---|----------|--------|-------------|----------------|-----------------|
-| IMP-013 | process | detailed-design-lead | Add Wave 3 review agents | DD-retro: no reviewers | Independent quality gate |
-| IMP-014 | guardrail | adapter-completeness-check | Verify adapter files have function signatures | Impl-retro: skeleton adapters | Catches false completeness |
-| IMP-015 | skill | cmd-entry-point-generator | Skill for generating cmd/main.go | Impl+Testing retros | Enables E2E execution |
-| IMP-016 | process | Placeholder deliverable gate | Leads verify non-placeholder content | FE-retro: Hindi/DuckDB/WS skeletons | Prevents false completion signals |
-| IMP-017 | threshold | Metrics downstream_impact default | Change from 0.5 to measured value | DD-retro: all agents scored 0.83 | More accurate quality differentiation |
-| IMP-018 | prompt-patch | architecture-lead | Resolve reviewer questions before phase close | Arch-retro: 5 CTO questions deferred | Prevents cascading unknowns |
+### IMP-R3-009: /nats-service-wiring
+Spec file: `.feedback/learning/evolution/skill-candidates/nats-service-wiring.json`
+Purpose: Canonical `cmd/main.go` pattern for NATS JetStream wiring (client init, EnsureStream, QueueSubscribe, drain, observability init).
+Primary users: sdk-implementor, code-generators.
 
-## IMP-013: Detailed Design Review Wave
-- **Category**: process
-- **Target**: detailed-design-lead
-- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: MEDIUM
-- **Recurrence**: FIRST_SEEN
-- **Description**: Architecture had 5 simulated reviewers; Detailed Design had zero. GDPR erasure gap was only discovered in implementation.
-- **Current state**: No reviewer agents in Detailed Design
-- **Proposed state**: Add simulated-tech-lead and simulated-senior-engineer as Wave 3 reviewers
-- **Justification**: Design gaps only surfaced during implementation reviews, which is more expensive to fix.
+### IMP-R3-010: /security-dto-patterns
+Spec file: `.feedback/learning/evolution/skill-candidates/security-dto-patterns.json`
+Purpose: Input validation patterns for Go struct tags (https_url, password_strength, header injection prevention).
+Primary users: interface-designer, component-designer.
 
-## IMP-014: Adapter Completeness Check
-- **Category**: guardrail
-- **Target**: Implementation phase
-- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN
-- **Description**: Adapter directories contain only migration files, no Go implementations. compile-check passes because empty adapters compile. Integration tests fell back to raw SQL.
-- **Check logic**: Verify adapter directories contain .go files with function signatures (not just migration .sql files)
-- **Implementation**: Guardrail spec: `.feedback/learning/evolution/guardrail-candidates/adapter-completeness-check.json`
+### IMP-R3-011: /observability-test-patterns (recurring from IMP-010)
+Spec file: `.feedback/learning/evolution/skill-candidates/observability-test-patterns.json` (already exists from run #2)
+Purpose: OTel trace propagation testing, metric emission verification, tenant_id correlation.
+Primary users: testing-lead, observability-test-agent.
+Status: RECURRING -- not implemented after run #2. Priority elevated.
 
-## IMP-015: cmd Entry Point Generator Skill
-- **Category**: skill
-- **Target**: sdk-implementor or dedicated agent
-- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
-- **Recurrence**: YES (impl + testing)
-- **Description**: Skill to generate standard cmd/main.go entry points with NATS connection, DB pool, OTel setup, and graceful shutdown.
-- **Implementation**: Skill spec: `.feedback/learning/evolution/skill-candidates/cmd-entry-point-generator.json`
+---
 
-## IMP-016: Placeholder Deliverable Gate
-- **Category**: process
-- **Target**: All phase leads
-- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: MEDIUM
-- **Recurrence**: FIRST_SEEN (but pattern across multiple artifacts: Hindi i18n, DuckDB, WebSocket, adapter skeletons)
-- **Description**: "Created but not implemented" outputs logged as complete.
-- **Current state**: Phase leads accept skeleton/placeholder outputs as complete
-- **Proposed state**: Phase leads verify key deliverables contain non-placeholder implementation before marking complete
-- **Justification**: Frontend retro: DuckDB skeleton, WebSocket skeleton, Hindi placeholders all marked complete. Implementation retro: adapter skeletons marked complete.
+## Proposed New Guardrails
 
-## IMP-017: Metrics downstream_impact Default
-- **Category**: threshold
-- **Target**: metrics-collector
-- **Impact**: LOW | **Confidence**: LOW | **Risk**: LOW
-- **Recurrence**: FIRST_SEEN
+### IMP-R3-002: nats-wiring-check
+Spec file: `.feedback/learning/evolution/guardrail-candidates/nats-wiring-check.json`
+Check: Grep `cmd/*/main.go` for `EnsureStream` and `QueueSubscribe`; fail if absent in any service.
+Phase: Implementation post-Wave 2.
+
+### IMP-R3-008: env-url-check
+Spec file: `.feedback/learning/evolution/guardrail-candidates/env-url-check.json`
+Check: Grep frontend source for IP address patterns (`\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}`) in non-test files; fail if found.
+Phase: Frontend Wave 4.
+
+### IMP-R3-014: observability-coverage-check
+Spec file: `.feedback/learning/evolution/guardrail-candidates/observability-coverage-check.json`
+Check: Verify `src/tests/` contains at least 1 file matching `*otel*` or `*trace*` or `*observability*`.
+Phase: Testing post-Wave 2.
+
+---
+
+## Process Change Proposals
+
+### IMP-R3-012: Add Wave 3 Review Agents to Detailed Design
+- **Current state**: DD phase has 0 reviewer agents. All 5 design agents require rework in every run. GDPR and security gaps escape to implementation.
+- **Proposed state**: Add simulated-tech-lead + simulated-security-engineer as Wave 3 reviewers in Detailed Design phase, mirroring Architecture phase model.
+- **Justification**: Architecture has 5 reviewers and closes in 1 iteration. DD has 0 reviewers and requires 2 iterations with 100% agent rework rate in 2 consecutive runs. BP-006 (rate limiter spec gap) escaped DD in both runs. Cost of catching gaps in DD is lower than in implementation.
+- **Confidence**: MEDIUM (3 runs of evidence but scope change is significant)
+
+### IMP-R3-013: Reschedule test-data-agent After Schema Stabilization
+- **Current state**: test-data-agent runs in Wave 1 before integration-test-agent schema is finalized. Fixtures built against stale schemas. 2 retries every run, score plateaus at 0.75.
+- **Proposed state**: Move test-data-agent to Wave 2 or add Wave 1.5 schema confirmation step where test-data-agent reads integration-test-agent context summary before generating fixtures.
+- **Justification**: Root cause of 2-retry pattern: fixture/schema misalignment. Consistent in 2 consecutive runs. Integration-test-agent inlines DDL independently, creating circular dependency.
+- **Confidence**: MEDIUM (clear root cause, low risk)
+
+### IMP-R3-017: Story Elaboration Gate Before Implementation Wave 2B
+- **Current state**: Unelaborated epics (EP-FND-04/05/06) block 39 stories (~40% of planned work) mid-phase. Implementation proceeds without these stories, leaving Group Management, Org Structure, and Email Infrastructure unimplemented.
+- **Proposed state**: implementation-planner flags unelaborated epics in Wave 1 output; implementation-lead escalates BLOCKER before Wave 2B starts; phase either pauses for elaboration or explicitly descopes with rationale logged.
+- **Justification**: Same 39 stories blocked in 2 consecutive runs. No mitigation attempted.
+- **Confidence**: LOW (requires upstream process change outside implementation phase)
+
+---
+
+## Threshold Change Proposals
+
+### IMP-R3-018: Metrics downstream_impact Default
 - **Current value**: 0.5 (default for all agents)
-- **Proposed value**: Measured based on downstream phase findings attributable to agent outputs
-- **Data justification**: All 5 Detailed Design agents scored exactly 0.83 with identical downstream_impact=0.5. This prevents quality differentiation.
-
-## IMP-018: Architecture-Lead Question Resolution Gate
-- **Category**: prompt-patch
-- **Target**: architecture-lead
-- **Impact**: MEDIUM | **Confidence**: LOW | **Risk**: LOW
-- **Recurrence**: YES (5 CTO questions deferred in run 1; 1 unresolved assumption in run 2)
-- **Description**: After Wave 3 reviews, resolve or explicitly defer each reviewer open question with owner assigned before marking phase complete.
-- **Note**: Previous plan proposed this (Patch 6) but it was marked "NOT ADDRESSED". Escalating priority for run 3.
-- **Implementation**: Patch file: `.feedback/learning/evolution/prompt-patches/architecture-lead-patch.md`
+- **Proposed value**: Measured based on downstream phase findings attributable to agent outputs. If not measurable, use 0.7 for agents whose outputs are directly consumed downstream (e.g., data-model-designer, interface-designer) and 0.3 for agents with no direct downstream consumers.
+- **Data justification**: All 5 DD agents scored identically (0.71-0.76 range with same downstream_impact=0.5). data-model-designer's GDPR gap directly caused implementation rework; interface-designer's DTO gaps caused 3 HIGH security findings downstream. These agents should score differently.
+- **Confidence**: LOW (measurement methodology not yet defined)
 
 ---
 
 ## Communication & Failure Pattern Analysis
 
 ### Communication Gaps
-| Agent Group | Phase | Unresolved Assumptions | Logged Comms | Suggested Fix |
-|------------|-------|----------------------|--------------|---------------|
-| All Wave 2 design agents | Detailed Design | 0 | 0 | IMP-001: mandatory comm logging |
-| All code-generators | Implementation | 0 | 0 | IMP-001: mandatory comm logging |
-| All testing agents | Testing | 1 (E2E-003 token_hash) | 1 (sdet-lead only) | IMP-001 |
-| All frontend Wave 2-3 | Frontend | 0 | 0 | IMP-001 |
-| infrastructure-architect | Architecture | 1 (NATS naming pending) | 2 sent, 0 responses | IMP-001 + IMP-018 |
+| Agent Group | Phase | Unresolved Assumptions | Logged Comms (Run 3) | Status vs Run 2 |
+|------------|-------|----------------------|---------------------|-----------------|
+| All DD design agents (5) | Detailed Design | 0 raised, 0 logged | 0 | NO CHANGE (3rd run) |
+| All impl code-generators | Implementation | 4 documented | 0 | NO CHANGE (2nd run) |
+| FE Wave 2-3 agents | Frontend | 2 assumptions | 0 | NO CHANGE (3rd run) |
+| Architecture Wave 2 | Architecture | 2 pending | 14 logged | IMPROVED (IMP-001 effective) |
+| Testing Wave 2 | Testing | 4 assumptions, 3 pending | 4 logged | IMPROVED (IMP-001 effective) |
+
+**Root cause of IMP-001 partial effectiveness**: The generic "all-agents" Learned Patterns patch was read by architecture and testing agents but not by DD, implementation, or frontend agents. These agents may not read the `## Learned Patterns` section, or the patch was applied to agent files they do not use. A per-phase targeted patch with specific co-wave read instructions is needed.
 
 ### Failure Recovery Gaps
-| Agent | Failure Type | Recovery Method | Occurrences | Suggested Fix |
-|-------|-------------|-----------------|-------------|---------------|
-| deployment-generator | silent-failure | none (0 outputs accepted) | 1 | IMP-007: mandatory escalation |
-| performance-test-agent | go-version-incompat | cross-agent fix (SEC-T-004) | 1 | Worked correctly |
-| guardrail-validator | env-limitation | false-positive classification | 2 | IMP-012: env prerequisites gate |
+| Agent | Failure Type | Recovery Method | Occurrences | Status |
+|-------|-------------|-----------------|-------------|--------|
+| deployment-generator | silent-failure | IMP-007 applied | Runs #1-2 | RESOLVED in run #3 (+0.43) |
+| test-data-agent | retry-plateau | 2 retries per run | 2 runs | UNRESOLVED -- needs scheduling fix |
+| page-generator | fix-induced-regression | max retry exhausted | 2 runs | UNRESOLVED -- needs contract validation |
+| component-generator | repeated-fix-no-change | max retry exhausted | 2 runs | UNRESOLVED -- needs library-first skill |
+| testing-lead | wave-skip | silent skip | 2 runs | UNRESOLVED -- needs failure logging |
 
-### Agents with Notable Quality Issues
-| Agent | Phase | Score | Issue | Suggested Fix |
-|-------|-------|-------|-------|---------------|
-| deployment-generator | Implementation | 0.35 | 0 output files, silent failure | IMP-007 |
-| infrastructure-architect | Architecture | 0.75 | 3 HIGH security findings (3rd run) | IMP-003 |
-| test-data-agent | Testing | 0.75 | 2 retries required | Monitor in run 3 |
-| api-hook-generator | Frontend | 0.78 | Secret-scan guardrail FAIL | IMP in FE-retro (low priority) |
+### Agents with High Refactor Ratio (>30%)
+| Agent | Output Files | Refactors | Ratio | Primary Trigger | Suggested Fix |
+|-------|-------------|-----------|-------|----------------|---------------|
+| All DD agents (5) | ~25 | 5 (100%) | 100% | review-finding (security/GDPR) | IMP-R3-003 pre-submission checklist |
+| FE page/component gen | ~22 | ~66 file edits across 3 Wave 6 iterations | ~55% | review-finding | IMP-R3-005, IMP-R3-006 |
 
 ---
 
-## Recurring Improvements (not addressed from previous run)
+## Recurring Improvements (not addressed from previous runs)
+
 | # | Original Run | Category | Description | Status |
 |---|-------------|----------|-------------|--------|
-| 1 | 4f5f5de0 | prompt-patch | architecture-lead ASSUMPTION resolution checkpoint | NOT ADDRESSED -- re-proposed as IMP-018, priority elevated |
-| 2 | 4f5f5de0 | process | Synthesis parallelization | NOT RETESTED -- original concern may be resolved by faster run times |
-| 3 | 4f5f5de0 | guardrail | assumption-tracker.sh | NOT IMPLEMENTED -- still relevant, deprioritized behind systemic issues |
+| 1 | Run #1 (4f5f5de0) | prompt-patch | architecture-lead ASSUMPTION resolution checkpoint | NOT ADDRESSED -- 3rd run. Priority: HIGH. DTO assumptions still carry forward. |
+| 2 | Run #2 | skill | observability-test-patterns (IMP-010) | NOT IMPLEMENTED -- SOC2 gap 2nd run. Re-proposed as IMP-R3-011. |
+| 3 | Run #2 | process | DD Wave 3 review agents (IMP-013) | NOT IMPLEMENTED -- 100% rework rate persists. Re-proposed as IMP-R3-012. |
+| 4 | Run #2 | skill | environment-prerequisites-check (IMP-009) | NOT IMPLEMENTED -- Wave 3+4 still skipped. |
+| 5 | Run #2 | guardrail | adapter-completeness-check (IMP-014) | NOT IMPLEMENTED -- spec exists but not created. |
+| 6 | Run #2 | threshold | downstream_impact default (IMP-017) | NOT IMPLEMENTED. Re-proposed as IMP-R3-018. |
 
 ---
 
 ## Evolution Artifacts Written
-- `.feedback/learning/evolution/prompt-patches/all-agents-comms-patch.md` -- IMP-001: Mandatory inter-agent communication
-- `.feedback/learning/evolution/prompt-patches/all-agents-decisions-patch.md` -- IMP-002: Mandatory decision logging
-- `.feedback/learning/evolution/prompt-patches/infrastructure-architect-security-patch.md` -- IMP-003: Security posture checklist
-- `.feedback/learning/evolution/prompt-patches/defect-analyzer-patch.md` -- IMP-004: Go package scope awareness
-- `.feedback/learning/evolution/prompt-patches/database-architect-patch.md` -- IMP-006: Cross-wave output reading
-- `.feedback/learning/evolution/prompt-patches/deployment-generator-patch.md` -- IMP-007: Failure escalation
-- `.feedback/learning/evolution/prompt-patches/integration-test-agent-patch.md` -- IMP-008: Shared testcontainer
-- `.feedback/learning/evolution/prompt-patches/architecture-lead-patch.md` -- IMP-018: Question resolution gate
-- `.feedback/learning/evolution/skill-candidates/environment-prerequisites-check.json` -- IMP-009
-- `.feedback/learning/evolution/skill-candidates/observability-test-patterns.json` -- IMP-010
-- `.feedback/learning/evolution/skill-candidates/cmd-entry-point-generator.json` -- IMP-015
-- `.feedback/learning/evolution/guardrail-candidates/sleep-pattern-check.json` -- IMP-005
-- `.feedback/learning/evolution/guardrail-candidates/adapter-completeness-check.json` -- IMP-014
+- `.feedback/learning/evolution/prompt-patches/sdk-implementor-patch-run3.md` -- IMP-R3-001: NATS wiring checklist
+- `.feedback/learning/evolution/prompt-patches/dd-agents-patch-run3.md` -- IMP-R3-003: Security/GDPR pre-submission + co-wave read
+- `.feedback/learning/evolution/prompt-patches/infrastructure-architect-patch-run3.md` -- IMP-R3-004: NKey ACL + caching coordination
+- `.feedback/learning/evolution/prompt-patches/component-generator-patch-run3.md` -- IMP-R3-005: Library-first tables
+- `.feedback/learning/evolution/prompt-patches/page-generator-patch-run3.md` -- IMP-R3-006: Pagination + post-fix contracts
+- `.feedback/learning/evolution/prompt-patches/api-hook-generator-patch-run3.md` -- IMP-R3-007: Env-var URLs
+- `.feedback/learning/evolution/prompt-patches/testing-lead-patch-run3.md` -- IMP-R3-015: Wave skip protocol
+- `.feedback/learning/evolution/skill-candidates/nats-service-wiring.json` -- IMP-R3-009
+- `.feedback/learning/evolution/skill-candidates/security-dto-patterns.json` -- IMP-R3-010
+- `.feedback/learning/evolution/guardrail-candidates/nats-wiring-check.json` -- IMP-R3-002
+- `.feedback/learning/evolution/guardrail-candidates/env-url-check.json` -- IMP-R3-008
+- `.feedback/learning/evolution/guardrail-candidates/observability-coverage-check.json` -- IMP-R3-014

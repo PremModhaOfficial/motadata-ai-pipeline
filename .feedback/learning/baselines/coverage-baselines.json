@@ -1,0 +1,54 @@
+[
+  {
+    "package": "overall-statement-coverage",
+    "baseline_branch_coverage": 81.8,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Run 2 baseline from testing-phase report. All 18 tested packages reported above 80% threshold per run-manifest. Run 3 testing-phase maintained 18 packages above 80%.",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "coverage": 81.8},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "coverage": 82.5}
+    ]
+  },
+  {
+    "package": "mutation-score",
+    "baseline_branch_coverage": 100.0,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Mutation test agent run 2 baseline. Wave 3 skipped in run 3 testing phase — mutation score not re-measured this run. Baseline held.",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "coverage": 100.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "coverage": null, "note": "wave-3 skipped — not re-measured"}
+    ]
+  },
+  {
+    "package": "e2e-scenario-coverage",
+    "baseline_branch_coverage": 8,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Count of E2E scenario files. Run 3: 8 E2E scenarios across user-provisioning, authentication, password-reset, permission-resolution, tenant-isolation, notification.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "coverage": 8}
+    ]
+  },
+  {
+    "package": "owasp-coverage",
+    "baseline_branch_coverage": 90.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "9/10 OWASP Top 10 categories covered by security tests. A10 (SSRF) is the gap.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "coverage": 90.0}
+    ]
+  },
+  {
+    "package": "packages-above-80pct-threshold",
+    "baseline_branch_coverage": 18,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Count of packages meeting the 80% coverage threshold. From run-manifest: all_above_80_percent=true, packages_tested=18.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "coverage": 18}
+    ]
+  }
+]

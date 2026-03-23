@@ -1,0 +1,138 @@
+[
+  {
+    "endpoint": "permission-resolution (cached)",
+    "baseline_p99_ms": 5,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "SLO target set by performance-test-agent (PERF-D02). Benchmark shows ~20µs cold start; p99 < 5ms cached.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 5}
+    ]
+  },
+  {
+    "endpoint": "permission-resolution (uncached)",
+    "baseline_p99_ms": 50,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "SLO target set by performance-test-agent (PERF-D02). p99 < 50ms uncached.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 50}
+    ]
+  },
+  {
+    "endpoint": "POST /api/v1/auth/login",
+    "baseline_p99_ms": 300,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Auth p99 < 300ms SLO from architecture docs. Measured via k6 auth_load.js.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 300}
+    ]
+  },
+  {
+    "endpoint": "CRUD operations (users/roles/orgs)",
+    "baseline_p99_ms": 200,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "CRUD p99 < 200ms SLO from performance-test-agent. Measured via k6 user_crud_load.js.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 200}
+    ]
+  },
+  {
+    "endpoint": "LIST operations (paginated)",
+    "baseline_p99_ms": 500,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "List p99 < 500ms SLO. Consistent with architecture gateway target.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 500}
+    ]
+  },
+  {
+    "endpoint": "API Gateway overall",
+    "baseline_p99_ms": 500,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "notes": "Architecture SLO: gateway < 500ms. This is the global ceiling.",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "p99_ms": 500}
+    ]
+  },
+  {
+    "endpoint": "phase-average-quality-score",
+    "baseline_p99_ms": null,
+    "phase": "architecture",
+    "avg_quality_score": 0.943,
+    "total_agents": 10,
+    "agents_above_0.85": 8,
+    "agents_below_0.70": 0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "avg_quality_score": 0.883, "agents_below_0.70": 2},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "avg_quality_score": 0.921, "agents_below_0.70": 0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "avg_quality_score": 0.943, "agents_below_0.70": 0}
+    ]
+  },
+  {
+    "endpoint": "phase-average-quality-score",
+    "baseline_p99_ms": null,
+    "phase": "detailed-design",
+    "avg_quality_score": 0.870,
+    "total_agents": 12,
+    "agents_above_0.85": 6,
+    "agents_below_0.70": 1,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "avg_quality_score": 0.830, "agents_below_0.70": 0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "avg_quality_score": 0.870, "agents_below_0.70": 1}
+    ]
+  },
+  {
+    "endpoint": "phase-average-quality-score",
+    "baseline_p99_ms": null,
+    "phase": "implementation",
+    "avg_quality_score": 0.874,
+    "total_agents": 8,
+    "agents_above_0.85": 5,
+    "agents_below_0.70": 0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "avg_quality_score": 0.785, "agents_below_0.70": 1},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "avg_quality_score": 0.874, "agents_below_0.70": 0}
+    ]
+  },
+  {
+    "endpoint": "phase-average-quality-score",
+    "baseline_p99_ms": null,
+    "phase": "testing",
+    "avg_quality_score": 0.851,
+    "total_agents": 7,
+    "agents_above_0.85": 5,
+    "agents_below_0.70": 0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "avg_quality_score": 0.853, "agents_below_0.70": 0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "avg_quality_score": 0.851, "agents_below_0.70": 0}
+    ]
+  },
+  {
+    "endpoint": "phase-average-quality-score",
+    "baseline_p99_ms": null,
+    "phase": "frontend",
+    "avg_quality_score": 0.868,
+    "total_agents": 17,
+    "agents_above_0.85": 10,
+    "agents_below_0.70": 2,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "avg_quality_score": 0.839, "agents_below_0.70": 0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "avg_quality_score": 0.868, "agents_below_0.70": 2}
+    ]
+  }
+]

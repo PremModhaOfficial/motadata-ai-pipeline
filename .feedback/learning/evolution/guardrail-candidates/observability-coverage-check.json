@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "observability-coverage-check",
+  "description": "Verifies that the test suite includes at least one observability test file covering OTel trace propagation, metric emission, or tenant_id correlation.",
+  "rationale": "No observability tests exist after 2 consecutive runs. OTel trace propagation with tenant_id is a SOC2 audit trail requirement. IMP-010 was proposed in run #2 but never implemented. This guardrail ensures the gap is at least detected automatically.",
+  "source_evidence": ["BP-010", "testing-retro-run2", "testing-retro-run3"],
+  "confidence": "medium",
+  "check_logic": "Search src/tests/ for files matching patterns: *otel*, *trace*, *metric*, *observability*. Also search for test functions containing 'Trace', 'Span', 'Metric', 'OTel' in their names. If zero matches, FAIL with: 'No observability tests found. SOC2 requires OTel trace propagation testing with tenant_id correlation.'",
+  "pass_criteria": "At least 1 test file exists that tests OTel trace propagation, metric emission, or log correlation.",
+  "fail_criteria": "Zero test files match observability-related patterns.",
+  "phase": "testing",
+  "run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c"
+}

@@ -1,59 +1,745 @@
-{
-  "run_id": "feedback-run-2",
-  "established_at": "2026-03-18T18:00:00Z",
-  "run_count": 2,
-  "notes": "Baselines updated from 2-run data. Next reset at run 5.",
-  "agent_baselines": {
-    "system-decomposer": {"quality_score": 0.915, "trend": "improving", "runs": [0.88, 0.95]},
-    "database-architect": {"quality_score": 0.895, "trend": "stable", "runs": [0.89, 0.90]},
-    "api-designer": {"quality_score": 0.79, "trend": "improving", "runs": [0.65, 0.93]},
-    "infrastructure-architect": {"quality_score": 0.70, "trend": "improving-slow", "runs": [0.65, 0.75]},
-    "pattern-advisor": {"quality_score": 0.82, "trend": "improving", "runs": [0.76, 0.88]},
-    "simulated-cto": {"quality_score": 1.0, "trend": "stable", "runs": [1.0, 1.0]},
-    "simulated-security-architect": {"quality_score": 1.0, "trend": "stable", "runs": [1.0, 1.0]},
-    "simulated-sre": {"quality_score": 1.0, "trend": "stable", "runs": [1.0, 1.0]},
-    "simulated-tech-lead": {"quality_score": 1.0, "trend": "stable", "runs": [1.0, 1.0]},
-    "simulated-product-owner": {"quality_score": 1.0, "trend": "stable", "runs": [1.0, 1.0]},
-    "data-model-designer": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "interface-designer": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "component-designer": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "algorithm-designer": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "concurrency-designer": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "implementation-planner": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "test-planner": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "sdk-implementor": {"quality_score": 0.84, "trend": "new", "runs": [0.84]},
-    "migration-generator": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "build-config-generator": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "deployment-generator": {"quality_score": 0.35, "trend": "new-degraded", "runs": [0.35]},
-    "test-data-agent": {"quality_score": 0.75, "trend": "new", "runs": [0.75]},
-    "contract-test-agent": {"quality_score": 0.83, "trend": "new", "runs": [0.83]},
-    "unit-test-agent": {"quality_score": 0.82, "trend": "new", "runs": [0.82]},
-    "integration-test-agent": {"quality_score": 0.90, "trend": "new", "runs": [0.90]},
-    "e2e-test-agent": {"quality_score": 0.87, "trend": "new", "runs": [0.87]},
-    "performance-test-agent": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "security-test-agent": {"quality_score": 0.90, "trend": "new", "runs": [0.90]},
-    "mutation-test-agent": {"quality_score": 0.92, "trend": "new", "runs": [0.92]},
-    "defect-analyzer": {"quality_score": 0.80, "trend": "new", "runs": [0.80]},
-    "guardrail-validator": {"quality_score": 0.87, "trend": "new", "runs": [0.87]},
-    "frontend-scaffolder": {"quality_score": 0.85, "trend": "new", "runs": [0.85]},
-    "ui-architect": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "frontend-test-planner": {"quality_score": 0.88, "trend": "new", "runs": [0.88]},
-    "theme-generator": {"quality_score": 0.85, "trend": "new", "runs": [0.85]},
-    "api-hook-generator": {"quality_score": 0.78, "trend": "new", "runs": [0.78]},
-    "state-architect": {"quality_score": 0.87, "trend": "new", "runs": [0.87]},
-    "i18n-generator": {"quality_score": 0.81, "trend": "new", "runs": [0.81]},
-    "frontend-build-config": {"quality_score": 0.85, "trend": "new", "runs": [0.85]},
-    "component-generator": {"quality_score": 0.79, "trend": "new", "runs": [0.79]},
-    "page-generator": {"quality_score": 0.81, "trend": "new", "runs": [0.81]}
+[
+  {
+    "agent": "system-decomposer",
+    "phase": "architecture",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 3,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 0.88},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 0.95},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
   },
-  "phase_averages": {
-    "architecture_run1": 0.883,
-    "architecture_run2": 0.921,
-    "detailed_design": 0.83,
-    "implementation": 0.785,
-    "testing": 0.853,
-    "frontend": 0.839
+  {
+    "agent": "database-architect",
+    "phase": "architecture",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 0.89},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 0.90},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.90}
+    ]
   },
-  "baseline_reset_due": false,
-  "next_reset_at_run": 5
-}
+  {
+    "agent": "api-designer",
+    "phase": "architecture",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 3,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 0.65},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 0.93},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "infrastructure-architect",
+    "phase": "architecture",
+    "baseline_quality_score": 0.75,
+    "baseline_run": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 0.65},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 0.75},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.75}
+    ]
+  },
+  {
+    "agent": "pattern-advisor",
+    "phase": "architecture",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 0.76},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "simulated-cto",
+    "phase": "architecture",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 1.0},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 1.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-security-architect",
+    "phase": "architecture",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 1.0},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 1.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-sre",
+    "phase": "architecture",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 1.0},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 1.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-tech-lead",
+    "phase": "architecture",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 1.0},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 1.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-product-owner",
+    "phase": "architecture",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a",
+    "runs_tracked": 3,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "4f5f5de0-118c-4e72-8250-9f5498fd4b9a", "score": 1.0},
+      {"run_id": "a1b2c3d4-5e6f-7a8b-9c0d-e1f2a3b4c5d6", "score": 1.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "sdk-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "data-model-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.71}
+    ]
+  },
+  {
+    "agent": "component-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.78}
+    ]
+  },
+  {
+    "agent": "interface-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.72}
+    ]
+  },
+  {
+    "agent": "algorithm-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.76}
+    ]
+  },
+  {
+    "agent": "concurrency-designer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "b2c3d4e5-6f7a-8b9c-0d1e-f2a3b4c5d6e7", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.78}
+    ]
+  },
+  {
+    "agent": "coding-guidelines-generator",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.90}
+    ]
+  },
+  {
+    "agent": "simulated-senior-developer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-dba",
+    "phase": "detailed-design",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-qa-lead",
+    "phase": "detailed-design",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "simulated-security-engineer",
+    "phase": "detailed-design",
+    "baseline_quality_score": 1.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 1.0}
+    ]
+  },
+  {
+    "agent": "guardrail-validator",
+    "phase": "detailed-design",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.87},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "implementation-planner",
+    "phase": "implementation",
+    "baseline_quality_score": 0.93,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.93}
+    ]
+  },
+  {
+    "agent": "test-planner",
+    "phase": "implementation",
+    "baseline_quality_score": 0.92,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.92}
+    ]
+  },
+  {
+    "agent": "sdk-implementor",
+    "phase": "implementation",
+    "baseline_quality_score": 0.84,
+    "baseline_run": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.84},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "migration-generator",
+    "phase": "implementation",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "build-config-generator",
+    "phase": "implementation",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.78}
+    ]
+  },
+  {
+    "agent": "deployment-generator",
+    "phase": "implementation",
+    "baseline_quality_score": 0.78,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "d4e5f6a7-8b9c-0d1e-2f3a-b4c5d6e7f8a9", "score": 0.35},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.78}
+    ]
+  },
+  {
+    "agent": "code-reviewer",
+    "phase": "implementation",
+    "baseline_quality_score": 0.93,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.93}
+    ]
+  },
+  {
+    "agent": "documentation-agent",
+    "phase": "implementation",
+    "baseline_quality_score": 0.87,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.87}
+    ]
+  },
+  {
+    "agent": "test-data-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.75,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.75},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.75}
+    ]
+  },
+  {
+    "agent": "contract-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.83},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "unit-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.84,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.82},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.84}
+    ]
+  },
+  {
+    "agent": "integration-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.90},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "e2e-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.87},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "performance-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "security-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 2,
+    "trend": "stable",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.90},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "mutation-test-agent",
+    "phase": "testing",
+    "baseline_quality_score": 0.92,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.92}
+    ]
+  },
+  {
+    "agent": "defect-analyzer",
+    "phase": "testing",
+    "baseline_quality_score": 0.80,
+    "baseline_run": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "e5f6a7b8-9c0d-1e2f-3a4b-c5d6e7f8a9b0", "score": 0.80}
+    ]
+  },
+  {
+    "agent": "frontend-scaffolder",
+    "phase": "frontend",
+    "baseline_quality_score": 0.85,
+    "baseline_run": "95269fd8-37c3-405c-88ff-0829cee4d6aa",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.85}
+    ]
+  },
+  {
+    "agent": "ui-architect",
+    "phase": "frontend",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.90}
+    ]
+  },
+  {
+    "agent": "frontend-test-planner",
+    "phase": "frontend",
+    "baseline_quality_score": 0.90,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.88},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.90}
+    ]
+  },
+  {
+    "agent": "theme-generator",
+    "phase": "frontend",
+    "baseline_quality_score": 0.93,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.85},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.93}
+    ]
+  },
+  {
+    "agent": "api-hook-generator",
+    "phase": "frontend",
+    "baseline_quality_score": 0.80,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.78},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.80}
+    ]
+  },
+  {
+    "agent": "state-architect",
+    "phase": "frontend",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.87},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "i18n-generator",
+    "phase": "frontend",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 2,
+    "trend": "improving",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.81},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "frontend-build-config",
+    "phase": "frontend",
+    "baseline_quality_score": 0.85,
+    "baseline_run": "95269fd8-37c3-405c-88ff-0829cee4d6aa",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.85},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "component-generator",
+    "phase": "frontend",
+    "baseline_quality_score": 0.79,
+    "baseline_run": "95269fd8-37c3-405c-88ff-0829cee4d6aa",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.79},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.64}
+    ]
+  },
+  {
+    "agent": "page-generator",
+    "phase": "frontend",
+    "baseline_quality_score": 0.81,
+    "baseline_run": "95269fd8-37c3-405c-88ff-0829cee4d6aa",
+    "runs_tracked": 2,
+    "trend": "declining",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "95269fd8-37c3-405c-88ff-0829cee4d6aa", "score": 0.81},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.63}
+    ]
+  },
+  {
+    "agent": "auth-implementor",
+    "phase": "frontend",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "directory-implementor",
+    "phase": "frontend",
+    "baseline_quality_score": 0.88,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.88}
+    ]
+  },
+  {
+    "agent": "crud-implementor",
+    "phase": "frontend",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "settings-implementor",
+    "phase": "frontend",
+    "baseline_quality_score": 0.83,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.83}
+    ]
+  },
+  {
+    "agent": "frontend-code-reviewer",
+    "phase": "frontend",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "a11y-auditor",
+    "phase": "frontend",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "simulated-ux-reviewer",
+    "phase": "frontend",
+    "baseline_quality_score": 0.95,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.95}
+    ]
+  },
+  {
+    "agent": "simulated-frontend-lead",
+    "phase": "frontend",
+    "baseline_quality_score": 0.93,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "runs_tracked": 1,
+    "trend": "new",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "score": 0.93}
+    ]
+  },
+  {
+    "metric": "event_driven_compliance",
+    "phase": "system",
+    "baseline_percentage": 100.0,
+    "baseline_run": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c",
+    "last_updated": "2026-03-19T15:00:00Z",
+    "history": [
+      {"run_id": "feedback-run-2", "percentage": 100.0},
+      {"run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c", "percentage": 100.0}
+    ]
+  }
+]

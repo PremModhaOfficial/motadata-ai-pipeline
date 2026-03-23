@@ -1,0 +1,18 @@
+{
+  "skill_name": "nats-service-wiring",
+  "description": "Canonical pattern for cmd/main.go NATS JetStream wiring: client initialization, EnsureStream, QueueSubscribe registration for all handler subjects, NATS drain on graceful shutdown, observability initialization, and config loading via pkg/config.BaseConfig.",
+  "rationale": "Services produce cmd/main.go files that start but cannot process any NATS message because EnsureStream and QueueSubscribe are missing. This gap appeared in 2 consecutive implementation runs (runs #2 and #3). A concrete skill with copy-pasteable patterns would prevent agents from omitting critical wiring steps.",
+  "source_evidence": ["SP-2", "impl-retro-run3", "impl-retro-run2", "BP-004"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "NATS Client Initialization",
+    "EnsureStream Pattern",
+    "QueueSubscribe Registration",
+    "Reply Router Setup",
+    "Graceful Shutdown with Drain",
+    "Observability Init",
+    "Complete main.go Template"
+  ],
+  "primary_users": ["sdk-implementor", "code-generator", "implementation-lead"],
+  "run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c"
+}

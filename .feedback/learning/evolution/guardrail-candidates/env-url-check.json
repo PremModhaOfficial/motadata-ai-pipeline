@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "env-url-check",
+  "description": "Scans frontend source files for hardcoded IP addresses and fails if any are found outside test files.",
+  "rationale": "api-hook-generator hardcoded 172.16.9.74 as the API base URL in 2 consecutive runs. The secret-scan guardrail catches it but no fix was applied. A dedicated guardrail with a clear error message ('Use import.meta.env.VITE_API_URL instead') provides actionable guidance.",
+  "source_evidence": ["FE-retro-run2", "FE-retro-run3", "project_dynamic_host_url.md"],
+  "confidence": "high",
+  "check_logic": "grep -rn -E '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' src/frontend/ --include='*.ts' --include='*.tsx' --exclude-dir='__tests__' --exclude-dir='*.test.*'. If matches found, FAIL with: 'Hardcoded IP found at {file}:{line}. Use import.meta.env.VITE_API_URL instead.'",
+  "pass_criteria": "Zero IP address matches in non-test frontend source files.",
+  "fail_criteria": "Any IP address pattern found in frontend source files outside test directories.",
+  "phase": "frontend",
+  "run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c"
+}

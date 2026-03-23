@@ -1,0 +1,17 @@
+{
+  "skill_name": "security-dto-patterns",
+  "description": "Input validation patterns for Go struct validator tags: https_url for URL fields, password_strength for password fields, email header injection prevention (CRLF sanitization), SSRF prevention (internal IP rejection), and SQL injection prevention via parameterized queries. Includes ready-to-use Go validator tag examples.",
+  "rationale": "interface-designer produces 3+ HIGH security findings per run (runs #2 and #3): missing https_url, missing password_strength, email header injection. These are the same categories each time. A skill with concrete Go validator tag examples would prevent these recurring findings and reduce the 100% DD rework rate.",
+  "source_evidence": ["DD-retro-run3", "DD-retro-run2", "SP-6"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "URL Validation (https_url)",
+    "Password Strength Validation",
+    "Email Header Injection Prevention",
+    "SSRF Prevention (Internal IP Rejection)",
+    "Go Validator Tag Reference",
+    "Common Validation Patterns by Field Type"
+  ],
+  "primary_users": ["interface-designer", "component-designer", "data-model-designer"],
+  "run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c"
+}

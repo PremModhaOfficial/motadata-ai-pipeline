@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "nats-wiring-check",
+  "description": "Verifies that all service cmd/main.go files contain NATS JetStream wiring: EnsureStream call and at least one QueueSubscribe registration.",
+  "rationale": "In 2 consecutive implementation runs, cmd/main.go files were produced but did not wire NATS subscriptions. Services start but cannot process any NATS message. This is the highest-priority functional gap in the implementation phase. Currently only caught by manual code review in Wave 5.",
+  "source_evidence": ["SP-2", "impl-retro-run2", "impl-retro-run3"],
+  "confidence": "high",
+  "check_logic": "For each directory matching src/cmd/*/main.go or cmd/*/main.go: (1) grep for 'EnsureStream' — if absent, FAIL with 'Service {name} does not call EnsureStream on startup'; (2) grep for 'QueueSubscribe' or 'Subscribe' — if absent, FAIL with 'Service {name} has no NATS subscriber registrations'; (3) grep for 'Drain' — if absent, WARN with 'Service {name} may not drain NATS on shutdown'.",
+  "pass_criteria": "All service main.go files contain EnsureStream AND at least one Subscribe/QueueSubscribe call.",
+  "fail_criteria": "Any service main.go is missing EnsureStream or subscriber registration.",
+  "phase": "implementation",
+  "run_id": "f3a8c9b1-2d4e-5f6a-7b8c-9d0e1f2a3b4c"
+}
