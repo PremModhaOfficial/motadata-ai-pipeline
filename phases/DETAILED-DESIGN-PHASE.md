@@ -1,7 +1,7 @@
 # Unified Detailed Design Phase
 
 > This document is the authoritative reference for all agents in the Detailed Design phase.
-> Core rules (#1-#13) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+> Core rules (#1-#16) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
 >
 > **Rule #13 (Post-Iteration Review)**: If this phase includes review agents and a rework iteration occurs, ALL review agents MUST be re-run against updated artifacts before synthesis. See CLAUDE.md Rule #13.
 
@@ -89,9 +89,18 @@ After ALL design agents for a story complete, run these checks:
 
 If validation FAILS → route failures to owning agent (max 1 retry). If PASSES → story marked complete.
 
+### Per-Story Design Completeness Gate (Rule #16 — MANDATORY at Wave 3 exit)
+After ALL story batches complete, the detailed-design-lead MUST verify for EVERY story in `story-design-map.json`:
+1. `docs/detailed-design/specs/<story-id>.json` EXISTS
+2. If story has `domain_model` in `design_needs` → `docs/detailed-design/components/<story-id>/` EXISTS
+3. If story has frontend needs → `docs/detailed-design/frontend/per-story/<story-id>.md` EXISTS
+4. Feature-design-guardian ran for EVERY feature and produced a report
+
+Stories with missing artifacts are flagged INCOMPLETE and routed back to the responsible design agent (max 1 retry). Phase CANNOT proceed to Wave 4 if ANY elaborated story lacks its required design artifacts.
+
 ### Phase Rules (ALL detailed design agents MUST follow)
 
-All rules from the Architecture phase (#1–#12) apply equally to detailed design agents, with these phase-specific additions:
+All rules from CLAUDE.md (#1–#16) apply equally to detailed design agents, with these phase-specific additions:
 
 1. **Decision Logging**: Same schema as architecture phase. Append to `docs/detailed-design/decisions/decision-log.jsonl`. Phase field should be one of: `design-planning`, `component-design`, `interface-design`, `data-model`, `algorithm`, `concurrency`, `sdk-design`, `coding-guidelines`, `ui-architecture`, `theme`, `state-design`, `api-integration`, `i18n`, `build-config`, `frontend-design`, `review`.
 

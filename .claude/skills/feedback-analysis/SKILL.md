@@ -52,6 +52,18 @@ For each HIGH/CRITICAL defect, trace backward:
 The "origin phase" is where the defect was introduced.
 The "escape phase" is the earliest phase that should have caught it.
 
+## Story-Gap Detection (Rule #16 — NEW)
+
+Silent omissions are MORE DAMAGING than bugs. Detect them by comparing plans against artifacts:
+
+1. **Story-gap analysis**: Compare `story-design-map.json` against actual `src/` files
+2. **Per-feature completion %**: Count implemented stories / planned stories per feature
+3. **Story-type blind spots**: Track which story types are consistently skipped (file-upload, browser-API, cross-cutting)
+4. **Guardrail false negatives**: Guardrails that PASSED when issues existed (MISSING ≠ STUBBED)
+5. **Phase-lead compliance**: Did leads execute ALL waves including frontend?
+
+New backpatch categories: `story-gap`, `guardrail-false-negative`, `phase-lead-noncompliance`, `execution-gap`, `design-to-code-gap`, `type-safety-gap`
+
 ## Pattern Detection
 
 Look for:
@@ -59,6 +71,10 @@ Look for:
 - Same service appearing in 5+ defects → service needs attention
 - Same agent with quality < 0.7 across runs → agent needs prompt improvement
 - Same guardrail failing across runs → threshold may need adjustment
+- Same feature consistently under-implemented across runs → chronic-incomplete-feature (NEW)
+- Same story type consistently skipped across runs → story-type-blind-spot (NEW)
+- Same guardrail producing false negatives → ineffective-guardrail (NEW)
+- Phase lead skipping waves across runs → phase-lead-skip-tendency (NEW)
 
 ## Prompt Patching Safety Rules
 
@@ -81,5 +97,9 @@ Look for:
 ## Common Mistakes
 - Mining patterns from a single run (noisy, unreliable)
 - Treating all defects equally (only trace HIGH/CRITICAL for root cause)
+- Only analyzing DEFECTS — missing the bigger problem of SILENT OMISSIONS (stories never built)
+- Trusting guardrail PASS results without verifying what they actually check (false negatives)
+- Assuming phase leads executed all waves without reading the run manifest
+- Only reviewing what EXISTS without cross-referencing against what was PLANNED
 - Over-patching agent prompts (leads to prompt bloat — consolidate)
 - Ignoring MEDIUM findings (they become HIGH if they recur)

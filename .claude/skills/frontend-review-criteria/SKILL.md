@@ -226,6 +226,18 @@ All reviews write to `docs/frontend/reviews/` with this format:
 1-3   — Data layer architecture not followed
 ```
 
+### Scoring (Story Completeness) — Rule #16
+
+```text
+10/10 — All stories in feature have frontend components, forms, and tests
+8-9   — 1-2 stories missing minor UI elements (e.g., validation feedback)
+6-7   — 1-2 stories entirely missing frontend implementation
+4-5   — 50%+ stories missing frontend implementation
+1-3   — Feature has frontend designs but almost no implementation
+```
+
+**How to check**: Read `docs/detailed-design/plan/story-design-map.json` for story list. Read `docs/detailed-design/frontend/per-story/` for expected components. Cross-reference against actual files in `src/frontend/src/features/`. Report MISSING stories as HIGH findings. This is the MOST IMPORTANT category — a beautiful page that covers 3 of 8 stories scores 3/10.
+
 ## Structured Findings JSON (MANDATORY)
 
 Every review agent MUST produce a machine-parseable JSON file alongside the markdown report. This JSON is consumed by `frontend-lead` in the Resolution Loop (Wave 6) to route findings to fix agents and track progress across iterations.

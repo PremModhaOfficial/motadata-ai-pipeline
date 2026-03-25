@@ -1,7 +1,7 @@
 # Unified Cross-Cutting Testing Phase
 
 > This document is the authoritative reference for all agents in the Testing phase.
-> Core rules (#1-#12) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+> Core rules (#1-#16) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
 
 ## Unified Cross-Cutting Testing Phase
 
@@ -31,7 +31,7 @@ Critical input files:
 
 ### Phase Rules (ALL testing agents MUST follow)
 
-All rules from the Architecture phase (#1–#12) apply equally to testing agents, with these phase-specific additions:
+All rules from CLAUDE.md (#1–#16) apply equally to testing agents, with these phase-specific additions:
 
 1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/testing/decisions/decision-log.jsonl`. Phase field values: `test-planning`, `unit-test`, `integration-test`, `e2e-test`, `performance-test`, `security-test`, `contract-test`, `test-data`, `mutation-test`, `observability-test`, `frontend-test`, `frontend-e2e`, `a11y-test`, `defect-analysis`, `review`.
 
@@ -136,6 +136,17 @@ Wave 4 (Guardrails — automated, all parallel):
   Frontend guardrails:
     vitest-gate, frontend-coverage-gate, playwright-gate, a11y-gate,
     frontend-flaky-detector, frontend-traceability-gate, bundle-size-gate
+
+  Full-stack enforcement guardrails (Rule #15 — BLOCKING):
+    frontend-existence-check (designs exist → code must exist with tests),
+    api-contract-alignment-check (handleResponse unwraps envelope, no hardcoded URLs),
+    frontend-null-safety-check (no .length/.map on undefined without ?? guard),
+    api-envelope-check (no double-unwrap, no raw <a href> for SPA navigation)
+
+  Story-level completion guardrails (Rule #16 — BLOCKING):
+    story-completion-check (every story in plan has backend handler + frontend component + test),
+    design-impl-traceability-check (every story spec has matching implementation artifacts),
+    contract-handler-coverage-check (every NATS subject in contracts has a registered handler)
 
 Wave 5 (Human Reviews — parallel):
   Backend reviewers:

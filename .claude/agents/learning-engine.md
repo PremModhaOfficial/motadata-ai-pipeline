@@ -99,6 +99,18 @@ Read knowledge base files (if they exist):
 - Identify agents with consistently high refactor ratios >30% (pattern = "poor-first-pass-quality")
 - Identify refactors that introduce regressions (pattern = "risky-rework")
 
+**Story completion patterns (NEW — Rule #16)** — from backpatch entries with `"root_cause_category":"story-gap"`:
+- Track per-feature story completion percentage across runs
+- Identify features that are consistently under-implemented (pattern = "chronic-incomplete-feature")
+- Identify story types that are consistently skipped: file-upload stories, browser-API stories, cross-cutting stories (pattern = "story-type-blind-spot")
+- Track guardrail false-negative rates across runs (pattern = "ineffective-guardrail")
+- Track phase-lead compliance rates across runs (pattern = "phase-lead-skip-tendency")
+
+**Guardrail effectiveness (NEW)** — from backpatch entries with `"root_cause_category":"guardrail-false-negative"`:
+- Track which guardrails produce false negatives
+- Identify guardrails that need enhancement (checking for MISSING not just STUBBED)
+- Recommend new guardrails for patterns with no existing check
+
 ### Step 4: Apply Safe Improvements
 
 **Safety Rules (MUST enforce):**

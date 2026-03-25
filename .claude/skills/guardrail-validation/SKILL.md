@@ -1,7 +1,7 @@
 ---
 name: guardrail-validation
 description: >
-  Defines 13 automated quality checks with PASS/FAIL criteria for the
+  Defines 20 automated quality checks with PASS/FAIL criteria for the
   multi-tenant platform detailed design and implementation phases. Covers Go naming conventions
   (no stuttering, acronym casing), TenantID presence in domain structs,
   context.Context as first parameter, database-per-tenant isolation
@@ -550,8 +550,39 @@ guardrail_report:
 | GR-010 | `scripts/guardrails/check_cycles.sh` | `bash scripts/guardrails/check_cycles.sh docs/detailed-design/` |
 | GR-012 | `scripts/guardrails/no-core-nats.sh` | `bash scripts/guardrails/no-core-nats.sh src/` |
 | GR-013 | `scripts/guardrails/stream-per-service.sh` | `bash scripts/guardrails/stream-per-service.sh src/services/` |
+| GR-014 | `scripts/guardrails/frontend/frontend-existence-check.sh` | `bash scripts/guardrails/frontend/frontend-existence-check.sh` |
+| GR-015 | `scripts/guardrails/frontend/api-contract-alignment-check.sh` | `bash scripts/guardrails/frontend/api-contract-alignment-check.sh` |
+| GR-016 | `scripts/guardrails/frontend/frontend-null-safety-check.sh` | `bash scripts/guardrails/frontend/frontend-null-safety-check.sh` |
+| GR-017 | `scripts/guardrails/frontend/api-envelope-check.sh` | `bash scripts/guardrails/frontend/api-envelope-check.sh` |
 
 All scripts accept a directory path as the first argument and exit with code 0 (PASS) or 1 (FAIL). Output is one finding per line in the format: `FAIL: <file>:<line> <description>`.
+
+### Rule #15 Frontend Guardrails (BLOCKING)
+
+Added after run `cce7be05` where the implementation-lead skipped all frontend waves, leading to 8 production bugs. These guardrails are BLOCKER severity — the phase CANNOT complete if any fail.
+
+| ID | Name | Severity | What it Catches |
+|----|------|----------|-----------------|
+| GR-014 | Frontend Existence | BLOCKER | Frontend designs exist but code/tests missing |
+| GR-015 | API Contract Alignment | BLOCKER | handleResponse doesn't unwrap envelope, hardcoded URLs, localStorage tokens |
+| GR-016 | Frontend Null Safety | BLOCKER | `.length`/`.map()` on undefined without `??` or `?.` guard |
+| GR-017 | API Envelope | WARNING | Double-unwrapping `data?.data`, raw `<a href>` for SPA navigation |
+
+### Rule #16 Story-Level Completion Guardrails (BLOCKING)
+
+Added after run `cce7be05` where EP-FND-07 (Account & Branding) had complete design specs for 8 stories but implementation covered only 3. Logo upload, color picker, locale detection, and locale application were entirely missing. No pipeline stage flagged the gap because guardrails checked aggregate metrics (compile, test count) not per-story completeness.
+
+| ID | Name | Severity | What it Catches |
+|----|------|----------|-----------------|
+| GR-018 | Story Completion | BLOCKER | Stories in plan that are missing backend handlers, frontend components, or tests |
+| GR-019 | Design-Impl Traceability | BLOCKER | Story design specs that have no matching implementation artifacts |
+| GR-020 | Contract-Handler Coverage | BLOCKER | NATS subjects in contracts/routes with no registered handler (catches "missing" not just "stubbed") |
+
+| ID | Script | Command |
+|----|--------|---------|
+| GR-018 | `scripts/guardrails/implementation/story-completion-check.sh` | `bash scripts/guardrails/implementation/story-completion-check.sh .` |
+| GR-019 | `scripts/guardrails/implementation/design-impl-traceability-check.sh` | `bash scripts/guardrails/implementation/design-impl-traceability-check.sh .` |
+| GR-020 | `scripts/guardrails/implementation/contract-handler-coverage-check.sh` | `bash scripts/guardrails/implementation/contract-handler-coverage-check.sh .` |
 
 ## Examples
 

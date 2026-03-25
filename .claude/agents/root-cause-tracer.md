@@ -118,33 +118,82 @@ The escape phase is the FIRST phase that SHOULD have caught the defect but DIDN'
 - BAD: "The spec was unclear"
 - GOOD: "The detailed design for UserService.CreateUser did not specify behavior when email already exists for a different tenant — the spec only covered same-tenant duplicate detection"
 
+## NEW: Story-Gap Detection (Rule #16 — MANDATORY)
+
+**In addition to defect tracing**, you MUST perform story-gap detection. Silent omissions (features designed but never built) are MORE DAMAGING than bugs because no test catches them and no defect is filed.
+
+### Story-Gap Detection Algorithm
+```
+1. Read docs/detailed-design/plan/story-design-map.json → get all planned stories
+2. For EACH story:
+   a. Check: does docs/detailed-design/specs/<story-id>.json exist?
+   b. Check: does docs/detailed-design/components/<story-id>/ exist (if design_needs includes domain_model)?
+   c. Check: do backend handler files contain the story's NATS subjects? (grep src/services/)
+   d. Check: do frontend component files exist for the story? (grep src/frontend/src/)
+   e. Check: do test files reference [traces-to: <story-id>]?
+3. If ANY check fails → create a STORY-GAP backpatch entry (see schema below)
+4. Group gaps by feature → compute per-feature completion percentage
+5. Report features below 80% completion as CRITICAL
+```
+
+### Guardrail Effectiveness Analysis (NEW)
+```
+1. Read docs/*/state/run-manifest.json for guardrail results
+2. For each guardrail that PASSED:
+   a. Determine what it checks (from guardrail-validation skill GR-001 to GR-020)
+   b. Check if the actual issue exists despite the PASS
+   c. If issue exists + guardrail passed → log as "guardrail-false-negative"
+   Example: GR ErrNotImplemented passed but upload-logo handler was MISSING
+3. For each guardrail that FAILED:
+   a. Check if the finding was addressed in resolution loop
+   b. If not addressed → log as "guardrail-finding-ignored"
+```
+
+### Phase-Lead Compliance Verification (Rules #15/#16 — NEW)
+```
+1. Read docs/*/state/run-manifest.json for ALL phases
+2. Check: did implementation-lead execute waves 1F, 2AF, and frontend portion of 2B?
+3. Check: did testing-lead execute frontend test waves?
+4. Check: did feature-guardian run for EVERY feature?
+5. Check: did review agents produce actual review files (not empty directory)?
+6. Log non-compliance as "phase-lead-noncompliance" entries
+```
+
 ## Backpatch Log Schema
 
-Append one entry per traced defect to `.feedback/learning/backpatch-log.jsonl`:
+Append one entry per traced defect OR story gap to `.feedback/learning/backpatch-log.jsonl`:
 
 ```json
 {
   "id": "BP-<NNN>",
   "run_id": "<uuid>",
   "timestamp": "<ISO-8601>",
-  "source_phase": "testing",
+  "source_phase": "testing|feedback",
   "source_agent": "<who-found-it>",
   "target_phase": "<origin-phase>",
   "target_agent": "<who-should-have-prevented-it>",
   "target_artifact": "<file-path-of-deficient-artifact>",
-  "defect_id": "<DEF-NNN>",
+  "defect_id": "<DEF-NNN or null for story gaps>",
   "finding": "<what-went-wrong>",
   "root_cause_phase": "<where-defect-originated>",
   "root_cause": "<specific-description-of-why-it-happened>",
   "escape_reason": "<specific-reason-earlier-phases-missed-it>",
-  "root_cause_category": "<spec-gap|coding-error|prompt-gap|scope-gap|coordination-gap|communication-breakdown|masked-failure|regression-from-rework>",
+  "root_cause_category": "<spec-gap|coding-error|prompt-gap|scope-gap|coordination-gap|communication-breakdown|masked-failure|regression-from-rework|story-gap|guardrail-false-negative|phase-lead-noncompliance|execution-gap|design-to-code-gap|type-safety-gap>",
   "severity": "critical|high",
   "status": "open",
   "addressed_in_run": null
 }
 ```
 
-Use sequential IDs: `BP-001`, `BP-002`, etc. **Maximum 30 entries per run.**
+**New root cause categories:**
+- `story-gap`: A story was planned and designed but never implemented (no defect filed because nothing was tested)
+- `guardrail-false-negative`: A guardrail passed but the issue it checks for exists (e.g., ErrNotImplemented passed for MISSING methods)
+- `phase-lead-noncompliance`: A phase lead skipped required waves or gates
+- `execution-gap`: Phase doc defines the work but the agent didn't execute it
+- `design-to-code-gap`: Design spec was correct but implementation diverged
+- `type-safety-gap`: TypeScript types don't match actual API responses
+
+Use sequential IDs: `BP-001`, `BP-002`, etc. **Maximum 50 entries per run (increased from 30 to accommodate story gaps).**
 
 ## Root Cause Analysis Report
 

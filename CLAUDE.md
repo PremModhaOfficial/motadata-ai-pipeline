@@ -7,7 +7,7 @@ Multi-tenant SaaS platform built on:
 - **Language**: Go 1.26 microservices (pinned — all phases, builds, and deployments MUST use Go 1.26)
 - **Architecture**: Fully event-driven — ALL inter-service communication via NATS JetStream
 - **Orchestration**: AWS EKS with Kubernetes NetworkPolicy + cert-manager
-- **Messaging**: NATS JetStream (pub/sub with queue groups, request-reply via JetStream reply topics, per-service streams with auto-creation) — the SOLE inter-service transport. KV Store and Object Store available as optional utilities but NOT for inter-service communication
+- **Messaging**: NATS (hybrid model) — Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. KV Store and Object Store available as optional utilities but NOT for inter-service communication
 - **Database**: PostgreSQL 16 with database-per-tenant isolation
 - **Auth**: AWS Cognito (OIDC, SSO, passwordless) + OPA for RBAC/ABAC policy enforcement
 - **Observability**: OpenTelemetry → Prometheus + Jaeger + Loki + Grafana
@@ -71,9 +71,11 @@ When multiple agents touch the same domain, ONE agent owns the final decision. T
 | Auth token propagation via NATS headers | api-designer | simulated-security-architect | Auth is an API concern |
 | Design pattern selection | pattern-advisor | ALL Wave 2 agents | Advisory role, not binding |
 | Final architecture synthesis | architecture-lead | ALL | Only writer of ARCHITECTURE.md |
+| Design planning & story decomposition | design-planner | detailed-design-lead | Story ordering for design phase |
+| Full-stack story spec extraction | story-spec-extractor | design-planner, implementation-planner | Story → design + implementation spec (backend + frontend) |
+| Feature-level design coherence | feature-design-guardian | detailed-design-lead | Cross-story design duplication/conflict detection |
 | Story-level work breakdown & dependency graph | implementation-planner | implementation-lead | Story ordering, batching, cross-service contracts |
-| Story spec extraction | story-spec-extractor | implementation-planner | Story → implementation spec |
-| Feature-level validation | feature-guardian | implementation-lead | Cross-story behavior coherence |
+| Feature-level implementation validation | feature-guardian | implementation-lead | Cross-story behavior coherence (backend + frontend) |
 
 If an agent needs to make a decision in a domain it does NOT own, it MUST:
 1. Document its assumption explicitly in its output
@@ -128,7 +130,7 @@ After ANY rework iteration (fixes applied to resolve review findings), the phase
 5. If no blockers → proceed to synthesis
 6. If iteration_count >= max_iterations → log unresolved items and proceed
 
-**Applies to all phases with review waves**: Architecture (Wave 3 reviewers), Detailed Design (if reviewers added), Implementation (Wave 5 reviewers), Testing (Wave 5 reviewers), Frontend (Wave 5 reviewers — already enforced in Wave 6 Resolution Loop).
+**Applies to all phases with review waves**: Architecture (Wave 3 reviewers), Detailed Design (Wave 5 reviewers), Implementation (Wave 5 reviewers), Testing (Wave 5 reviewers). All phases include both backend and frontend reviewers where applicable.
 
 ### 14. Implementation Completeness — MANDATORY (NON-NEGOTIABLE)
 
@@ -150,28 +152,105 @@ The Implementation phase MUST iterate until the code is **functionally complete*
 
 **Why this rule exists**: In run `0b3029a5`, the implementation-lead stopped after one pass through Waves 0-6, leaving: adapter stubs returning `ErrNotImplemented`, NATS handlers not wired as subscribers, 35% test coverage (target 80%), zero integration tests, and services that cannot process requests. The code compiled and mock tests passed, but the system was non-functional. A compilable skeleton is Wave 2A output, not the phase deliverable.
 
-**What "done" looks like for each story:**
-- Application logic: implemented (not stubbed)
-- Adapter logic: implemented with real SQL and NATS operations
-- Tests: unit tests for domain + application, mock-boundary tests for adapters, story-level integration test
-- The story's acceptance criteria are executable — running the tests demonstrates the behavior described in the AC
+**What "done" looks like for each story (FULL-STACK):**
+- Backend application logic: implemented (not stubbed)
+- Backend adapter logic: implemented with real SQL and NATS operations
+- Backend tests: unit tests for domain + application, mock-boundary tests for adapters, story-level integration test
+- Frontend components: real rendering, real event handlers (not placeholders)
+- Frontend forms: real validation, real submission handling
+- Frontend tests: Vitest + RTL tests covering component rendering, interaction, and validation
+- Frontend i18n: translation keys for English + Hindi
+- The story's acceptance criteria are executable — running both `go test` and `vitest` demonstrates the behavior described in the AC
 
-**Note on Phase-Specific Paths**: Rules #1–#14 reference `docs/architecture/` paths as the canonical example. Each phase overrides these paths for its own context. See each phase document for specific paths.
+**Note on Phase-Specific Paths**: Rules #1–#16 reference `docs/architecture/` paths as the canonical example. Each phase overrides these paths for its own context. See each phase document for specific paths.
+
+### 15. Full-Stack Enforcement — MANDATORY (NON-NEGOTIABLE)
+
+Phase leads (implementation-lead, testing-lead) MUST NOT skip frontend waves. Every phase that defines both backend and frontend waves MUST execute ALL waves for BOTH stacks before writing the final report.
+
+**Why this rule exists**: In run `cce7be05`, the implementation-lead executed only backend Waves 0-2B and skipped frontend Waves 1F, 2AF, and the frontend portion of 2B entirely. Frontend was later bolted on ad-hoc outside the pipeline, bypassing all quality gates. This caused 8 runtime bugs in production: API envelope not unwrapped, undefined array access on `.length`/`.map()`, wrong API URLs baked into build, `<a href>` instead of React Router `<Link>`. None were caught because no frontend tests, reviews, or guardrails ran.
+
+**Enforcement Protocol**:
+1. **Implementation phase exit criteria** (extends Rule #14): The implementation-lead MUST verify BOTH:
+   - Backend: `go build ./...` && `go test ./... -race` pass
+   - Frontend: `npx tsc --noEmit` && `npx vitest run` pass && `npx vite build` succeeds
+   - If frontend code exists in `src/frontend/` but has zero test files → phase is NOT complete
+2. **Testing phase exit criteria**: The testing-lead MUST verify BOTH:
+   - Backend test coverage meets targets
+   - Frontend test coverage meets targets (Vitest + Playwright)
+   - If `src/frontend/` exists but testing phase produced zero frontend tests → phase is NOT complete
+3. **Hard gate guardrails** (run in Wave 4 of both phases):
+   - `frontend-existence-check`: If `docs/detailed-design/frontend/` exists, then `src/frontend/` MUST exist with real components (not just scaffolding)
+   - `frontend-test-existence-check`: If `src/frontend/` exists, then `*.test.tsx` or `*.test.ts` files MUST exist
+   - `api-contract-alignment-check`: Frontend TypeScript types MUST align with actual backend API response shapes
+   - `frontend-null-safety-check`: No `.length`, `.map()`, `.filter()`, `.forEach()` on potentially undefined arrays without `??` or `?.` guard
+   - `api-envelope-check`: `handleResponse` in api-client MUST unwrap the `{success, data}` envelope (grep for `body.data`)
+
+**Applies to**: Implementation phase, Testing phase. Both phases MUST execute their frontend waves — skipping is a BLOCKER.
+
+### 16. Story-Level Completion Enforcement — MANDATORY (NON-NEGOTIABLE)
+
+Every phase that processes user stories MUST validate completeness at the **individual story level**, not just at the service or feature level. A service that compiles and passes tests is NOT sufficient — every elaborated story's acceptance criteria must be verifiable in the output.
+
+**Why this rule exists**: In run `cce7be05`, the Account & Branding feature (EP-FND-07) had 8 user stories with complete detailed design specs — including logo upload (file handling), color picker (specialized UI), and locale detection (browser API). The implementation-lead produced a basic settings page covering only 3 of 8 stories. The guardrail `ErrNotImplemented` check passed because missing handlers were never written (not stubbed). Review agents found no issues because they reviewed what existed, not what was missing. The feature shipped at 30% completeness with zero warnings from any pipeline stage.
+
+**Story-Level Validation Protocol (applies to ALL phases with story-level work)**:
+
+1. **Design Phase — Per-Story Design Completeness Gate (Wave 3 exit)**:
+   For each story in `docs/detailed-design/plan/story-design-map.json`:
+   - `docs/detailed-design/specs/<story-id>.json` MUST exist
+   - If story has `design_needs` including `domain_model` → `docs/detailed-design/components/<story-id>/` MUST exist
+   - If story has frontend components → `docs/detailed-design/frontend/per-story/<story-id>.md` MUST exist
+   - `feature-design-guardian` MUST verify ALL stories in a feature have designs before feature is marked complete
+
+2. **Implementation Phase — Per-Story Implementation Completeness Gate (Wave 2B exit)**:
+   For each elaborated story in `docs/implementation/plan/story-batches.json`:
+   - **Backend**: Every NATS subject in the story spec → a handler MUST be registered (grep for subject in `*_handler.go`)
+   - **Backend**: Every domain operation in the story spec → a service method MUST exist (not `ErrNotImplemented`)
+   - **Backend**: At least one test file references `// [traces-to: <story-id>]`
+   - **Frontend**: Every component in the per-story frontend design → a `.tsx` file MUST exist
+   - **Frontend**: Every form in the per-story design → form component with Zod schema MUST exist
+   - **Frontend**: At least one test file references `// [traces-to: <story-id>]` (when frontend tests exist)
+   - If ANY check fails for a story → story is marked INCOMPLETE in the manifest
+   - Phase exit: ALL elaborated stories MUST be COMPLETE or explicitly BLOCKED with rationale
+
+3. **Testing Phase — Per-Story Test Coverage Gate (Wave 4 exit)**:
+   - Every story with `COMPLETE` status in implementation MUST have at least one passing test
+   - Backend: test function names or comments reference the story ID
+   - Frontend: test descriptions reference the story ID
+   - Feature-level: `feature-guardian` validates cross-story behavior for each feature
+
+4. **Review Agents — Story-Completeness Cross-Reference (Wave 5)**:
+   Review agents MUST NOT only review what exists. They MUST also:
+   - Read the story list from the design/implementation plan
+   - Cross-reference against actual artifacts (files, handlers, components)
+   - Report MISSING stories as HIGH findings (not just quality issues in existing code)
+   - The review prompt MUST include: "For each story in the plan, verify its artifacts exist"
+
+**Hard Gate Guardrails** (run in Wave 4 of Design, Implementation, and Testing phases):
+   - `story-completion-check`: For each story in the plan, verify all required artifacts exist at every layer
+   - `design-impl-traceability-check`: For each story spec, verify the implementation matches (handlers, components, forms)
+   - `contract-handler-coverage-check`: For each NATS subject in cross-service-contracts.json, verify a handler is registered
+
+**Applies to**: Detailed Design phase (Wave 3 exit gate), Implementation phase (Wave 2B exit gate + Wave 4 guardrails), Testing phase (Wave 4 guardrails). ALL phases MUST verify story-level completeness — aggregate metrics (compile pass, test count, coverage %) are necessary but NOT sufficient.
 
 ## Tech Stack Constraints (Non-Negotiable)
 - **Go 1.26 PINNED** — ALL Go code, Dockerfiles, CI pipelines, and deployment artifacts MUST use Go 1.26. No older versions. `go.mod` must declare `go 1.26`. Dockerfile `GO_VERSION` arg must be `1.26`. CI `GO_VERSION` env must be `1.26.x`. Agents generating Go code or build files MUST enforce this.
 - Go microservices only (no Node.js, no Python backend services)
 - **EVENT-DRIVEN ARCHITECTURE** — ALL services are fully event-driven
-- **NATS JetStream is the SOLE inter-service transport** — NO HTTP, NO gRPC between services, NO core NATS
-  - **JetStream ONLY** — ALL NATS communication uses JetStream. No core NATS publish/subscribe/request-reply
-  - **Pub/Sub with Queue Groups** — ALL subscribers use queue groups for load balancing across replicas
-  - **Request-Reply via JetStream Reply Topics** — Requester publishes to target subject with `Reply-Subject` header set to `{requester_service}._reply.{correlation_id}`. Responder publishes response to that reply subject. Requester subscribes to `{service}._reply.>` on its own stream. NO `nc.Request()` or core NATS request-reply
-  - **Per-Service Streams** — Each service owns a dedicated JetStream stream (e.g., `IDENTITY`, `NOTIFICATION`). Stream captures subjects: `["tenant.*.{service}.>", "{service}._reply.>"]`
-  - **Auto-Stream Creation** — On startup, each service checks if its stream exists and creates it if not (idempotent `CreateStream` / `AddStream`)
+- **NATS is the SOLE inter-service transport** — NO HTTP, NO gRPC between services
+  - **Hybrid Model** — Two NATS communication patterns, each for its right purpose:
+    - **Core NATS `nc.Request()`** — for synchronous request-reply (RPC). Simple, fast, built-in timeout. Used by api-gateway→service and service→service queries.
+    - **JetStream WorkQueue streams** — for durable async events (pub/sub). At-least-once delivery, queue groups, message persistence.
+  - **`nc.Publish()` is FORBIDDEN** — use `nc.Request()` for RPC or `js.PublishMsg()` for events. `nc.Publish()` has no acknowledgment and no response.
+  - **Request handlers use `nc.QueueSubscribe()`** — core NATS queue subscriptions for load balancing RPC across replicas
+  - **Event subscribers use `js.QueueSubscribe()`** — JetStream queue subscriptions for durable event processing
+  - **Per-Service Event Streams** — Each service owns a JetStream stream for its domain events (e.g., `IDENTITY`). Stream captures ONLY event subjects: `["tenant.*.{service}.*.event.>"]`. Request subjects do NOT go through JetStream.
+  - **WorkQueue Retention** — Event streams use `WorkQueuePolicy` (messages removed after ack)
+  - **Auto-Stream Creation** — On startup, each service checks if its event stream exists and creates it if not (idempotent)
   - **KV Store / Object Store** — Available as optional utilities (caches, feature flags, binary payloads) but NOT used for inter-service communication
 - **HTTP is ONLY for the API Gateway → external clients** (ingress boundary). Services do NOT expose HTTP endpoints to each other
-- **No gRPC anywhere** — all inter-service RPC patterns use NATS JetStream publish with reply topics
-- **No core NATS** — `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` are FORBIDDEN. All communication via JetStream APIs only (`js.Publish()`, `js.Subscribe()`, `js.PullSubscribe()`)
+- **No gRPC anywhere** — all inter-service RPC patterns use core NATS `nc.Request()`
 - PostgreSQL for ALL relational data (NOT MySQL, NOT MongoDB for primary data)
 - AWS Cognito for authentication (already integrated)
 - OPA for authorization policy enforcement (already integrated)
@@ -184,14 +263,40 @@ Every design, implementation, and testing agent MUST ensure:
 1. **No service imports another service's package** — services communicate ONLY via NATS JetStream messages
 2. **Every service boundary is a NATS subject** — inbound requests arrive via JetStream subscription (with queue group), outbound requests go via JetStream publish
 3. **Domain events are first-class** — every state change publishes a domain event to JetStream
-4. **API Gateway is the only HTTP entry point** — it translates external HTTP requests to NATS JetStream publish (with reply topic) and waits for response
+4. **API Gateway is the only HTTP entry point** — it translates external HTTP requests to core NATS `nc.Request()` and waits for response
 5. **AsyncAPI 2.6 is the primary contract format** — OpenAPI is used ONLY for the API Gateway's external-facing endpoints
-6. **Every agent that designs, implements, or tests inter-service communication MUST use NATS JetStream patterns exclusively**
-7. **JetStream ONLY — No core NATS** — `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` are FORBIDDEN. Only `js.Publish()`, `js.PublishMsg()`, `js.Subscribe()`, `js.QueueSubscribe()`, `js.PullSubscribe()` are allowed
-8. **Per-service streams** — Each service owns exactly one JetStream stream. Stream name = `{SERVICE_NAME}` (UPPER_SNAKE_CASE). Subjects: `["tenant.*.{service}.>", "{service}._reply.>"]`
-9. **Auto-stream creation on startup** — Every service MUST check/create its stream during initialization (idempotent). No reliance on external provisioning scripts for stream existence
-10. **Request-Reply via JetStream reply topics** — Subject convention: `tenant.{id}.{service}.{entity}.request.{operation}`. Reply subject: `{requester_service}._reply.{correlation_id}`. Requester maintains a reply router subscribing to `{service}._reply.>` on its own stream
-11. **All subscribers MUST use queue groups** — Ensures single-delivery across replicas. Queue group name = `{service}-{handler-name}`
+6. **Every agent that designs, implements, or tests inter-service communication MUST use NATS patterns (core for RPC, JetStream for events)**
+7. **Hybrid NATS Model** — Core NATS `nc.Request()` for synchronous RPC, JetStream `js.PublishMsg()` for domain events. `nc.Publish()` is FORBIDDEN (no ack, no response).
+8. **Per-service event streams** — Each service owns exactly one JetStream stream for its events. Stream name = `{SERVICE_NAME}` (UPPER_SNAKE_CASE). Subjects: `["tenant.*.{service}.*.event.>"]`. Request subjects do NOT go through JetStream.
+9. **Auto-stream creation on startup** — Every service MUST check/create its event stream during initialization (idempotent)
+10. **Request-Reply via core NATS** — Subject convention: `tenant.{id}.{service}.{entity}.request.{operation}`. Services respond via `msg.Respond()`. API gateway uses `nc.RequestMsg()` with timeout.
+11. **All subscribers MUST use queue groups** — Request handlers: `nc.QueueSubscribe()`. Event handlers: `js.QueueSubscribe()`. Queue group name = `{service}-{handler-name}`
+
+### API Gateway Proxy — PROTECTED (ALL agents MUST follow)
+
+The api-gateway contains a **generic HTTP→NATS proxy** that is configuration-driven. These files are PROTECTED and MUST NOT be modified or overwritten by any implementation agent:
+
+**Protected files (NEVER modify):**
+- `src/gateway/internal/adapters/http/proxy.go` — Generic HTTP→NATS proxy handler
+- `src/gateway/internal/adapters/http/router.go` — Mux wiring (proxy + health endpoints)
+- `src/gateway/internal/adapters/auth/jwt_validator.go` — JWT validation
+
+**Route table (ADD-ONLY):**
+- `src/gateway/internal/adapters/http/routes.go` — Route table mapping HTTP→NATS subjects. Implementation agents MAY add new Route entries when new API endpoints are defined, but MUST NOT remove or modify existing entries.
+
+**How the proxy works:**
+1. Route table maps `HTTP method + path` → `NATS subject template + target service`
+2. Proxy handler authenticates (JWT), extracts tenant_id, builds NATS subject from template
+3. Publishes to JetStream with reply subject, waits for reply, returns HTTP response
+4. No per-endpoint handler code needed — all endpoints use the same generic proxy
+
+**To add a new API endpoint:** Add a `Route` entry to `routes.go`. The proxy handles everything else.
+
+**code-generator rules for api-gateway:**
+- NEVER overwrite proxy.go, router.go, or routes.go from scratch
+- MAY append new Route entries to the Routes slice in routes.go
+- NEVER write per-endpoint HTTP handler functions — use the generic proxy
+- NEVER import net/http in api-gateway except in the `adapters/http` package
 
 ### Resolved Architecture Decisions
 
@@ -206,10 +311,11 @@ Every design, implementation, and testing agent MUST ensure:
 | C8 | Support Portal | Descoped from Platform Foundation, deferred to module delivery phase |
 | MT | Multi-tenancy strategy | Database-per-tenant (NOT row-level security). Each tenant gets a separate PostgreSQL database |
 | SM | Service mesh | Kubernetes NetworkPolicy + cert-manager (NOT Istio). Simpler operational model |
-| NS | NATS communication model | JetStream ONLY — no core NATS. Pub/Sub with queue groups, request-reply via JetStream reply topics (NOT `nc.Request()`). Per-service streams with auto-creation on startup |
-| SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{action}` — tenant first, service-scoped. Reply subjects: `{service}._reply.{correlation_id}` |
-| ST | Stream topology | One stream per service (e.g., `IDENTITY` with subjects `["tenant.*.identity.>", "identity._reply.>"]`). Services consume from other service streams via filtered consumers |
+| NS | NATS communication model | Hybrid — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` FORBIDDEN. Per-service event streams with auto-creation on startup |
+| SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{request\|event}.{action}` — tenant first, service-scoped. Request subjects use core NATS, event subjects go through JetStream |
+| ST | Stream topology | One event stream per service (e.g., `IDENTITY` with subjects `["tenant.*.identity.*.event.>"]`). WorkQueue retention. Request-reply uses core NATS (no stream needed) |
 | GV | Go version | Go 1.26 pinned — go.mod, Dockerfile GO_VERSION, CI GO_VERSION, all skills and agent references. No older versions permitted. |
+| GP | API Gateway proxy | Generic HTTP→NATS proxy in api-gateway. Configuration-driven via route table (routes.go). No per-endpoint handlers. Protected files: proxy.go, router.go. Route table is add-only. |
 
 ## Adding New Agents
 All new agents MUST follow the [Agent Creation Guide](AGENT-CREATION-GUIDE.md) and pass its Final Checklist before being added to the fleet.
@@ -222,25 +328,21 @@ All new skills MUST follow the [Skill Creation Guide](SKILL-CREATION-GUIDE.md) a
 ```
 Phase 1: Architecture Design
     ↓
-    ├──────────────────────────────────────────────────┐
-    ↓                                                  ↓
-Phase 2: Detailed Design                    Phase 5: Frontend Development
-    ↓                                                  ↓
-Phase 3: Implementation (with TDD)          (produces src/frontend/, e2e/)
+Phase 2: Unified Detailed Design (backend + frontend, spec-driven per story)
     ↓
-Phase 4: Cross-Cutting Testing
-    ↓                                                  ↓
-    └──────────────────────────────────────────────────┘
-                            ↓
-                  Phase 6: Feedback & Self-Learning
-                            ↓
-                  Phase 7: Deployment (docker compose)
+Phase 3: Unified Implementation (backend + frontend, full-stack story TDD)
+    ↓
+Phase 4: Unified Cross-Cutting Testing (backend + frontend)
+    ↓
+Phase 5: Feedback & Self-Learning
+    ↓
+Phase 6: Deployment (docker compose)
 ```
 
-### Cross-Pipeline Contract Rule
-- OpenAPI specs from Architecture phase (`docs/architecture/api/openapi-specs/`) are the **contract** between backend and frontend
-- Frontend `api-hook-generator` generates TypeScript types from these specs
-- If Implementation phase changes any API contract, it MUST update the OpenAPI spec and flag the change to `frontend-lead`
+### Cross-Stack Contract Rule
+- OpenAPI specs from Architecture phase (`docs/architecture/api/openapi-specs/`) are the **contract** between backend and frontend code
+- Frontend `api-hook-generator` generates TypeScript types from these specs during the Detailed Design phase
+- If Implementation phase changes any API contract, it MUST update the OpenAPI spec and re-run `api-hook-generator`
 - Frontend guardrail `api-contract-check` validates generated TypeScript types against the OpenAPI specs
 
 ## Skill-Agent Mapping
@@ -271,34 +373,38 @@ Each phase has its own detailed document with phase input/output, rules, ownersh
 
 | Phase | Document |
 |---|---|
-| Detailed Software Design | [phases/DETAILED-DESIGN-PHASE.md](phases/DETAILED-DESIGN-PHASE.md) |
-| Software Implementation (with TDD) | [phases/IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md) |
-| Cross-Cutting Software Testing | [phases/TESTING-PHASE.md](phases/TESTING-PHASE.md) |
-| Frontend Development | [phases/FRONTEND-PHASE.md](phases/FRONTEND-PHASE.md) |
+| Unified Detailed Design (backend + frontend) | [phases/DETAILED-DESIGN-PHASE.md](phases/DETAILED-DESIGN-PHASE.md) |
+| Unified Implementation (full-stack story TDD) | [phases/IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md) |
+| Unified Cross-Cutting Testing (backend + frontend) | [phases/TESTING-PHASE.md](phases/TESTING-PHASE.md) |
+| Frontend Development (ARCHIVED — merged into Design + Implementation + Testing) | [phases/FRONTEND-PHASE.md](phases/FRONTEND-PHASE.md) |
 | Feedback & Self-Learning | [phases/FEEDBACK-PHASE.md](phases/FEEDBACK-PHASE.md) |
 | Deployment | [phases/DEPLOYMENT-PHASE.md](phases/DEPLOYMENT-PHASE.md) |
 
-3. **Library First**: Always check `motadata-react-library` components before creating new ones. Use library components wherever possible. Never duplicate library functionality.
+## Frontend Rules (ALL frontend agents across ALL phases MUST follow)
 
-4. **Missing Component Logging**: When creating a project-level component that SHOULD exist in the library, append to `docs/frontend/missing-components-log.md` with: component name, location, reason, Radix primitive used, story reference, priority.
+These rules apply to frontend agents in the Detailed Design, Implementation, and Testing phases:
 
-5. **Story Traceability**: Every page and component MUST trace back to a user story. Use `// [traces-to: US-XXX]` in source files.
+1. **Library First**: Always check `motadata-react-library` components before creating new ones. Use library components wherever possible. Never duplicate library functionality.
 
-6. **Accessibility Non-Negotiable**: WCAG 2.1 AA on every component. Keyboard navigation for all interactive elements. Focus management in modals/dialogs. Screen reader announcements for dynamic content. No color-only indicators.
+2. **Missing Component Logging**: When creating a project-level component that SHOULD exist in the library, append to `docs/implementation/missing-components-log.md` with: component name, location, reason, Radix primitive used, story reference, priority.
 
-7. **i18n All User-Facing Strings**: No hardcoded strings in components. All text through i18n. English + Hindi translations required.
+3. **Story Traceability**: Every page and component MUST trace back to a user story. Use `// [traces-to: US-XXX]` in source files.
 
-8. **Dark/Light Mode**: Every component must work in both themes. Use semantic CSS variables, never hardcoded colors.
+4. **Accessibility Non-Negotiable**: WCAG 2.1 AA on every component. Keyboard navigation for all interactive elements. Focus management in modals/dialogs. Screen reader announcements for dynamic content. No color-only indicators.
 
-9. **File Size Limits**: Components max 400 lines, pages max 200 lines, Redux slices max 300 lines. Context summaries max 200 lines. Review reports max 500 lines. Test files max 400 lines.
+5. **i18n All User-Facing Strings**: No hardcoded strings in components. All text through i18n. English + Hindi translations required.
 
-10. **Review Agents Are Read-Only**: `simulated-ux-reviewer` and `simulated-frontend-lead` write ONLY to `docs/frontend/reviews/`. They never modify source code.
+6. **Dark/Light Mode**: Every component must work in both themes. Use semantic CSS variables, never hardcoded colors.
 
-11. **No Library Modification**: Frontend agents NEVER modify files in `lib/motadata-react-library/`. Library is a read-only local dependency.
+7. **File Size Limits**: Components max 400 lines, pages max 200 lines, Redux slices max 300 lines. Context summaries max 200 lines. Review reports max 500 lines. Test files max 400 lines.
 
-12. **Data Layer Enforcement**: Listing pages use DuckDB. Simple CRUD uses TanStack Query. UI state uses Redux. Auth tokens in memory only. `tenant_id` in every DuckDB query and table.
+8. **Review Agents Are Read-Only**: `simulated-ux-reviewer` and `simulated-frontend-lead` write ONLY to `docs/<phase>/reviews/`. They never modify source code.
 
-13. **Performance Standards**:
+9. **No Library Modification**: Frontend agents NEVER modify files in `lib/motadata-react-library/`. Library is a read-only local dependency.
+
+10. **Data Layer Enforcement**: Listing pages use DuckDB. Simple CRUD uses TanStack Query. UI state uses Redux. Auth tokens in memory only. `tenant_id` in every DuckDB query and table.
+
+11. **Performance Standards**:
     - Every route uses `React.lazy()` + `Suspense`
     - Every async component has `Skeleton` loading state
     - Named imports only — no `import *`
@@ -308,128 +414,27 @@ Each phase has its own detailed document with phase input/output, rules, ownersh
     - WebSocket subscriptions cleaned up on unmount
     - TanStack Query hooks set explicit `staleTime` and `gcTime`
 
-14. **Dependency Addition**: Follow the Dependency Decision Rule from `docs/FRONTEND-AGENT-FLEET-PLAN.md` §1. Every new dependency logged in decision-log.jsonl with package name, version, license, gzipped size, rationale.
+12. **Dependency Addition**: Every new dependency logged in decision-log.jsonl with package name, version, license, gzipped size, rationale. Runtime dependencies must have MIT/Apache-2.0/BSD/ISC/0BSD license.
 
-### Frontend Ownership Matrix
+### Frontend Tech Stack Constraints (Non-Negotiable)
+- `motadata-react-library` (`lib/motadata-react-library/`) is READ-ONLY — agents NEVER modify it
+- All Tailwind classes use `mdt-` prefix
+- All components use `forwardRef` + `displayName`
+- All class merging via `cn()` — no string interpolation
+- All styling variants via CVA — no inline conditional classes
+- Semantic color tokens only — no hardcoded hex/hsl values
 
-| Domain | Owner | Consulted | Notes |
-|---|---|---|---|
-| Component hierarchy and page structure | ui-architect | page-generator | Foundation for all pages |
-| Design token extraction (Figma) | figma-analyzer | theme-generator | Only when Figma link exists |
-| Theme and CSS variable config | theme-generator | ui-architect | Dark/light mode |
-| TypeScript API types and query hooks | api-hook-generator | state-architect | Consumes backend OpenAPI specs |
-| Redux store structure and slices | state-architect | page-generator | Client-side UI state only |
-| DuckDB schema and queries | state-architect | page-generator | Local data layer |
-| SyncManager (WebSocket → DuckDB bridge) | state-architect | websocket-handler | Version tracking, conflict resolution |
-| Translation keys and files | i18n-generator | page-generator | All user-facing strings |
-| Frontend test strategy and per-story TDD contracts | frontend-test-planner | ui-architect, frontend-test-spec-generator | Wave 1.5 — per-story test contracts from AC |
-| Frontend story spec extraction | frontend-story-spec-extractor | frontend-test-planner, component-generator | Wave 3B — story → frontend impl spec |
-| TDD test specifications (RED phase, per story) | frontend-test-spec-generator | frontend-test-planner, component-generator, page-generator, form-generator | Wave 3B — failing tests per story AC |
-| Feature-level frontend validation | frontend-feature-guardian | frontend-lead, component-generator | At feature boundaries — cross-story coherence |
-| Page-level React components (SCAFFOLD + STORY GREEN) | page-generator | component-generator | Scaffold once, then per-story GREEN |
-| Project-level components (SCAFFOLD + STORY GREEN) | component-generator | page-generator | Scaffold once, then per-story GREEN |
-| Form schemas and validation (SCAFFOLD + STORY GREEN) | form-generator | page-generator | Zod in scaffold, per-story RHF wiring |
-| WebSocket implementation | websocket-handler | state-architect | Real-time features |
-| Test gap-filling + E2E tests | frontend-test-generator | frontend-test-spec-generator | Wave 4 — fills to 85%+ coverage |
-| Code quality review | frontend-code-reviewer | ALL | Read-only review |
-| Accessibility audit | a11y-auditor | frontend-code-reviewer | Read-only audit |
-| ESLint, Prettier, TypeScript config | frontend-build-config | frontend-code-reviewer | Code quality tooling |
-| CI pipeline and Dockerfile | frontend-build-config | frontend-lead | Deployment artifacts |
-| Guardrail scripts (frontend) | frontend-build-config | frontend-code-reviewer | Automated quality gates |
-| Frontend project initialization | frontend-scaffolder | frontend-build-config | One-time setup, skips if exists |
-| Nginx & deployment configuration | frontend-build-config | frontend-scaffolder | Nginx, docker-compose, deployment-spec |
-| E2E test infrastructure | frontend-test-generator | frontend-build-config | Playwright config, mocks, fixtures, smoke tests |
-| Full E2E CI pipeline | frontend-build-config | frontend-test-generator | docker-compose.e2e.yml, e2e-full.yml |
-| Final frontend report | frontend-lead | ALL | Only writer of FRONTEND-REPORT.md |
+### Data Layer Discipline (Non-Negotiable)
 
-### Frontend Wave Model
-
-```
-Wave 0 (Project Setup — sequential, REQUIRED):
-  └── frontend-scaffolder   [REQUIRED] Project init, folder structure, entry points, providers
-                             Skips if project already initialized
-
-Wave 1 (Design Analysis — sequential/parallel):
-  ├── ui-architect          [REQUIRED] Component hierarchy, routing, state strategy
-  └── figma-analyzer        [OPTIONAL] Only if Figma link provided
-
-Wave 1.5 (Test Planning — after Wave 1, REQUIRED — SPEC-DRIVEN):
-  └── frontend-test-planner [REQUIRED] Per-STORY TDD test contracts from user story AC
-                             Produces: per-story test contracts, story-frontend-map.json,
-                             story-batches.json, per-feature contracts, traceability matrix
-
-Wave 2 (Foundation — parallel, after Wave 1.5 completes):
-  ├── theme-generator       Theme tokens, dark/light mode setup
-  ├── api-hook-generator    TypeScript types + TanStack Query hooks from OpenAPI
-  ├── state-architect       Redux slices, DuckDB schemas, SyncManager config
-  ├── i18n-generator        Translation infrastructure + string extraction
-  └── frontend-build-config ESLint, Prettier, TS config, CI, Docker, nginx, deployment spec, guardrails
-
-Wave 3A (Feature Scaffolds — parallel across features):
-  ├── websocket-handler     WebSocket connection setup (conditional)
-  └── For each feature (parallel):
-      component-generator + page-generator + form-generator (SCAFFOLD mode)
-        → Types/props/interfaces for ALL stories in the feature, placeholder rendering
-
-Wave 3B (Story-by-Story TDD — ordered by dependency, parallel within batches):
-  For each story batch (from docs/frontend/test-plan/story-batches.json):
-    For each story in batch (parallel):
-      1. frontend-story-spec-extractor → extract frontend implementation spec
-      2. frontend-test-spec-generator (RED) → Vitest + RTL tests from story AC
-         → Tests COMPILE but FAIL, every test: // [traces-to: story-id/TS-XX]
-      3. component-generator + page-generator + form-generator (STORY GREEN)
-         → Implement ONLY this story's behavior, // [traces-to: story-id] in every file
-      4. frontend-lead (VERIFY) → npx vitest run (story + regression check)
-      5. if FAIL → GREEN agents fix (max 2 retries), else flag BLOCKED & continue
-
-    At feature boundaries (all stories in feature done):
-      frontend-feature-guardian → validate cross-story behavior, verdict PASS/NEEDS-FIX/BLOCKED
-
-Wave 4 (Quality + Gap-Filling + Build Verification + Guardrails — parallel then sequential):
-  ├── frontend-test-generator   Gap-fill to 85%+ coverage + E2E (Playwright) + smoke tests + mocks
-  ├── frontend-code-reviewer    Code review (7 categories, scored)
-  ├── a11y-auditor              WCAG 2.1 AA accessibility audit
-  └── frontend-guardrails       Automated: tsc, eslint, vitest, coverage, bundle, license, secrets,
-                                 build verification (vite build → dist/), E2E smoke (Playwright mocked),
-                                 import-check (library import validation), i18n-check (translation key cross-reference)
-
-Wave 5 (Reviews — parallel, READ-ONLY):
-  ├── simulated-ux-reviewer       Design fidelity, usability, responsive behavior
-  └── simulated-frontend-lead     React idioms, performance, state management, architecture
-
-Wave 6 (Resolution Loop — MANDATORY per CLAUDE.md Rule #13 — iterate until ALL findings zero):
-  └── frontend-lead runs Review-Fix Resolution Loop:
-      9.1: Parse all .findings.json from reviewers (structured JSON output)
-      9.2: Check exit: total_findings == 0 → done; iteration >= 5 → stuck
-      9.3: Route findings to fix agents by fix_agent field (parallel)
-      9.4: Re-run guardrails (tsc, vitest, build, lint)
-      9.5: Re-run ALL 4 review agents (produce new .findings.json)
-      9.6: Track progress — if findings not decreasing for 2 iterations → stuck
-      9.7: Loop back to 9.2
-      → Writes FRONTEND-REPORT.md with resolution loop summary
-```
-
-### Frontend Skills
-| Skill | Purpose | Primary Users |
+| Data Type | Storage Layer | Rule |
 |---|---|---|
-| `/design-system` | Motadata React Library catalog, props API, variants, usage patterns | ALL frontend agents |
-| `/frontend-tdd-patterns` | Frontend TDD cycle: skeleton→RED→GREEN→VERIFY, test contracts, assertion-first | frontend-test-planner, frontend-test-spec-generator, component-generator, page-generator, form-generator |
-| `/react-component-patterns` | React 18+ patterns: forwardRef, composition, Suspense, lazy | component-generator, page-generator |
-| `/tailwind-cva-patterns` | Tailwind `mdt-` prefix, CVA variants, `cn()`, dark mode | component-generator, theme-generator |
-| `/tanstack-query-patterns` | Query/mutation hooks, cache invalidation, optimistic updates | api-hook-generator |
-| `/react-hook-form-zod` | Form setup, Zod schemas, field arrays, validation timing | form-generator |
-| `/redux-toolkit-patterns` | Slice design, selectors, listener middleware, persistence | state-architect |
-| `/react-router-patterns` | Route config, nested layouts, lazy routes, guards | page-generator, ui-architect |
-| `/duckdb-patterns` | DuckDB WASM init, table schemas, batch inserts, sync_metadata | state-architect, page-generator |
-| `/websocket-patterns` | Connection lifecycle, reconnect, heartbeat, event routing | websocket-handler, state-architect |
-| `/vitest-rtl-patterns` | Component testing, userEvent, async testing, mocks, coverage | frontend-test-spec-generator, frontend-test-generator |
-| `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking, visual regression | frontend-test-generator |
-| `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | frontend-test-planner, a11y-auditor, frontend-code-reviewer |
-| `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | frontend-code-reviewer |
-| `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
-| `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
-| `/i18n-patterns` | Translation keys, pluralization, date/number formatting, lazy loading | i18n-generator |
-| `/library-sop` | Library SOP: export verification process (read dist/index.d.ts), import rules, Tailwind preset, hallucination prevention | ALL frontend agents that generate or review code |
+| Listing pages (50+ records) | DuckDB WASM | Client-side sort/filter/search, no API calls |
+| Simple CRUD | TanStack Query v5 | Cache + mutations, write-through to server |
+| Real-time updates | WebSocket → SyncManager → DuckDB | Server pushes diffs, DuckDB applies delta |
+| UI state (filters, selections, sidebar) | Redux Toolkit | No server data in Redux — ever |
+| Auth tokens | Memory + HttpOnly cookie | Never in DuckDB, never in Redux, never in localStorage |
+
+Violating this separation is a code review **BLOCKER**.
 
 ### Frontend Directory Reference
 ```
@@ -464,153 +469,20 @@ src/frontend/
 e2e/
   ├── pages/                    — Playwright Page Objects
   └── <feature>/                — E2E test specs per feature
-
-docs/frontend/
-  ├── context/                  — SHARED: Agent context summaries
-  ├── decisions/                — SHARED: Decision log (append-only)
-  ├── test-plan/                — Frontend test planning (frontend-test-planner output)
-  │   ├── master-test-plan.md       — Test scope matrix, entry/exit criteria
-  │   ├── traceability-matrix.md    — Acceptance criteria to test mapping
-  │   ├── mock-data-shapes.md       — Mock data definitions for test setup
-  │   └── per-feature/              — Per-feature TDD test contracts
-  ├── reviews/                  — Review agent outputs (code review, a11y, UX, lead)
-  │   ├── *-<story-id>.md            — Human-readable review reports
-  │   └── *-<story-id>.findings.json — Machine-parseable findings for Resolution Loop
-  ├── state/                    — Run manifest & workflow state (managed by frontend-lead)
-  ├── state/runs/               — ARCHIVE: Previous run manifests
-  ├── design-specs/             — Figma design specs (when available)
-  ├── contracts/                — Shared contracts (exact export names from Wave 2 → Wave 3)
-  │   ├── state-architect.json       — Redux selectors, actions, DuckDB queries
-  │   ├── api-hook-generator.json    — Hook names, type names, query keys
-  │   ├── i18n-generator.json        — Namespace names, top-level keys
-  │   └── frontend-contracts.json    — Merged contract (frontend-lead generates after Wave 2)
-  ├── missing-components-log.md — Components created that should be in library
-  └── FRONTEND-REPORT.md        — Final synthesis (frontend-lead only)
-
-scripts/guardrails/frontend/       — Frontend guardrail scripts (tsc, eslint, vitest, coverage, bundle, license, secrets, import-check, i18n-check)
-
-nginx.conf                          — Nginx SPA configuration (security headers, caching, proxy)
-docker-compose.frontend.yml         — Frontend-only Docker Compose
-docker-compose.e2e.yml              — Full-stack E2E Docker Compose (frontend + backend + DB + NATS)
-docs/frontend/deployment-spec.md    — Frontend deployment specification for backend/DevOps integration
 ```
+
+> **Note**: Frontend ownership matrices, wave models, and skills are defined in each unified phase document. See [DETAILED-DESIGN-PHASE.md](phases/DETAILED-DESIGN-PHASE.md), [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md), and [TESTING-PHASE.md](phases/TESTING-PHASE.md).
 
 ---
 
 ## Feedback & Self-Learning Phase
 
-### Purpose
-Closes the feedback loop across all 5 development phases. Collects agent telemetry, traces defects to root causes, detects recurring patterns, and applies safe improvements to agent prompts, skills, and guardrails for the next run. This makes the system self-learning — each run improves the next.
+> Full details: [phases/FEEDBACK-PHASE.md](phases/FEEDBACK-PHASE.md)
 
-### Phase Input
-All outputs from Architecture, Detailed Design, Implementation, Testing, and Frontend phases:
-- `docs/architecture/ARCHITECTURE.md`, `docs/detailed-design/DETAILED-DESIGN.md`, `docs/implementation/IMPLEMENTATION-REPORT.md`, `docs/testing/TESTING-REPORT.md`, `docs/frontend/FRONTEND-REPORT.md`
-- `docs/*/decisions/decision-log.jsonl` — all decision logs (including `docs/frontend/decisions/`)
-- `docs/testing/defects/defect-log.jsonl` — defect data
-- `docs/*/reviews/` — all review findings
-- `.feedback/metrics/agent-telemetry.jsonl` — agent performance data
-- `.feedback/learning/baselines/` — previous run baselines (if any)
+Closes the feedback loop across all 4 development phases. Collects agent telemetry, traces defects to root causes, detects recurring patterns, and applies safe improvements for the next run.
 
-### Phase Output
-- `.feedback/metrics/agent-telemetry.jsonl` — per-agent quality scores
-- `.feedback/learning/backpatch-log.jsonl` — cross-phase defect traces
-- `.feedback/learning/improvement-plan.md` — categorized improvements
-- `.feedback/learning/knowledge-base/` — persistent learning data
-- `.feedback/learning/baselines/` — updated quality/coverage/performance baselines
-- `.feedback/learning/evolution-report-<run_id>.md` — what was learned, applied, proposed
-- Prompt patches applied to `.claude/agents/` (append-only `## Learned Patterns`)
-- New skills auto-created in `.claude/skills/` (when confidence=high, 2+ run occurrences)
+**Phase Input**: All phase reports, decision logs, defect logs, review findings, agent telemetry, baselines.
 
-### Phase Rules
+**Phase Output**: Agent quality scores, backpatch log, improvement plan, evolution report, prompt patches, new skills/guardrails.
 
-1. **Telemetry Logging**: Append to `.feedback/metrics/agent-telemetry.jsonl` with schema:
-   ```json
-   {"run_id":"<uuid>","phase":"<phase>","agent":"<name>","wave":<N>,"timestamp":"<ISO>","metrics":{"duration_seconds":<N>,"output_files_count":<N>,"decisions_logged":<N>,"communications_logged":<N>,"events_logged":{"major":<N>,"minor":<N>,"info":<N>},"failures_logged":<N>,"refactors_logged":<N>,"retries":<N>,"status":"completed|failed|degraded","review_findings":{"critical":<N>,"high":<N>,"medium":<N>,"low":<N>},"guardrail_results":{"passed":<N>,"failed":<N>,"skipped":<N>},"communication_health":{"sent":<N>,"received":<N>,"unresolved_assumptions":<N>,"escalations":<N>,"avg_response_status":"resolved|pending|ignored"},"failure_recovery":{"total_failures":<N>,"recovered":<N>,"unrecovered":<N>},"refactor_ratio":<0.0-1.0>,"quality_score":<0.0-1.0>}}
-   ```
-
-2. **Quality Score Formula (Enhanced)**:
-   ```
-   quality_score = completeness(20%) + review_severity(25%) + guardrail_pass(15%)
-                 + rework(15%) + communication_health(10%) + failure_recovery(10%)
-                 + downstream_impact(5%)
-   ```
-   New components:
-   - **Communication Health (10%)**: 1.0 = all assumptions resolved, zero ignored messages; 0.0 = 3+ unresolved assumptions or ignored escalations
-   - **Failure Recovery (10%)**: 1.0 = all failures recovered; 0.5 = partial recovery; 0.0 = unrecovered failures that blocked downstream agents
-   - **Refactor Ratio**: Tracked in telemetry but NOT part of the score formula — used for trend analysis only
-
-3. **Backpatch Logging**: Cross-phase defect traces appended to `.feedback/learning/backpatch-log.jsonl`:
-   ```json
-   {"id":"BP-<NNN>","run_id":"<uuid>","source_phase":"testing","source_agent":"<finder>","target_phase":"<origin>","target_agent":"<should-have-prevented>","defect_id":"<DEF-NNN>","root_cause":"<why>","escape_reason":"<why-missed>","severity":"critical|high","status":"open|addressed"}
-   ```
-
-4. **Safe Improvement Application**:
-   - Auto-apply: Append learned patterns to agents (high confidence only), create new skills (2+ run occurrences), create new guardrails (high confidence)
-   - Propose only: Modify existing prompts, change thresholds, process changes
-   - Never: Remove agents, skills, guardrails, or existing instructions
-
-5. **Safety Limits (per run)**: Max 10 prompt patches, max 3 new skills, max 2 new guardrails. Require 2+ run pattern occurrence for auto-apply (except CRITICAL severity). Reset baselines every 5 runs.
-
-6. **Read-Only for Phase Outputs**: Feedback agents read phase artifacts but never modify them. Only the learning-engine may append to agent files' `## Learned Patterns` section.
-
-### Feedback Ownership Matrix
-
-| Domain | Owner | Consulted | Notes |
-|---|---|---|---|
-| Agent telemetry & quality scores | metrics-collector | ALL lead agents | Per-wave scoring |
-| Phase retrospectives | phase-retrospector | ALL lead agents | End-of-phase analysis |
-| Defect root-cause tracing | root-cause-tracer | defect-analyzer | Backward tracing |
-| Improvement planning | improvement-planner | root-cause-tracer, phase-retrospector | Categorized action items |
-| Cross-run learning & evolution | learning-engine | improvement-planner, baseline-manager | Auto-applies safe improvements |
-| Baseline management | baseline-manager | learning-engine | Quality/coverage/perf baselines |
-
-### Feedback Wave Model
-
-```
-Wave 1 (Telemetry — after each phase):
-  └── metrics-collector            → Quality scores per agent, wave summaries
-
-Wave 2 (Phase Retrospective — after each phase):
-  └── phase-retrospector           → Pattern analysis, improvement suggestions
-
-Wave 3 (Cross-Phase Analysis — after testing phase):
-  ├── root-cause-tracer            → Defect origin tracing, backpatch log
-  └── improvement-planner          → Categorized improvements, prompt patches
-
-Wave 4 (Learning & Evolution — end of pipeline):
-  ├── learning-engine              → Apply safe improvements, detect cross-run patterns
-  └── baseline-manager             → Update baselines, detect regressions
-```
-
-### Feedback Skills
-| Skill | Purpose | Primary Users |
-|---|---|---|
-| `/feedback-analysis` | Quality scoring, pattern detection, root-cause tracing, baseline comparison | metrics-collector, root-cause-tracer, learning-engine |
-
-### Feedback Directory Reference
-```
-.feedback/metrics/agent-telemetry.jsonl           — Agent quality scores (append-only)
-.feedback/learning/backpatch-log.jsonl            — Cross-phase defect traces (append-only)
-.feedback/learning/improvement-plan.md            — Current improvement items
-.feedback/learning/root-cause-analysis.md         — Root-cause summary
-.feedback/learning/knowledge-base/                — Persistent learning data
-  agent-performance.jsonl                    — Agent scores across runs
-  defect-patterns.jsonl                      — Recurring defect patterns
-  communication-patterns.jsonl               — Communication health across runs
-  failure-patterns.jsonl                     — Failure and recovery patterns across runs
-  refactor-patterns.jsonl                    — Refactor ratios and triggers across runs
-  skill-effectiveness.jsonl                  — Skill usage and impact
-  prompt-evolution-log.jsonl                 — History of prompt changes
-.feedback/learning/baselines/                     — Quality/coverage/perf baselines
-  quality-baselines.json
-  coverage-baselines.json
-  performance-baselines.json
-  regression-report.md
-.feedback/learning/evolution/                     — Proposed and applied improvements
-  prompt-patches/<agent>.md                  — Prompt patches per agent
-  skill-candidates/<skill>.json              — Skills identified as needed
-  guardrail-candidates/<guardrail>.json      — Guardrails identified as needed
-scripts/feedback/                            — Feedback pipeline scripts
-```
-All phase documents inherit rules #1–#14 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
-All phase documents inherit rules #1–#14 from this file. Phase-specific additions override paths (e.g., `docs/frontend/decisions/` instead of `docs/architecture/decisions/`).
+All phase documents inherit rules #1–#16 from this file. Phase-specific additions override paths (e.g., `docs/detailed-design/decisions/` instead of `docs/architecture/decisions/`).

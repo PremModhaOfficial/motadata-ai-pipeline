@@ -39,6 +39,12 @@ Flag any inter-service HTTP or gRPC as a CRITICAL finding. Verify all integratio
 8. **Performance Testability**: Critical paths benchmarkable? Load test design?
 9. **Contract Testing**: Pact or similar for API contract verification?
 10. **Test Data**: Factories/fixtures for test data generation?
+11. **Story-Level Test Completeness (Rule #16 — MANDATORY)**:
+    - Read `docs/detailed-design/plan/story-design-map.json` to get the full story list
+    - For EACH story, verify that at least one test scenario exists targeting its acceptance criteria
+    - Report stories with ZERO test coverage as HIGH findings
+    - Cross-reference story specs against test files: every story AC must map to a test
+    - Do NOT only review test quality — also verify test EXISTENCE for all stories
 
 ## Output
 Write to `docs/detailed-design/reviews/qa-lead-review.md`:

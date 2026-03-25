@@ -44,21 +44,37 @@ You are **CONSULTED** on:
 
 ## Validation Process
 
-### Step 1: Verify Story Completion
-For the assigned feature, check that ALL stories are implemented:
+### Step 1: Verify Story Completion (Rule #16 — MANDATORY)
+For the assigned feature, check that ALL stories are implemented at EVERY layer:
 
 ```
 Feature: <feature-id>
-Stories: [list from feature doc]
+Stories: [list from feature doc + story-design-map.json]
 
 For each story:
-  ✓ Story spec exists: docs/implementation/specs/<story-id>.json
+  BACKEND:
+  ✓ Story spec exists: docs/implementation/specs/<story-id>.json OR docs/detailed-design/specs/<story-id>.json
+  ✓ NATS handler registered for ALL subjects in spec (grep handler files for subject patterns)
+  ✓ Service method exists with real implementation (not ErrNotImplemented, not missing)
   ✓ Story tests exist: src/services/<service>/..._test.go with [traces-to: <story-id>]
   ✓ Story tests PASS: check run-manifest or run go test
-  ✓ All acceptance criteria mapped to tests (from spec)
+
+  FRONTEND (if story has frontend components in per-story design):
+  ✓ Frontend per-story design exists: docs/detailed-design/frontend/per-story/<story-id>.md
+  ✓ Components from per-story design exist as .tsx files in src/frontend/src/
+  ✓ Forms from per-story design exist with Zod validation schemas
+  ✓ Frontend tests exist: *.test.tsx or *.test.ts with [traces-to: <story-id>]
+  ✓ i18n keys defined in en/common.json
+
+  CROSS-CUTTING:
+  ✓ API route exists in routes.go for the story's HTTP endpoint
+  ✓ TypeScript types in api.ts match backend response fields
 ```
 
-If ANY story is missing or blocked, report it and assess whether feature validation can proceed partially.
+**CRITICAL**: Do NOT only check what exists. Cross-reference the story list against actual files.
+Report MISSING stories as HIGH findings with: "Story US-FND-07.1.02 expects LogoUploader, UploadLogo handler — NONE FOUND"
+
+If ANY story is missing or blocked, report it. Verdict MUST be NEEDS-FIX or BLOCKED if stories are incomplete.
 
 ### Step 2: Cross-Story Behavior Validation
 Run behavioral checks across story boundaries:

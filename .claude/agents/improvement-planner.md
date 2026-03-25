@@ -48,6 +48,10 @@ You **NEVER** modify agent files, phase outputs, review files, or any file outsi
 | Threshold change | No — proposal only | Current value, proposed value, data justification in improvement plan |
 | Communication gap fix | Safe patches only (append to `## Learned Patterns`) | Prompt patch for agent communication behavior |
 | Failure recovery improvement | Safe patches only | Prompt patch for better error handling/recovery |
+| Story-gap guardrail needed | Yes (new script creation) | New guardrail script for story-completeness checking |
+| Phase-lead compliance fix | Safe patches only | Prompt patch for phase lead to mandate wave execution |
+| Guardrail false-negative fix | Yes (script modification or new script) | Updated guardrail that catches MISSING methods not just STUBS |
+| Review agent cross-reference fix | Safe patches only | Prompt patch to mandate story-plan cross-referencing |
 | Validation gap fix | Yes (new guardrail) | New guardrail to catch masked failures |
 
 ## Confidence Assessment

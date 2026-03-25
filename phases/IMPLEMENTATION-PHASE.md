@@ -1,7 +1,7 @@
 # Unified Implementation Phase
 
 > This document is the authoritative reference for all agents in the Implementation phase.
-> Core rules (#1-#14) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
+> Core rules (#1-#16) are in [CLAUDE.md](../CLAUDE.md). This file contains phase-specific additions.
 >
 > **Rule #14 (Implementation Completeness)**: The implementation phase iterates until code is FUNCTIONALLY COMPLETE — not just compilable. Stub methods, unwired handlers, mock-only tests, and zero adapter implementations are NOT acceptable as final output. See CLAUDE.md Rule #14 for exit criteria.
 
@@ -97,7 +97,7 @@ Critical input files:
 
 ### Phase Rules (ALL implementation agents MUST follow)
 
-All rules from the Architecture phase (#1–#12) apply equally to implementation agents, with these phase-specific additions:
+All rules from CLAUDE.md (#1–#16) apply equally to implementation agents, with these phase-specific additions:
 
 1. **Decision Logging**: Same JSON schema as other phases. Append to `docs/implementation/decisions/decision-log.jsonl`. Phase field values: `sdk-impl`, `service-impl`, `story-impl`, `test-impl`, `frontend-impl`, `frontend-test`, `refactoring`, `build-config`, `review`.
 
@@ -337,6 +337,17 @@ Wave 4 (Guardrails — automated, all parallel):
     frontend-license-check, frontend-secret-scan, build-verification (vite build → dist/),
     import-check (library import validation), i18n-check (translation key cross-reference),
     frontend-story-coverage-check
+
+  Full-stack enforcement guardrails (Rule #15 — BLOCKING):
+    frontend-existence-check (designs exist → code must exist with tests),
+    api-contract-alignment-check (handleResponse unwraps envelope, no hardcoded URLs),
+    frontend-null-safety-check (no .length/.map on undefined without ?? guard),
+    api-envelope-check (no double-unwrap, no raw <a href> for SPA navigation)
+
+  Story-level completion guardrails (Rule #16 — BLOCKING):
+    story-completion-check (every story in plan has backend handler + frontend component + test),
+    design-impl-traceability-check (every story spec has matching implementation artifacts),
+    contract-handler-coverage-check (every NATS subject in contracts has a registered handler)
 
 Wave 5 (Human Reviews — parallel):
   Backend reviewers:
