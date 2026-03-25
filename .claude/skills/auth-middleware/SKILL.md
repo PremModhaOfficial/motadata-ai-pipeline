@@ -151,7 +151,7 @@ func buildHandler(jwks *auth.JWKSCache, appHandler http.Handler) http.Handler {
 For inter-service calls via NATS JetStream, auth context is propagated via
 JetStream message headers instead of HTTP Authorization headers. There are no
 HTTP calls between services -- all inter-service communication uses NATS
-JetStream exclusively (core NATS is FORBIDDEN).
+JetStream exclusively (`nc.Publish()` is FORBIDDEN (use `nc.Request()` for RPC or `js.PublishMsg()` for events)).
 
 ### NATS Auth Context Propagation
 
@@ -212,4 +212,4 @@ func IssueInternalToken(serviceName string, signingKey []byte, ttl time.Duration
 4. **Skipping OPA on internal routes** -- Internal NATS JetStream calls still need authorization. Validate Tenant-ID and Permissions headers on JetStream QueueSubscribe message handlers.
 5. **Large objects in context** -- Store only UUIDs and strings, not full profiles.
 6. **Using HTTP Authorization headers between services** -- Inter-service auth context is propagated via JetStream message headers (Tenant-ID, User-ID, Permissions), not HTTP headers. HTTP auth headers are only used at the API Gateway for external client requests.
-7. **Using core NATS for auth propagation** -- Auth headers must be set on JetStream messages published via `js.PublishMsg`. Core NATS `nc.Publish` and `nc.Request` are FORBIDDEN -- they do not support the JetStream persistence and queue group delivery model.
+7. **Using core NATS for auth propagation** -- Auth headers must be set on JetStream messages published via `js.PublishMsg`. Core NATS `nc.Publish` and `nc.Publish()` is FORBIDDEN (use `nc.Request()` for RPC instead) -- they do not support the JetStream persistence and queue group delivery model.

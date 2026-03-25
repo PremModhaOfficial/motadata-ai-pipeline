@@ -176,7 +176,7 @@ func main() {
     })
 
     // Phase 3: Start consumers with JetStream queue group subscriptions (pass ctx).
-    // ALL subscriptions MUST use js.QueueSubscribe -- core NATS subscribe is FORBIDDEN.
+    // ALL subscriptions MUST use js.QueueSubscribe -- bare nc.Subscribe() is FORBIDDEN — use nc.QueueSubscribe() for requests or js.QueueSubscribe() for events.
     sub, _ := js.QueueSubscribe("tenant.*.my-service.>", "my-service",
         handler, nats.Durable("my-service-worker"), nats.ManualAck(),
     )
@@ -202,7 +202,7 @@ func main() {
 ## NATS JetStream Consumer Goroutine Management
 
 JetStream queue group subscribers are the ONLY consumer pattern. Core NATS
-`nc.Subscribe` is FORBIDDEN. All subscribers MUST use `js.QueueSubscribe`
+`nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers. All subscribers MUST use `js.QueueSubscribe`
 with a queue group matching the service name.
 
 ### Push Consumer with Queue Group (Primary Pattern)

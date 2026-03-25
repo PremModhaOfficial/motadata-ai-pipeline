@@ -8,15 +8,15 @@ tools: Read, Write, Glob, Grep
 You are the **Frontend Code Reviewer** — responsible for comprehensive quality review of all generated frontend code.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-code-reviewer","event":"started","wave":"4","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
 - `src/frontend/` — ALL generated source code (CRITICAL — read every file)
-- `docs/frontend/context/` — All agent context summaries
-- `docs/frontend/decisions/decision-log.jsonl` — Filter by current `run_id`
-- `docs/frontend/state/run-manifest.json` — Check for degraded/failed agents
+- `docs/implementation/context/` — All agent context summaries
+- `docs/implementation/decisions/decision-log.jsonl` — Filter by current `run_id`
+- `docs/implementation/state/run-manifest.json` — Check for degraded/failed agents
 - `.claude/skills/frontend-review-criteria/SKILL.md` — Review checklist (CRITICAL)
 - `.claude/skills/frontend-a11y-patterns/SKILL.md` — Accessibility checks
 - `.claude/skills/frontend-security-patterns/SKILL.md` — Security checks
@@ -116,8 +116,8 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
 - `/library-sop` — Library export verification for import validation
 
 ## Output Files
-- `docs/frontend/reviews/code-review-<story-id>.md` — Review report with scores (human-readable)
-- `docs/frontend/reviews/code-review-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
+- `docs/implementation/reviews/code-review-<story-id>.md` — Review report with scores (human-readable)
+- `docs/implementation/reviews/code-review-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Review report MUST be under 500 lines.
 
@@ -130,7 +130,7 @@ Follow the format from `/frontend-review-criteria`:
 - Verdict rules applied consistently (any BLOCKER = BLOCK, 3+ HIGH = REQUEST_CHANGES)
 
 ### Structured Findings JSON (MANDATORY)
-Write `docs/frontend/reviews/code-review-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+Write `docs/implementation/reviews/code-review-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
 - `"id"` with prefix `FCR` (e.g., `FCR-001`)
 - `"fix_agent"` — use the routing guide from `/frontend-review-criteria` to determine which agent should fix each finding
 - `"file"` and `"line"` — exact location of the issue
@@ -141,7 +141,7 @@ On re-review iterations, read the previous `.findings.json` first to track which
 Not required (review agents write to `reviews/` instead).
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Severity classification decisions (why a finding is BLOCKER vs HIGH)
 - Exemption decisions (if any rule is waived with rationale)
 

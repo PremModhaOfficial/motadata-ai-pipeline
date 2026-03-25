@@ -116,10 +116,10 @@ func main() {
     })
     if err != nil { logger.Fatal("creating stream", zap.Error(err)) }
 
-    // Initialize ReplyRouter for JetStream-based request-reply
-    replyRouter := NewReplyRouter(js, "order-service")
+    // Initialize core NATS request-reply for JetStream-based request-reply
+    replyRouter := Newcore NATS request-reply(js, "order-service")
     if err := replyRouter.Start(ctx); err != nil {
-        logger.Fatal("starting reply router", zap.Error(err))
+        logger.Fatal("starting request handler", zap.Error(err))
     }
 
     // Register JetStream queue group subscription handlers (inbound adapters)
@@ -153,7 +153,7 @@ func main() {
     defer cancel()
     _ = sub.Drain()           // Drain JetStream subscriptions first
     _ = reqSub.Drain()        // Drain JetStream query subscriptions
-    _ = replyRouter.Stop()    // Stop reply router
+    _ = replyRouter.Stop()    // Stop request handler
     nc.Close()                // Close NATS connection
     _ = srv.Shutdown(shutdownCtx)
 }
@@ -188,14 +188,14 @@ func main() {
     })
     if err != nil { logger.Fatal("creating gateway stream", zap.Error(err)) }
 
-    // Initialize ReplyRouter for JetStream-based request-reply
-    replyRouter := NewReplyRouter(js, "api-gateway")
+    // Initialize core NATS request-reply for JetStream-based request-reply
+    replyRouter := Newcore NATS request-reply(js, "api-gateway")
     if err := replyRouter.Start(ctx); err != nil {
-        logger.Fatal("starting reply router", zap.Error(err))
+        logger.Fatal("starting request handler", zap.Error(err))
     }
     defer replyRouter.Stop()
 
-    // HTTP handlers that translate to JetStream request-reply via ReplyRouter
+    // HTTP handlers that translate to JetStream request-reply via core NATS request-reply
     mux := http.NewServeMux()
     mux.HandleFunc("GET /healthz", healthHandler(nil, nc))
     mux.Handle("GET /api/v1/orders", gatewayHandler(js, replyRouter, "tenant.*.order-service.query.list", logger))
@@ -280,5 +280,5 @@ ENTRYPOINT ["/server"]
 4. **Using `context.Background()` in handlers** -- Derive from the incoming context (request context for HTTP, extracted trace context for NATS messages).
 5. **Using HTTP handlers for inter-service communication** -- Domain services receive requests via NATS subscriptions, not HTTP handlers. Only the API Gateway exposes HTTP business endpoints.
 6. **Missing NATS connection setup in service bootstrap** -- Every domain service must establish a NATS connection, JetStream context, and auto-create its per-service stream during initialization, alongside the database pool.
-7. **Using core NATS subscribe/request** -- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups. Core NATS `nc.Subscribe`, `nc.QueueSubscribe`, `nc.Request`, and `nc.Publish` are FORBIDDEN. Use `js.QueueSubscribe` for subscriptions and the ReplyRouter pattern for request-reply.
-8. **Missing per-service stream creation** -- Every service must create its own JetStream stream on startup with subjects `["tenant.*.{service}.>", "{service}._reply.>"]`. This must happen after NATS connection but before registering any subscription handlers.
+7. **Using core NATS subscribe/request** -- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups. Core NATS `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers (use `nc.Request()` for RPC instead). Use `js.QueueSubscribe` for subscriptions and the core NATS request-reply pattern for request-reply.
+8. **Missing per-service stream creation** -- Every service must create its own JetStream stream on startup with subjects `["tenant.*.{service}.>", ""]`. This must happen after NATS connection but before registering any subscription handlers.

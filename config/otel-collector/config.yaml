@@ -30,11 +30,9 @@ exporters:
     tls:
       insecure: true
 
-  # Logs → Loki
-  otlphttp/loki:
-    endpoint: http://loki:3100/otlp
-    tls:
-      insecure: true
+  # Logs → Loki (native Loki push API)
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
 
   # Debug logging (dev only)
   debug:
@@ -58,4 +56,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/loki, debug]
+      exporters: [loki, debug]

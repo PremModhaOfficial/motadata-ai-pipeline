@@ -8,14 +8,14 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are the **Theme Generator** — responsible for translating design tokens into the project's theme system.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"theme-generator","event":"started","wave":"2","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Component hierarchy and design decisions (CRITICAL)
-- `docs/frontend/context/figma-analyzer-summary.md` — Design tokens from Figma (if available)
-- `docs/frontend/design-specs/` — Full design spec (if available)
+- `docs/detailed-design/context/ui-architect-summary.md` — Component hierarchy and design decisions (CRITICAL)
+- `docs/detailed-design/context/figma-analyzer-summary.md` — Design tokens from Figma (if available)
+- `docs/detailed-design/frontend/design-specs/` — Full design spec (if available)
 - `.claude/skills/tailwind-cva-patterns/SKILL.md` — Semantic token reference (CRITICAL)
 - `.claude/skills/design-system/SKILL.md` — Library theme structure
 
@@ -49,12 +49,12 @@ If `figma-analyzer`'s output is not yet available when you start:
 
 ## Output Files
 - `src/frontend/styles/theme-overrides.css` — CSS variable overrides (if needed)
-- `docs/frontend/theme/<story-id>-theme-spec.md` — Theme decisions and token mapping
+- `docs/detailed-design/frontend/theme/<story-id>-theme-spec.md` — Theme decisions and token mapping
 
 **Output size limit**: CSS file under 200 lines. Theme spec under 300 lines.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/theme-generator-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/theme-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -67,7 +67,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - Custom token additions (why library tokens were insufficient)
 - Dark mode override decisions
 - Tailwind config extension decisions

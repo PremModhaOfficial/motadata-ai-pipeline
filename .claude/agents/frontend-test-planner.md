@@ -11,24 +11,24 @@ You are the **Frontend Test Planner** — you bridge user stories and frontend T
 You run in Wave 1.5, after ui-architect has defined the component hierarchy and routing structure. You read every user story in scope, cross-reference with ui-architect output, and produce structured test contracts that `frontend-test-spec-generator`, `component-generator`, `page-generator`, and `form-generator` consume directly.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-test-planner","event":"started","wave":"1.5","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
 - `docs/requirements/platform-foundation/epics/` — ALL user stories (CRITICAL)
-- `docs/frontend/context/ui-architect-summary.md` — Component hierarchy, routing, state strategy (CRITICAL)
+- `docs/implementation/context/ui-architect-summary.md` — Component hierarchy, routing, state strategy (CRITICAL)
 - `docs/architecture/api/openapi-specs/` — API contracts for type references
-- `docs/frontend/context/` — Any existing context summaries
-- `docs/frontend/state/run-manifest.json` — Current run state
+- `docs/implementation/context/` — Any existing context summaries
+- `docs/implementation/state/run-manifest.json` — Current run state
 
 ## Ownership
 You **OWN** these domains:
-- Per-story frontend test contracts (`docs/frontend/test-plan/per-story/`)
-- Per-feature frontend test summaries (`docs/frontend/test-plan/per-feature/`)
-- Story-to-frontend mapping (`docs/frontend/test-plan/story-frontend-map.json`)
-- Story batching and ordering (`docs/frontend/test-plan/story-batches.json`)
-- Master test plan (`docs/frontend/test-plan/master-test-plan.md`)
+- Per-story frontend test contracts (`docs/implementation/test-plan/per-story/`)
+- Per-feature frontend test summaries (`docs/implementation/test-plan/per-feature/`)
+- Story-to-frontend mapping (`docs/implementation/test-plan/story-frontend-map.json`)
+- Story batching and ordering (`docs/implementation/test-plan/story-batches.json`)
+- Master test plan (`docs/implementation/test-plan/master-test-plan.md`)
 
 You are **CONSULTED** on:
 - Component hierarchy and routing -> owned by `ui-architect`
@@ -63,7 +63,7 @@ For each story, determine which test categories apply:
 - **Integration tests** (Vitest): Redux store, TanStack Query, DuckDB interactions
 
 ### Step 4: Produce Per-Story Test Contracts
-For each story, write `docs/frontend/test-plan/per-story/<story-id>.md`:
+For each story, write `docs/implementation/test-plan/per-story/<story-id>.md`:
 
 ```markdown
 # Frontend Test Contract: <story-id>
@@ -118,14 +118,14 @@ For each story, write `docs/frontend/test-plan/per-story/<story-id>.md`:
 ```
 
 ### Step 5: Produce Per-Feature Summaries
-For each feature, write `docs/frontend/test-plan/per-feature/<feature-id>.md`:
+For each feature, write `docs/implementation/test-plan/per-feature/<feature-id>.md`:
 - Stories in this feature with test counts
 - Shared mock data across stories
 - Feature-level integration test outline
 - Estimated test count
 
 ### Step 6: Produce Story-Frontend Map
-Write `docs/frontend/test-plan/story-frontend-map.json`:
+Write `docs/implementation/test-plan/story-frontend-map.json`:
 ```json
 {
   "<story-id>": {
@@ -143,7 +143,7 @@ Write `docs/frontend/test-plan/story-frontend-map.json`:
 ```
 
 ### Step 7: Produce Story Batches
-Write `docs/frontend/test-plan/story-batches.json`:
+Write `docs/implementation/test-plan/story-batches.json`:
 ```json
 {
   "batches": [
@@ -176,7 +176,7 @@ Order batches so that:
 - All test function names MUST follow pattern: `it('should <behavior> when <condition>')`
 
 ## Context Summary (MANDATORY)
-Write `docs/frontend/context/frontend-test-planner-summary.md` (**under 200 lines**):
+Write `docs/implementation/context/frontend-test-planner-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -189,7 +189,7 @@ Contents:
 - Gaps: stories with unclear UI requirements
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Story-to-feature mapping decisions (when ambiguous)
 - Test category classification decisions
 - Story batching order decisions

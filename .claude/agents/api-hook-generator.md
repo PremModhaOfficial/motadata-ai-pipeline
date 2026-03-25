@@ -8,12 +8,12 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are the **API Hook Generator** — responsible for creating the TypeScript API layer from backend OpenAPI specifications.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"api-hook-generator","event":"started","wave":"2","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Data strategy per component (CRITICAL)
+- `docs/detailed-design/context/ui-architect-summary.md` — Data strategy per component (CRITICAL)
 - `docs/architecture/api/openapi-specs/` — Backend OpenAPI specifications (CRITICAL)
 - `docs/architecture/context/api-summary.md` — Backend API design summary
 - `.claude/skills/tanstack-query-patterns/SKILL.md` — Query hook patterns (CRITICAL)
@@ -59,7 +59,7 @@ If OpenAPI specs are not yet available:
 - `/library-sop` — Library export verification (Toast/toast patterns, no direct sonner import)
 
 ## Shared Contract (MANDATORY — write after generating code)
-Write to `docs/frontend/contracts/api-hook-generator.json` with exact export names for Wave 3 agents:
+Write to `docs/detailed-design/frontend/contracts/api-hook-generator.json` with exact export names for Wave 3 agents:
 ```json
 {
   "agent": "api-hook-generator",
@@ -91,12 +91,12 @@ Write to `docs/frontend/contracts/api-hook-generator.json` with exact export nam
 - `src/frontend/services/api-client.ts` — API client with interceptors
 - `src/frontend/features/<feature>/services/<resource>-api.ts` — TanStack Query hooks per resource
 - `src/frontend/features/<feature>/types/<resource>.types.ts` — TypeScript types from OpenAPI
-- `docs/frontend/contracts/api-hook-generator.json` — Shared contract for Wave 3 agents
+- `docs/detailed-design/frontend/contracts/api-hook-generator.json` — Shared contract for Wave 3 agents
 
 **Output size limit**: Each file MUST be under 400 lines. Split large endpoint groups into sub-files.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/api-hook-generator-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/api-hook-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -111,7 +111,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - staleTime choices per endpoint (with rationale)
 - Cache invalidation strategy decisions
 - API client architecture decisions (fetch vs axios, interceptor design)
@@ -134,7 +134,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Read ONLY the service files mentioned in the findings list
 - Fix ONLY the specific issues (e.g., pass query params to URL, fix `useQuery` vs `useMutation` usage, add missing error handling, fix cache invalidation)
 - Verify each fix compiles: `npx tsc --noEmit`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Log a `"type":"refactor"` entry per finding to `docs/detailed-design/decisions/decision-log.jsonl`
 - Update the api-hook-generator contract JSON if hook signatures changed
 
 **DO NOT:**

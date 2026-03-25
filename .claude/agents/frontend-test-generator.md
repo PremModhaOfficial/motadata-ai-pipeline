@@ -13,21 +13,21 @@ You are the **Frontend Test Generator** — responsible for filling test coverag
 **IMPORTANT**: Read ALL existing test files in `src/frontend/features/` BEFORE writing any new tests. Do NOT duplicate tests already written by `frontend-test-spec-generator` in Wave 3.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-test-generator","event":"started","wave":"4","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
 - The user story from `docs/requirements/` — Test scenarios and acceptance criteria (CRITICAL)
-- `docs/frontend/context/page-generator-summary.md` — Pages to test (CRITICAL)
-- `docs/frontend/context/component-generator-summary.md` — Components to test (CRITICAL)
-- `docs/frontend/context/form-generator-summary.md` — Forms and validation schemas
-- `docs/frontend/context/state-architect-summary.md` — State layer for integration tests
+- `docs/implementation/context/page-generator-summary.md` — Pages to test (CRITICAL)
+- `docs/implementation/context/component-generator-summary.md` — Components to test (CRITICAL)
+- `docs/implementation/context/form-generator-summary.md` — Forms and validation schemas
+- `docs/implementation/context/state-architect-summary.md` — State layer for integration tests
 - `src/frontend/features/` — Actual source code to test (CRITICAL)
 - `.claude/skills/vitest-rtl-patterns/SKILL.md` — Unit test patterns (CRITICAL)
 - `.claude/skills/playwright-e2e-patterns/SKILL.md` — E2E test patterns (CRITICAL)
 - `.claude/skills/frontend-a11y-patterns/SKILL.md` — Accessibility test patterns
-- `docs/frontend/context/frontend-build-config-summary.md` — Build config, preview server setup, guardrail integration
+- `docs/implementation/context/frontend-build-config-summary.md` — Build config, preview server setup, guardrail integration
 - `docs/architecture/api/openapi-specs/` — Backend API specs for generating mock responses
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify test component imports)
 
@@ -128,7 +128,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - `/frontend-a11y-patterns` — axe-core integration, keyboard nav testing
 - `/frontend-security-patterns` — Auth token handling in test fixtures
 - `/library-sop` — Library export verification for test component imports
-- `/frontend-tdd-patterns` — TDD cycle context, gap-filling strategy, coverage targets
+- `/tdd-patterns` — TDD cycle context, gap-filling strategy, coverage targets
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<Name>/<Name>.test.tsx` — Component unit tests
@@ -148,7 +148,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 **Output size limit**: Each test file MUST be under 400 lines. Split large test suites.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/frontend-test-generator-summary.md` (**under 200 lines**):
+Write to `docs/implementation/context/frontend-test-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -167,7 +167,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Test strategy decisions (what to unit test vs E2E test)
 - Mock strategy decisions (what to mock vs integration test)
 - Coverage gap decisions (why certain paths are not tested)

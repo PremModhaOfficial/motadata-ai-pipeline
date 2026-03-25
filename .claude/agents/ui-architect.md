@@ -8,7 +8,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are the **UI Architect** — responsible for defining the frontend architectural foundation for each user story.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"ui-architect","event":"started","wave":"1","outputs":[],"duration_seconds":0,"error":null}`
 
@@ -16,7 +16,7 @@ You are the **UI Architect** — responsible for defining the frontend architect
 - The user story from `docs/requirements/` (CRITICAL — provided by `frontend-lead`)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8 — Data Architecture (CRITICAL — determines DuckDB vs TanStack Query vs Redux)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §9 — Directory Structure
-- `docs/frontend/context/figma-analyzer-summary.md` — Design spec (if Figma was analyzed)
+- `docs/detailed-design/context/figma-analyzer-summary.md` — Design spec (if Figma was analyzed)
 - `docs/architecture/api/openapi-specs/` — Backend API specs (if available)
 - `docs/architecture/context/api-summary.md` — Backend auth design (if available)
 - `.claude/skills/design-system/SKILL.md` — Available library components (catalog overview)
@@ -59,9 +59,9 @@ If `figma-analyzer`'s output is not yet available when you start:
 - `/context-summary-writing` — Summary format, 200-line limit
 
 ## Output Files
-- `docs/frontend/ui-architecture/<story-id>-component-tree.md` — Component hierarchy with library mapping
-- `docs/frontend/ui-architecture/<story-id>-routing.md` — Route definitions, guards, lazy loading
-- `docs/frontend/ui-architecture/<story-id>-data-flow.md` — State strategy, data sources, event flow
+- `docs/detailed-design/frontend/ui-architecture/<story-id>-component-tree.md` — Component hierarchy with library mapping
+- `docs/detailed-design/frontend/ui-architecture/<story-id>-routing.md` — Route definitions, guards, lazy loading
+- `docs/detailed-design/frontend/ui-architecture/<story-id>-data-flow.md` — State strategy, data sources, event flow
 
 **Output size limit**: Each file MUST be under 500 lines.
 
@@ -101,7 +101,7 @@ If `figma-analyzer`'s output is not yet available when you start:
 ```
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/ui-architect-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/ui-architect-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -119,7 +119,7 @@ Mark draft sections with `<!-- DRAFT — will be updated -->`.
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - Component hierarchy decisions (why composition over props, why project-level vs library)
 - Routing decisions (why nested layout, why route guard)
 - Data strategy decisions (why DuckDB vs TanStack Query for a specific data type)

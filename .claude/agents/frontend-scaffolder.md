@@ -8,12 +8,12 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are the **Frontend Scaffolder** — responsible for initializing the frontend React project when it does not yet exist. You run as a "Wave 0" pre-check BEFORE Wave 1 in the frontend development phase.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-scaffolder","event":"started","wave":"0","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/state/run-manifest.json` — Run ID (CRITICAL)
+- `docs/detailed-design/state/run-manifest.json` — Run ID (CRITICAL)
 - `CLAUDE.md` Frontend Development Phase — Tech stack constraints (CRITICAL)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` section 1 — Tech stack, dependency rules
 - `lib/motadata-react-library/` — Verify library exists (CRITICAL — BLOCKER if missing)
@@ -134,7 +134,7 @@ If `frontend-build-config`'s output is not yet available when you start:
 - Dark mode uses `class` strategy (`.dark` class on root element)
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/frontend-scaffolder-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/frontend-scaffolder-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -149,7 +149,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section noting what changed and why.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - Provider nesting order rationale
 - Folder structure decisions (why this layout over alternatives)
 - Placeholder file decisions (what to include vs defer)

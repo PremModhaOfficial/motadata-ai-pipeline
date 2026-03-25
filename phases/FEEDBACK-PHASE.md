@@ -6,13 +6,13 @@
 ## Feedback & Self-Learning Phase
 
 ### Purpose
-Closes the feedback loop across all 5 development phases. Collects agent telemetry, traces defects to root causes, detects recurring patterns, and applies safe improvements to agent prompts, skills, and guardrails for the next run. This makes the system self-learning — each run improves the next.
+Closes the feedback loop across all 4 development phases. Collects agent telemetry, traces defects to root causes, detects recurring patterns, and applies safe improvements to agent prompts, skills, and guardrails for the next run. This makes the system self-learning — each run improves the next.
 
 ### Phase Input
-All outputs from Architecture, Detailed Design, Implementation, Testing, and Frontend phases:
-- `docs/architecture/ARCHITECTURE.md`, `docs/detailed-design/DETAILED-DESIGN.md`, `docs/implementation/IMPLEMENTATION-REPORT.md`, `docs/testing/TESTING-REPORT.md`, `docs/frontend/FRONTEND-REPORT.md`
-- `docs/*/decisions/decision-log.jsonl` — all decision logs (including `docs/frontend/decisions/`)
-- `docs/testing/defects/defect-log.jsonl` — defect data
+All outputs from Architecture, Unified Detailed Design, Unified Implementation, and Unified Testing phases:
+- `docs/architecture/ARCHITECTURE.md`, `docs/detailed-design/DETAILED-DESIGN.md`, `docs/implementation/IMPLEMENTATION-REPORT.md`, `docs/testing/TESTING-REPORT.md`
+- `docs/*/decisions/decision-log.jsonl` — all decision logs
+- `docs/testing/defects/defect-log.jsonl` — defect data (backend + frontend)
 - `docs/*/reviews/` — all review findings
 - `.feedback/metrics/agent-telemetry.jsonl` — agent performance data
 - `.feedback/learning/baselines/` — previous run baselines (if any)

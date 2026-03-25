@@ -148,7 +148,7 @@ tenant.{tenant_id}.{service}.{entity}.{action}
 ```
 
 Each service owns a per-service JetStream stream with subjects:
-`["tenant.*.{service}.>", "{service}._reply.>"]`
+`["tenant.*.{service}.>", ""]`
 
 Cross-service consumers subscribe from another service's stream subjects.
 
@@ -171,7 +171,7 @@ Cross-service consumers subscribe from another service's stream subjects.
 - Use the short form of the UUID (first 8 chars) for subject readability, full UUID in message headers
 - Wildcard subscriptions (`tenant.*`) are restricted to system-level consumers (admin, analytics)
 - Per-tenant consumers subscribe to `tenant.{specific_id}.{service}.>` for all events for one tenant on one service
-- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups -- core NATS subscribe is FORBIDDEN
+- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups -- bare nc.Subscribe() is FORBIDDEN — use nc.QueueSubscribe() for requests or js.QueueSubscribe() for events
 - All publishing MUST use JetStream `js.PublishMsg` -- core NATS `nc.Publish` is FORBIDDEN
 - Cross-service consumers (e.g., notification-service consuming order events) subscribe to the publishing service's stream subjects
 - NATS account-level isolation can be used for hard tenant separation where compliance requires it (e.g., dedicated NATS accounts per enterprise tenant)
@@ -180,7 +180,7 @@ Cross-service consumers subscribe from another service's stream subjects.
 
 ```go
 // PublishEntityCreated publishes an entity creation event via JetStream.
-// Uses js.PublishMsg -- core NATS nc.Publish is FORBIDDEN.
+// Uses js.PublishMsg -- nc.Publish() is FORBIDDEN — use nc.Request() for RPC or js.PublishMsg() for events.
 func (p *Publisher) PublishEntityCreated(ctx context.Context, entity Entity) error {
     subject := fmt.Sprintf("tenant.%s.%s.%s.created", entity.TenantID.String(), entity.ServiceName, entity.Domain)
 
@@ -452,4 +452,4 @@ Why it is wrong: `TenantID` must be `uuid.UUID` for type safety and consistency.
 
 6. **Wildcard NATS subscriptions without authorization** -- Subscribing to `tenant.*.>` receives events from ALL tenants. Only system-level consumers (admin dashboards, analytics pipelines) should use wildcard tenant subscriptions, and they must be authorized via OPA policies.
 
-7. **Using core NATS instead of JetStream** -- All NATS communication MUST use JetStream. Core NATS `nc.Publish`, `nc.Subscribe`, and `nc.Request` are FORBIDDEN. Use `js.PublishMsg` for publishing and `js.QueueSubscribe` for subscribing.
+7. **Using core NATS instead of JetStream** -- All NATS communication MUST use JetStream. Core NATS `nc.Publish`, `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers (use `nc.Request()` for RPC instead). Use `js.PublishMsg` for publishing and `js.QueueSubscribe` for subscribing.

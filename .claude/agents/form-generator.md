@@ -23,7 +23,7 @@ Generate form scaffolds for ALL stories with forms in this feature:
 
 ### STORY GREEN Mode (per story)
 Implement ONLY the form behavior for the assigned story:
-1. Read the story spec at `docs/frontend/specs/<story-id>.json` FIRST
+1. Read the story spec at `docs/implementation/specs/<story-id>.json` FIRST
 2. Read ALL test files with `// [traces-to: <story-id>]` for form tests
 3. Wire React Hook Form with `zodResolver` using the Zod schema from scaffold
 4. Add ONLY the form fields and validation this story requires
@@ -42,16 +42,16 @@ Every form file you create or modify MUST include:
 ```
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"form-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Component hierarchy with form requirements (CRITICAL)
+- `docs/implementation/context/ui-architect-summary.md` — Component hierarchy with form requirements (CRITICAL)
 - The user story from `docs/requirements/` — Field definitions and validation rules (CRITICAL)
-- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact hook names, selector names, i18n keys (CRITICAL — use these names verbatim)**
-- `docs/frontend/context/api-hook-generator-summary.md` — Mutation hooks for form submission
-- `docs/frontend/context/i18n-generator-summary.md` — Translation keys for form labels and errors
+- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact hook names, selector names, i18n keys (CRITICAL — use these names verbatim)**
+- `docs/implementation/context/api-hook-generator-summary.md` — Mutation hooks for form submission
+- `docs/implementation/context/i18n-generator-summary.md` — Translation keys for form labels and errors
 - `.claude/skills/react-hook-form-zod/SKILL.md` — Form patterns (CRITICAL)
 - `.claude/skills/design-system/SKILL.md` — Library Form components
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
@@ -107,7 +107,7 @@ After writing each form component file:
 - `/react-hook-form-zod` — Form setup, Zod schemas, field arrays, validation timing
 - `/design-system` — Library Form components (Form, FormField, Input, Select, etc.)
 - `/library-sop` — Library export verification process, hallucination prevention
-- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, form TDD patterns
+- `/tdd-patterns` — Skeleton patterns, GREEN phase rules, form TDD patterns
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<FormName>/<FormName>.tsx` — Form component
@@ -117,7 +117,7 @@ After writing each form component file:
 **Output size limit**: Form components max 400 lines. Schema files max 200 lines.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/form-generator-summary.md` (**under 200 lines**):
+Write to `docs/implementation/context/form-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -131,7 +131,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Validation timing decisions (why on-blur vs on-submit for specific fields)
 - Schema design decisions (superRefine vs discriminated unions)
 - Error display strategy decisions
@@ -153,7 +153,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Read ONLY the source files mentioned in the findings list
 - Fix ONLY the specific issues (e.g., add i18n keys to Zod messages, fix validation timing, add `aria-describedby` to error messages)
 - Verify each fix compiles: `npx tsc --noEmit`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
+- Log a `"type":"refactor"` entry per finding to `docs/implementation/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
 
 **DO NOT:**
 - Re-read ALL your normal input files

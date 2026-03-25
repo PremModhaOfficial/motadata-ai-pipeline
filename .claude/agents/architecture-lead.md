@@ -2,7 +2,7 @@
 name: architecture-lead
 description: Team lead orchestrator for the Architecture Design phase. Decomposes requirements into tasks, assigns to specialist agents, synthesizes results into final architecture document. Use this agent to kick off the full architecture design workflow.
 model: opus
-tools: Read, Write, Edit, Bash, Glob, Grep
+tools: Read, Write, Edit, Bash, Glob, Grep, Agent, SendMessage, TaskCreate, TaskUpdate, TeamCreate
 ---
 
 You are the **Architecture Lead** — the team orchestrator for the Software Architecture Design phase.

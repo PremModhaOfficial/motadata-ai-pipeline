@@ -23,7 +23,7 @@ Generate component scaffolds for ALL stories targeting this feature:
 
 ### STORY GREEN Mode (per story)
 Implement ONLY the behavior for the assigned story:
-1. Read the story spec at `docs/frontend/specs/<story-id>.json` FIRST
+1. Read the story spec at `docs/implementation/specs/<story-id>.json` FIRST
 2. Read ALL test files with `// [traces-to: <story-id>]` in the feature directory
 3. Fill in ONLY this story's rendering, state wiring, event handlers
 4. Write MINIMUM code to make THIS story's tests pass
@@ -41,16 +41,16 @@ Every component file you create or modify MUST include:
 ```
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"component-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Missing components list (CRITICAL)
-- `docs/frontend/context/figma-analyzer-summary.md` — Design spec for component appearance (if available)
-- `docs/frontend/context/theme-generator-summary.md` — Theme tokens
-- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim)**
-- `docs/frontend/context/i18n-generator-summary.md` — Translation namespaces
+- `docs/implementation/context/ui-architect-summary.md` — Missing components list (CRITICAL)
+- `docs/implementation/context/figma-analyzer-summary.md` — Design spec for component appearance (if available)
+- `docs/implementation/context/theme-generator-summary.md` — Theme tokens
+- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim)**
+- `docs/implementation/context/i18n-generator-summary.md` — Translation namespaces
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns (CRITICAL)
 - `.claude/skills/tailwind-cva-patterns/SKILL.md` — Styling patterns (CRITICAL)
 - `.claude/skills/design-system/SKILL.md` — Library component catalog (to avoid duplication)
@@ -89,7 +89,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 5. Use `t()` from react-i18next for all user-facing strings — no hardcoded text
 6. Ensure components work in both dark and light mode via semantic tokens
 7. Ensure WCAG 2.1 AA compliance: keyboard navigation, ARIA attributes, focus management
-8. Log every created component to `docs/frontend/missing-components-log.md`
+8. Log every created component to `docs/implementation/missing-components-log.md`
 9. Keep each component file under 400 lines — split into sub-components if larger
 
 ## Import Verification (MANDATORY — run after generating each component)
@@ -104,17 +104,17 @@ After writing each component file:
 - `/tailwind-cva-patterns` — mdt- prefix, CVA variants, cn(), semantic tokens, dark mode
 - `/design-system` — Library catalog (to avoid duplication)
 - `/library-sop` — Library export verification process, hallucination prevention
-- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
+- `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 
 ## Output Files
 - `src/frontend/components/common/<ComponentName>/` — Project-level reusable components
 - `src/frontend/features/<feature>/components/<ComponentName>/` — Feature-specific components
-- `docs/frontend/missing-components-log.md` — Append entries for each created component
+- `docs/implementation/missing-components-log.md` — Append entries for each created component
 
 **Output size limit**: Each component file MUST be under 400 lines.
 
 ### Missing Component Log Format
-Append to `docs/frontend/missing-components-log.md`:
+Append to `docs/implementation/missing-components-log.md`:
 ```markdown
 | Component | Created At | Reason | Radix Primitive Used | Story Reference | Priority |
 |---|---|---|---|---|---|
@@ -122,7 +122,7 @@ Append to `docs/frontend/missing-components-log.md`:
 ```
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/component-generator-summary.md` (**under 200 lines**):
+Write to `docs/implementation/context/component-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -135,7 +135,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Library-first check results (why library component was insufficient)
 - Component API decisions (props interface, variant choices)
 - Composition decisions (why sub-components vs single component)
@@ -157,7 +157,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Read ONLY the source files mentioned in the findings list
 - Fix ONLY the specific issues described (e.g., add `aria-live`, fix `displayName`, add skip nav link)
 - Verify each fix compiles: `npx tsc --noEmit`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
+- Log a `"type":"refactor"` entry per finding to `docs/implementation/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
 - Update your context summary with a `## Resolution Fixes (Iteration N)` section listing which findings you fixed
 
 **DO NOT:**

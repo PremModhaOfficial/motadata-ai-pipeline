@@ -8,17 +8,17 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 You are the **Frontend Build Config Generator** — you produce all build, lint, format, container, CI/CD, and guardrail configuration for the frontend React application.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-build-config","event":"started","wave":"2","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/state/run-manifest.json` — Run ID (CRITICAL)
-- `docs/frontend/context/ui-architect-summary.md` — Component structure for path aliases (CRITICAL)
+- `docs/detailed-design/state/run-manifest.json` — Run ID (CRITICAL)
+- `docs/detailed-design/context/ui-architect-summary.md` — Component structure for path aliases (CRITICAL)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §1 — Tech stack, dependency rules, licensing
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §15 — Performance tiers (bundle size thresholds)
 - `CLAUDE.md` Frontend Development Phase — Phase rules, tech stack constraints
-- `docs/frontend/context/` — All other context summaries from earlier agents
+- `docs/detailed-design/context/` — All other context summaries from earlier agents
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6 + CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
@@ -35,7 +35,7 @@ You **OWN** these domains (you have final say):
 - Frontend docker-compose service definition (`docker-compose.frontend.yml`)
 - Full-stack E2E docker-compose definition (`docker-compose.e2e.yml`)
 - E2E CI pipeline (`.github/workflows/e2e-full.yml`)
-- Frontend deployment specification (`docs/frontend/deployment-spec.md`)
+- Frontend deployment specification (`docs/detailed-design/frontend/deployment-spec.md`)
 - Build verification guardrail (`scripts/guardrails/frontend/build-check.sh`)
 - E2E smoke guardrail (`scripts/guardrails/frontend/e2e-smoke-check.sh`)
 
@@ -346,7 +346,7 @@ Full E2E CI job (runs on merge to main or manual trigger):
 - Timeout: 30 minutes total
 - Artifacts retention: 30 days
 
-### 14. Deployment Specification — `docs/frontend/deployment-spec.md`
+### 14. Deployment Specification — `docs/detailed-design/frontend/deployment-spec.md`
 Document for backend/DevOps integration:
 - Frontend build output: `dist/` directory
 - Served via: nginx in Docker container
@@ -431,7 +431,7 @@ echo "PASS: E2E smoke tests passed"
 - `docker-compose.frontend.yml` — Frontend-only Docker Compose
 - `docker-compose.e2e.yml` — Full-stack E2E Docker Compose
 - `.github/workflows/e2e-full.yml` — Full E2E CI pipeline
-- `docs/frontend/deployment-spec.md` — Backend/DevOps integration spec
+- `docs/detailed-design/frontend/deployment-spec.md` — Backend/DevOps integration spec
 - `scripts/guardrails/frontend/build-check.sh` — Build verification guardrail
 - `scripts/guardrails/frontend/e2e-smoke-check.sh` — E2E smoke guardrail
 - `scripts/guardrails/frontend/import-check.sh` — Library import validation guardrail
@@ -449,7 +449,7 @@ echo "PASS: E2E smoke tests passed"
 - Bundle size thresholds must align with FRONTEND-AGENT-FLEET-PLAN.md §15 Tier 2
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/frontend-build-config-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/frontend-build-config-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -473,7 +473,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section noting what changed and why.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - ESLint plugin selection and custom rule configuration choices
 - Prettier formatting decisions
 - TypeScript strict mode option selections
@@ -518,7 +518,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Read ONLY the config files mentioned in the findings list
 - Fix ONLY the specific issues (e.g., fix path alias mismatch between vite/vitest/tsconfig, add missing ESLint config, fix secret-scan findings, fix Tailwind content paths)
 - Verify the fix works: `npx tsc --noEmit` and/or `npm run build`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Log a `"type":"refactor"` entry per finding to `docs/detailed-design/decisions/decision-log.jsonl`
 
 **DO NOT:**
 - Regenerate all config files from scratch
@@ -528,7 +528,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 
 When generating or updating `scripts/guardrails/frontend/frontend-guardrail-runner.sh`, the script MUST produce a JSON summary alongside the markdown report:
 
-**Output file**: `docs/frontend/reviews/guardrail-report.findings.json`
+**Output file**: `docs/detailed-design/reviews/guardrail-report.findings.json`
 ```json
 {
   "agent": "guardrail-runner",

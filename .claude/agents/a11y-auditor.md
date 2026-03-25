@@ -8,15 +8,15 @@ tools: Read, Write, Glob, Grep
 You are the **Accessibility Auditor** — responsible for ensuring all frontend code meets WCAG 2.1 AA accessibility standards.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"a11y-auditor","event":"started","wave":"4","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
 - `src/frontend/` — ALL generated source code (CRITICAL — read every component)
-- `docs/frontend/context/frontend-test-generator-summary.md` — axe-core test results (if available)
-- `docs/frontend/context/component-generator-summary.md` — Components created
-- `docs/frontend/context/page-generator-summary.md` — Pages created
+- `docs/implementation/context/frontend-test-generator-summary.md` — axe-core test results (if available)
+- `docs/implementation/context/component-generator-summary.md` — Components created
+- `docs/implementation/context/page-generator-summary.md` — Pages created
 - `.claude/skills/frontend-a11y-patterns/SKILL.md` — Accessibility patterns (CRITICAL)
 
 ## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
@@ -71,13 +71,13 @@ Audit every component and page for WCAG 2.1 AA compliance:
 - `/frontend-a11y-patterns` — WCAG checklist, ARIA patterns, focus management, keyboard nav
 
 ## Output Files
-- `docs/frontend/reviews/a11y-audit-<story-id>.md` — Accessibility audit report (human-readable)
-- `docs/frontend/reviews/a11y-audit-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
+- `docs/implementation/reviews/a11y-audit-<story-id>.md` — Accessibility audit report (human-readable)
+- `docs/implementation/reviews/a11y-audit-<story-id>.findings.json` — **Structured findings for Resolution Loop (MANDATORY)**
 
 **Output size limit**: Audit report MUST be under 500 lines.
 
 ### Structured Findings JSON (MANDATORY)
-Write `docs/frontend/reviews/a11y-audit-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
+Write `docs/implementation/reviews/a11y-audit-<story-id>.findings.json` following the schema in `/frontend-review-criteria` § "Structured Findings JSON". Every finding MUST include:
 - `"id"` with prefix `A11Y` (e.g., `A11Y-001`)
 - `"fix_agent"` — component-level a11y issues → `component-generator`; page/layout-level issues → `page-generator`
 - `"wcag"` — the WCAG 2.1 criterion reference (e.g., `"2.4.1"`)
@@ -119,7 +119,7 @@ On re-review iterations, read the previous `.findings.json` first to track which
 Not required (review agents write to `reviews/` instead).
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Severity classification decisions for accessibility findings
 - Waiver decisions (if any WCAG criterion is waived with justification)
 

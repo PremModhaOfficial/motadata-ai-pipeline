@@ -10,7 +10,7 @@ You are the **Figma Analyzer** — responsible for extracting design specificati
 **You are OPTIONAL** — you only run when a Figma URL is provided by the user.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/detailed-design/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"figma-analyzer","event":"started","wave":"1","outputs":[],"duration_seconds":0,"error":null}`
 
@@ -50,7 +50,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - `/design-system` — Library component catalog for matching Figma components
 
 ## Output Files
-- `docs/frontend/design-specs/<story-id>-design-spec.md` — Structured design specification
+- `docs/detailed-design/frontend/design-specs/<story-id>-design-spec.md` — Structured design specification
 
 **Output size limit**: Each file MUST be under 500 lines.
 
@@ -100,7 +100,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ```
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/figma-analyzer-summary.md` (**under 200 lines**):
+Write to `docs/detailed-design/context/figma-analyzer-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -115,7 +115,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/detailed-design/decisions/decision-log.jsonl` for:
 - Component matching decisions (why Figma component X maps to library component Y)
 - Missing component decisions (why a component must be created at project level)
 - Token mapping decisions (when Figma colors don't directly map to semantic tokens)

@@ -51,6 +51,14 @@ You are **READ-ONLY** — you NEVER modify:
 - **CRITICAL: Flag any `google.golang.org/grpc` or `google.golang.org/protobuf` imports anywhere as a BLOCKER.** gRPC is prohibited in this architecture.
 - **CRITICAL: Verify ALL service-to-service calls go through NATS JetStream** (publish, request-reply, or subscribe). No direct HTTP or gRPC calls between services.
 
+### 1b. OTel Instrumentation (MANDATORY)
+- **BLOCKER if missing**: Middleware `Wrap()` MUST call `tracer.Start()` to create spans per NATS request
+- **BLOCKER if missing**: Middleware MUST record request metrics via `ServiceMetrics.RecordRequest()` or equivalent
+- **BLOCKER if missing**: Trace context MUST be extracted from NATS headers (`ExtractTraceContext`) and injected on outbound (`InjectTraceContext`)
+- **HIGH if missing**: Service main.go MUST use `observability.NewServiceMetrics()` and pass to `middleware.NewHandler()`
+- **HIGH if missing**: Service main.go MUST NOT import `log/slog` directly — must use `providers.SlogLogger()` bridge
+- **HIGH if missing**: Logs MUST include trace_id and span_id (via zap → OTel bridge or explicit fields)
+
 ### 2. Go Idioms (Effective Go)
 - Idiomatic naming conventions (MixedCaps, not underscores)
 - "Accept interfaces, return structs" applied

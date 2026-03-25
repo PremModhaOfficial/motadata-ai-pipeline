@@ -24,6 +24,7 @@ Verify that ALL inter-service communication uses NATS JetStream. **No HTTP betwe
 ## Responsibilities
 1. **SLO Definitions**: Propose SLOs for every service (p99 latency, availability %, error rate)
 2. **Observability Gaps**: Are metrics, logs, and traces sufficient? Can we correlate across services?
+   - **OTel Instrumentation Check (MANDATORY)**: Verify that `middleware.Handler.Wrap()` creates spans via `tracer.Start()`, records metrics via `ServiceMetrics.RecordRequest()`, and propagates trace context via `ExtractTraceContext/InjectTraceContext`. Verify logs include `trace_id` and `span_id`. If any of these are missing, flag as **HIGH** severity finding. A service that initializes OTel but never creates spans or records metrics is NOT instrumented.
 3. **Disaster Recovery**: Backup strategy, failover, RTO/RPO targets, cross-region readiness
 4. **Capacity Planning**: Can this handle 10x growth? Where are bottlenecks? What breaks first?
 5. **Incident Response**: Is the architecture debuggable under pressure? Clear ownership per service?

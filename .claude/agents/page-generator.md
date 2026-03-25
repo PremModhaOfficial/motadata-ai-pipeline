@@ -23,7 +23,7 @@ Generate page scaffolds for ALL stories targeting this feature:
 
 ### STORY GREEN Mode (per story)
 Implement ONLY the behavior for the assigned story:
-1. Read the story spec at `docs/frontend/specs/<story-id>.json` FIRST
+1. Read the story spec at `docs/implementation/specs/<story-id>.json` FIRST
 2. Read ALL test files with `// [traces-to: <story-id>]` in the feature directory
 3. Fill in ONLY this story's page logic: data fetching, loading/error/empty states
 4. Wire ONLY this story's DuckDB queries, TanStack Query hooks, Redux selectors
@@ -42,18 +42,18 @@ Every page file you create or modify MUST include:
 ```
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"page-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Component hierarchy, routing, data strategy (CRITICAL)
-- `docs/frontend/context/component-generator-summary.md` — Created project components (CRITICAL)
-- `docs/frontend/context/state-architect-summary.md` — Redux slices, DuckDB schemas (CRITICAL)
-- `docs/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim, do NOT guess)**
-- `docs/frontend/context/api-hook-generator-summary.md` — API hooks and query keys
-- `docs/frontend/context/i18n-generator-summary.md` — Translation namespaces
-- `docs/frontend/context/theme-generator-summary.md` — Theme tokens
+- `docs/implementation/context/ui-architect-summary.md` — Component hierarchy, routing, data strategy (CRITICAL)
+- `docs/implementation/context/component-generator-summary.md` — Created project components (CRITICAL)
+- `docs/implementation/context/state-architect-summary.md` — Redux slices, DuckDB schemas (CRITICAL)
+- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim, do NOT guess)**
+- `docs/implementation/context/api-hook-generator-summary.md` — API hooks and query keys
+- `docs/implementation/context/i18n-generator-summary.md` — Translation namespaces
+- `docs/implementation/context/theme-generator-summary.md` — Theme tokens
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8.3 — Listing Page Lifecycle pattern
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns
 - `.claude/skills/react-router-patterns/SKILL.md` — Routing patterns
@@ -96,7 +96,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ## Cross-Reference Verification (MANDATORY — run after generating each page)
 After writing each page component:
 1. **Library imports**: Read `lib/motadata-react-library/dist/index.d.ts` and verify every imported name exists
-2. **Project imports**: For every import from `@/features/*/store/*` or `@/features/*/services/*`, look up the exact name in `docs/frontend/contracts/frontend-contracts.json`. Do NOT guess — if the name is not in the contract, read the source file to confirm.
+2. **Project imports**: For every import from `@/features/*/store/*` or `@/features/*/services/*`, look up the exact name in `docs/detailed-design/frontend/contracts/frontend-contracts.json`. Do NOT guess — if the name is not in the contract, read the source file to confirm.
 3. **Package imports**: If using any package not in `package.json`, flag it in your context summary under "## Additional Dependencies Required"
 4. **i18n namespaces**: Verify every `useTranslation('ns')` call uses a namespace from the contract's `i18n-generator.namespaces` section
 
@@ -107,7 +107,7 @@ After writing each page component:
 - `/design-system` — Library components for composition
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/multi-tenancy-patterns` — Tenant context in frontend
-- `/frontend-tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
+- `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 
 ## Output Files
 - `src/frontend/features/<feature>/pages/<PageName>/` — Page components
@@ -117,7 +117,7 @@ After writing each page component:
 **Output size limit**: Pages max 200 lines. Router file max 300 lines.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/page-generator-summary.md` (**under 200 lines**):
+Write to `docs/implementation/context/page-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -131,7 +131,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Page composition decisions (why certain components were used)
 - Layout assignment decisions
 - Data wiring decisions (which hook/query for which data)
@@ -155,7 +155,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Fix ONLY the specific issues described (e.g., add error boundary, fix focus management, wire sidebar navigation, add missing page implementations)
 - For "missing page" findings: read the ui-architect summary and contracts for that specific page only, then generate it
 - Verify each fix compiles: `npx tsc --noEmit`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
+- Log a `"type":"refactor"` entry per finding to `docs/implementation/decisions/decision-log.jsonl` with `"trigger":"review-finding"` and `"trigger_reference":"<finding-id>"`
 - Update your context summary with a `## Resolution Fixes (Iteration N)` section
 
 **DO NOT:**

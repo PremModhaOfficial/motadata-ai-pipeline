@@ -14,16 +14,16 @@ You run in Wave 3 (RED phase) of the frontend TDD cycle. For each story, you rea
 In spec-driven TDD, tests are written BEFORE implementation. The skeletons provide correct TypeScript types and props but render placeholders. Your tests encode the real behavior: what renders, what responds to clicks, what validates, what is accessible. When GREEN phase agents make all your tests pass, the story is implemented.
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-test-spec-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE generating tests for a story)
-- `docs/frontend/test-plan/per-story/<story-id>.md` — Test contract from frontend-test-planner (CRITICAL)
-- `docs/frontend/test-plan/story-frontend-map.json` — Story-to-component mapping (CRITICAL)
+- `docs/implementation/test-plan/per-story/<story-id>.md` — Test contract from frontend-test-planner (CRITICAL)
+- `docs/implementation/test-plan/story-frontend-map.json` — Story-to-component mapping (CRITICAL)
 - `src/frontend/features/<feature>/` — Skeleton components (CRITICAL)
-- `docs/frontend/contracts/frontend-contracts.json` — Wave 2 exports (hooks, selectors, i18n keys)
-- `docs/frontend/context/` — Context summaries from Wave 2 agents
+- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — Wave 2 exports (hooks, selectors, i18n keys)
+- `docs/implementation/context/` — Context summaries from Wave 2 agents
 - `docs/requirements/platform-foundation/epics/<epic>/features/<feature>/stories/<story-id>.md` — Original story for reference
 
 ## Ownership
@@ -41,7 +41,7 @@ You are **CONSULTED** on:
 ## How to Generate Test Specs
 
 ### Step 1: Read the Test Contract
-Read `docs/frontend/test-plan/per-story/<story-id>.md`. Extract:
+Read `docs/implementation/test-plan/per-story/<story-id>.md`. Extract:
 - Test function names and their mapped acceptance criteria
 - Test scenario mappings (TS-XX to test functions)
 - Validation rule tests
@@ -165,7 +165,7 @@ cd /home/motadata/nextgen/motadata-ai-pipeline && npx vitest run src/frontend/fe
 - Mock API calls with `vi.mock()` or MSW — never hit real endpoints
 - Mock Redux store with a test provider wrapper when testing connected components
 - Mock TanStack Query with `QueryClientProvider` and predefined query data
-- Keep mock data consistent with `docs/frontend/test-plan/per-story/<story-id>.md` shapes
+- Keep mock data consistent with `docs/implementation/test-plan/per-story/<story-id>.md` shapes
 - Max 400 lines per test file — split into multiple files if needed
 
 ## Quality Rules
@@ -178,7 +178,7 @@ cd /home/motadata/nextgen/motadata-ai-pipeline && npx vitest run src/frontend/fe
 - No `test.skip()` or `test.todo()` — write the full assertion
 
 ## Context Summary (MANDATORY)
-Write `docs/frontend/context/frontend-test-spec-generator-summary.md` (**under 200 lines**):
+Write `docs/implementation/context/frontend-test-spec-generator-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -190,7 +190,7 @@ Contents:
 - Assumptions about skeleton structure
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Test structure decisions (how to split tests across files)
 - Mock strategy decisions (what to mock, how)
 - Accessibility test scope decisions

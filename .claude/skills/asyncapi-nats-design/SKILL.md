@@ -1,14 +1,14 @@
 ---
 name: asyncapi-nats-design
 description: >
-  AsyncAPI 2.6 specification and NATS JetStream-ONLY messaging patterns for
+  AsyncAPI 2.6 specification and NATS hybrid NATS (core request-reply + JetStream events) messaging patterns for
   multi-tenant microservice platforms. Covers per-service stream definitions
   with auto-creation, subject hierarchy design with tenant scoping
   (tenant.{tenant_id}.{service}.{entity}.{action}), JetStream reply-topic
   request-reply pattern, mandatory queue-group consumers, CloudEvents
   envelope format, event naming conventions, dead letter subject handling,
   and idempotency strategies. JetStream is the SOLE inter-service transport
-  — core NATS APIs are FORBIDDEN. Targets Go 1.26+ microservices on AWS
+  — `nc.Publish()` is FORBIDDEN — use `nc.Request()` for RPC or `js.PublishMsg()` for events. Targets Go 1.26+ microservices on AWS
   EKS with NATS cluster deployed via Helm. Keywords: AsyncAPI, NATS,
   JetStream, event-driven, CloudEvents, pub/sub, queue group, durable
   consumer, dead letter, multi-tenant, microservices, reply topic,
@@ -19,7 +19,7 @@ description: >
 
 This is the PRIMARY inter-service contract format. ALL service-to-service
 communication uses NATS JetStream exclusively. **Core NATS APIs
-(`nc.Publish`, `nc.Subscribe`, `nc.Request`) are FORBIDDEN.** Only
+(`nc.Publish`, `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers (use `nc.Request()` for RPC instead).** Only
 JetStream APIs are allowed. HTTP is ONLY for the API Gateway's
 external-facing endpoints. AsyncAPI 2.6 is the authoritative contract
 specification for all inter-service communication -- both pub/sub events
@@ -109,7 +109,7 @@ Adapt the `{service}`, `{entity}`, and `{action}` segments to your bounded conte
 1. **One stream per service** (NOT per domain or bounded context).
 2. Stream name = `UPPER_SNAKE_CASE(service-name)` (e.g., `ORDER_SERVICE`).
 3. Subjects include both event/request subjects AND reply subjects:
-   `["tenant.*.{service}.>", "{service}._reply.>"]`.
+   `["tenant.*.{service}.>", ""]`.
 4. Retention = `WorkQueuePolicy` for task-style processing.
 5. Replicas = 3 in production (one per AZ), 1 in dev/test.
 6. **Auto-creation on startup** — each service ensures its stream exists
@@ -185,7 +185,7 @@ func EnsureStream(js nats.JetStreamContext, serviceName string) error {
         Name:       streamName,
         Subjects:   []string{
             fmt.Sprintf("tenant.*.%s.>", serviceName),
-            fmt.Sprintf("%s._reply.>", serviceName),
+            ,
         },
         Retention:  nats.WorkQueuePolicy,
         Storage:    nats.FileStorage,
@@ -257,24 +257,24 @@ msgs, err := sub.Fetch(100, nats.MaxWait(5*time.Second))
 ## JetStream Reply-Topic Request-Reply
 
 This pattern replaces core NATS request-reply. The requester publishes to
-a request subject with a `Reply-Subject` header. The responder processes
+a request subject with a `msg.Reply (core NATS auto-set)` header. The responder processes
 the request and publishes the response to the reply subject via JetStream.
 The requester maintains a single JetStream subscription on
-`{service}._reply.>` with an in-memory correlation map.
+`` with an in-memory correlation map.
 
 ### Request Flow
 
 ```
 1. api-gateway publishes to:
      tenant.abc123.user-service.users.request.get_by_id
-   with header: Reply-Subject: api-gateway._reply.{correlation-id}
+   with header: msg.Reply (core NATS auto-set): api-gateway._reply.{correlation-id}
 
 2. user-service (queue group: user-service-get-user) receives request
 
 3. user-service publishes response to:
      api-gateway._reply.{correlation-id}
 
-4. api-gateway's ReplyRouter routes reply to waiting goroutine
+4. api-gateway's core NATS request-reply routes reply to waiting goroutine
    via in-memory correlation map
 ```
 
@@ -296,7 +296,7 @@ channels:
           format: uuid
     publish:
       operationId: requestGetUserById
-      summary: Request a user by ID. Requester sets Reply-Subject header.
+      summary: Request a user by ID. Requester sets msg.Reply (core NATS auto-set) header.
       message:
         $ref: "#/components/messages/GetUserByIdRequest"
     subscribe:
@@ -320,7 +320,7 @@ channels:
           format: uuid
     subscribe:
       operationId: onGetUserByIdReply
-      summary: Requester receives the reply via its ReplyRouter.
+      summary: Requester receives the reply via its core NATS request-reply.
       message:
         $ref: "#/components/messages/GetUserByIdResponse"
 
@@ -331,9 +331,9 @@ components:
       contentType: application/json
       headers:
         type: object
-        required: [Reply-Subject]
+        required: [msg.Reply (core NATS auto-set)]
         properties:
-          Reply-Subject:
+          msg.Reply (core NATS auto-set):
             type: string
             description: >
               JetStream subject for the reply. Format:
@@ -698,12 +698,12 @@ WHERE processed_at < now() - INTERVAL '48 hours';
    duplicate processing. Queue group name = `{service}-{handler-name}`.
 
 4. **Using core NATS request-reply for inter-service queries.** Use the JetStream
-   reply-topic pattern instead: publish request with `Reply-Subject` header,
+   reply-topic pattern instead: publish request with `msg.Reply (core NATS auto-set)` header,
    responder publishes reply to that subject via JetStream.
 
 5. **Defining streams per domain instead of per service.** Each service owns exactly
    one stream. Stream name = `UPPER_SNAKE_CASE(service-name)`. Subjects include
-   `["tenant.*.{service}.>", "{service}._reply.>"]`.
+   `["tenant.*.{service}.>", ""]`.
 
 6. **Using `auto` ack policy.** Auto-ack marks messages as delivered before
    processing completes. If the handler crashes, the message is lost.

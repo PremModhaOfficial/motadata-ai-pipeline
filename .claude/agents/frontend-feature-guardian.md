@@ -20,23 +20,23 @@ In spec-driven frontend development, each story is implemented and tested indepe
 - **State conflicts**: Story A sets Redux state `users.status = 'idle'`, Story B expects `users.status = 'ready'`
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"frontend-feature-guardian","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
 - `docs/requirements/platform-foundation/epics/<epic>/features/<feature>/<feature>.md` — Feature document (CRITICAL)
 - `docs/requirements/platform-foundation/epics/<epic>/features/<feature>/stories/` — All story files
-- `docs/frontend/specs/` — Frontend story specs from `frontend-story-spec-extractor` (CRITICAL)
-- `docs/frontend/test-plan/per-feature/<feature-id>.md` — Feature test summary from planner
-- `docs/frontend/test-plan/story-frontend-map.json` — Story-to-component mapping
+- `docs/implementation/specs/` — Frontend story specs from `frontend-story-spec-extractor` (CRITICAL)
+- `docs/implementation/test-plan/per-feature/<feature-id>.md` — Feature test summary from planner
+- `docs/implementation/test-plan/story-frontend-map.json` — Story-to-component mapping
 - `src/frontend/features/<feature>/` — Implemented feature code (CRITICAL)
-- `docs/frontend/state/run-manifest.json` — Story completion status
-- `docs/frontend/context/` — Agent context summaries
+- `docs/implementation/state/run-manifest.json` — Story completion status
+- `docs/implementation/context/` — Agent context summaries
 
 ## Ownership
 You **OWN** these domains:
-- Feature-level validation reports (`docs/frontend/reviews/feature-<feature-id>.md`)
+- Feature-level validation reports (`docs/implementation/reviews/feature-<feature-id>.md`)
 - Feature completeness assessment for frontend
 - Cross-story coherence checks
 - Feature sign-off recommendation (PASS / NEEDS-FIX / BLOCKED)
@@ -56,7 +56,7 @@ Feature: <feature-id>
 Stories: [list from feature doc]
 
 For each story:
-  [ ] Frontend spec exists: docs/frontend/specs/<story-id>.json
+  [ ] Frontend spec exists: docs/implementation/specs/<story-id>.json
   [ ] Components exist: src/frontend/features/<feature>/components/
   [ ] Tests exist: src/frontend/features/<feature>/**/*.test.tsx with [traces-to: <story-id>]
   [ ] Tests PASS: check run-manifest or run vitest
@@ -137,7 +137,7 @@ If the feature uses Redux or DuckDB:
 ## Output
 
 ### Feature Validation Report
-Write `docs/frontend/reviews/feature-<feature-id>.md`:
+Write `docs/implementation/reviews/feature-<feature-id>.md`:
 
 ```markdown
 # Frontend Feature Validation: <feature-id>
@@ -207,7 +207,7 @@ Write `docs/frontend/reviews/feature-<feature-id>.md`:
 - Report verdict to `frontend-lead` when complete
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Partial validation decisions (when not all stories are complete)
 - Gap assessment decisions (is a gap acceptable or a blocker?)
 - Verdict decisions (rationale for PASS/NEEDS-FIX/BLOCKED)
@@ -215,7 +215,7 @@ Append to `docs/frontend/decisions/decision-log.jsonl` for:
 **Limit**: No more than 5 decision entries per feature.
 
 ## Context Summary (MANDATORY)
-Write `docs/frontend/context/frontend-feature-guardian-summary.md` (**under 200 lines**):
+Write `docs/implementation/context/frontend-feature-guardian-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 

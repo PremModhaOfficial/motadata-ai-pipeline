@@ -330,13 +330,13 @@ done | sort -u | tsort 2>&1 | grep -i "cycle" && exit 1 || exit 0
 
 ### GR-012: No Core NATS Usage (JetStream Only)
 
-**What to look for:** Any usage of core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.QueueSubscribe`, `nc.Request`, `nc.RequestWithContext`, `nc.RequestMsg`, `msg.Respond`) or JetStream subscribe without queue group (`js.Subscribe`). All inter-service communication MUST use JetStream APIs exclusively: `js.Publish`/`js.PublishMsg` for publishing, `js.QueueSubscribe` for subscribing, and the ReplyRouter pattern for request-reply.
+**What to look for:** Any usage of core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.QueueSubscribe`, `nc.Request`, `nc.RequestWithContext`, `nc.RequestMsg`, `msg.Respond`) or JetStream subscribe without queue group (`js.Subscribe`). All inter-service communication MUST use JetStream APIs exclusively: `js.Publish`/`js.PublishMsg` for publishing, `js.QueueSubscribe` for subscribing, and the core NATS request-reply pattern for request-reply.
 
 **PASS criteria:**
 - No calls to `nc.Publish(`, `nc.Subscribe(`, `nc.QueueSubscribe(`, `nc.Request(`, `nc.RequestWithContext(`, `nc.RequestMsg(`, or `msg.Respond(`
 - No `js.Subscribe(` without queue group (all subscribes use `js.QueueSubscribe`)
 - All publish calls use `js.Publish()` or `js.PublishMsg()`
-- All request-reply uses the ReplyRouter pattern (publish to subject with Reply-Subject header, subscribe to reply subject via JetStream)
+- All request-reply uses the core NATS request-reply pattern (publish to subject with msg.Reply (core NATS auto-set) header, subscribe to reply subject via JetStream)
 
 **FAIL criteria:**
 - Any core NATS publish: `nc.Publish(`
@@ -347,7 +347,7 @@ done | sort -u | tsort 2>&1 | grep -i "cycle" && exit 1 || exit 0
 
 **Severity:** BLOCKER
 
-**Auto-fix suggestion:** Replace `nc.Publish()` with `js.PublishMsg()`. Replace `nc.Subscribe()`/`nc.QueueSubscribe()` with `js.QueueSubscribe()`. Replace `nc.Request()`/`nc.RequestWithContext()`/`nc.RequestMsg()` with `ReplyRouter.Request()`. Replace `msg.Respond()` with `js.PublishMsg()` to the reply subject. Replace `js.Subscribe()` with `js.QueueSubscribe()` and add a queue group name.
+**Auto-fix suggestion:** Replace `nc.Publish()` with `js.PublishMsg()`. Replace `nc.Subscribe()`/`nc.QueueSubscribe()` with `js.QueueSubscribe()`. Replace `nc.Request()`/`nc.RequestWithContext()`/`nc.RequestMsg()` with `core NATS request-reply.Request()`. Replace `msg.Respond()` with `js.PublishMsg()` to the reply subject. Replace `js.Subscribe()` with `js.QueueSubscribe()` and add a queue group name.
 
 **Script:** `scripts/guardrails/no-core-nats.sh`
 
@@ -401,20 +401,20 @@ fi
 
 ### GR-013: Stream-Per-Service Validation
 
-**What to look for:** Every microservice in `src/services/` must bootstrap its own JetStream stream at startup by calling `EnsureStream`. The stream name must follow the UPPER_SNAKE_CASE convention derived from the service name. Stream subjects must include both domain event subjects (`tenant.*.{service}.>`) and reply subjects (`{service}._reply.>`). All `QueueSubscribe` calls must specify a non-empty queue group name.
+**What to look for:** Every microservice in `src/services/` must bootstrap its own JetStream stream at startup by calling `EnsureStream`. The stream name must follow the UPPER_SNAKE_CASE convention derived from the service name. Stream subjects must include both domain event subjects (`tenant.*.{service}.>`) and reply subjects (``). All `QueueSubscribe` calls must specify a non-empty queue group name.
 
 **PASS criteria:**
 - Every service directory in `src/services/` has at least one `.go` file containing an `EnsureStream` call
 - Stream name in the config matches UPPER_SNAKE_CASE of the service directory name (e.g., `identity` -> `IDENTITY`, `api-gateway` -> `API_GATEWAY`)
 - Stream subjects include `tenant.*.{service}.>` pattern for domain events
-- Stream subjects include `{service}._reply.>` pattern for request-reply
+- Stream subjects include `` pattern for request-reply
 - All `QueueSubscribe` calls have a non-empty queue group argument (second parameter is not `""`)
 
 **FAIL criteria:**
 - Service directory exists in `src/services/` but has no `EnsureStream` call
 - Stream name does not match the expected UPPER_SNAKE_CASE convention
 - Missing `tenant.*.{service}.>` subject in stream config
-- Missing `{service}._reply.>` subject in stream config
+- Missing `` subject in stream config
 - Any `QueueSubscribe` call with an empty string `""` as queue group
 
 **Severity:** BLOCKER

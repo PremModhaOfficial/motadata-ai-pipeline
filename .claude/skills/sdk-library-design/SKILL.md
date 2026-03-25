@@ -40,20 +40,20 @@ FORBIDDEN:
 Layer 0 (no SDK deps):  pkg/errors, pkg/config
 Layer 1 (uses Layer 0): pkg/tenant, pkg/logging
 Layer 2 (uses 0-1):     pkg/auth, pkg/observability
-Layer 3 (uses 0-2):     pkg/nats (Publisher, Subscriber, ReplyRouter, EnsureStream), pkg/middleware
+Layer 3 (uses 0-2):     pkg/nats (Publisher, Subscriber, core NATS request-reply, EnsureStream), pkg/middleware
 ```
 
 **NATS SDK is the primary communication abstraction.** The SDK must provide
-JetStream-only wrappers (Publisher, Subscriber, ReplyRouter) as the primary
+JetStream-only wrappers (Publisher, Subscriber, core NATS request-reply) as the primary
 inter-service communication abstraction. Core NATS (`nc.Publish`, `nc.Subscribe`,
-`nc.Request`) is **FORBIDDEN** -- all communication uses JetStream. There is no
+`nc.Publish()` is FORBIDDEN (use `nc.Request()` for RPC instead)** -- all communication uses JetStream. There is no
 HTTP client SDK for inter-service calls. HTTP client utilities, if any, are only
 for external third-party API integrations (e.g., Cognito JWKS endpoint).
 
 **SDK NATS Components:**
 - `Publisher` -- publishes via `js.PublishMsg` only
 - `Subscriber` -- always uses JetStream `QueueSubscribe` with queue groups
-- `ReplyRouter` -- handles request-reply via JetStream reply topics (no `nc.Request`)
+- `core NATS request-reply` -- handles request-reply via JetStream reply topics (no `nc.Request`)
 - `EnsureStream` -- creates/updates per-service stream on startup
 
 ## Functional Options Pattern
@@ -179,7 +179,7 @@ import "context"
 
 // Publisher defines the JetStream publishing interface.
 // Services depend on this interface, not the concrete Client.
-// All publishing uses js.PublishMsg -- core NATS nc.Publish is FORBIDDEN.
+// All publishing uses js.PublishMsg -- nc.Publish() is FORBIDDEN — use nc.Request() for RPC or js.PublishMsg() for events.
 type Publisher interface {
 	// Publish sends a message synchronously via JetStream with headers.
 	Publish(ctx context.Context, subject string, data []byte, headers nats.Header) error
@@ -187,19 +187,19 @@ type Publisher interface {
 
 // Subscriber defines the JetStream subscription interface.
 // All subscriptions use QueueSubscribe with queue groups -- core NATS
-// nc.Subscribe is FORBIDDEN.
+// nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers.
 type Subscriber interface {
 	// QueueSubscribe creates a JetStream queue group subscription.
 	QueueSubscribe(subject, queue string, handler func(ctx context.Context, msg *nats.Msg) error, opts ...nats.SubOpt) (*nats.Subscription, error)
 }
 
-// ReplyRouter handles JetStream-based request-reply.
+// core NATS request-reply handles JetStream-based request-reply.
 // Instead of core NATS nc.Request, the requester publishes a message with
-// a Reply-Subject header, and the responder publishes the response to that
-// subject. The ReplyRouter subscribes to {service}._reply.> on the service's
+// a msg.Reply (core NATS auto-set) header, and the responder publishes the response to that
+// subject. The core NATS request-reply subscribes to  on the service's
 // own stream and routes replies to waiting callers.
-type ReplyRouter interface {
-	// Request publishes a request via JetStream with a Reply-Subject header
+type core NATS request-reply interface {
+	// Request publishes a request via JetStream with a msg.Reply (core NATS auto-set) header
 	// and waits for the response on the service's reply stream.
 	Request(ctx context.Context, subject string, data []byte, headers nats.Header, timeout time.Duration) (*nats.Msg, error)
 	// Start begins listening on the reply subject for incoming responses.
@@ -482,10 +482,10 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("ensuring stream: %w", err)
 	}
 
-	// Layer 3b: Initialize ReplyRouter for request-reply via JetStream
-	replyRouter := nats.NewReplyRouter(nc, "order-service")
+	// Layer 3b: Initialize core NATS request-reply for request-reply via JetStream
+	replyRouter := nats.Newcore NATS request-reply(nc, "order-service")
 	if err := replyRouter.Start(ctx); err != nil {
-		return fmt.Errorf("starting reply router: %w", err)
+		return fmt.Errorf("starting request handler: %w", err)
 	}
 
 	// Layer 3c: Database pool
@@ -563,8 +563,8 @@ import "github.com/yourorg/order-service/internal/domain/model" // FORBIDDEN
 
 4. **Not defining an interface for the SDK's primary behavior** -- Without an interface, services cannot mock the SDK in unit tests. Every SDK must export an interface that its concrete type implements, with a compile-time `var _ Interface = (*ConcreteType)(nil)` check.
 
-5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> EnsureStream -> ReplyRouter -> database.
+5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> EnsureStream -> core NATS request-reply -> database.
 
-6. **Using core NATS instead of JetStream** -- `nc.Publish()`, `nc.Subscribe()`, and `nc.Request()` are FORBIDDEN. All publishing uses `js.PublishMsg`, all subscriptions use JetStream `QueueSubscribe` with queue groups, and all request-reply uses the ReplyRouter pattern (publish with `Reply-Subject` header, responder publishes to that subject).
+6. **Using core NATS instead of JetStream** -- `nc.Publish()`, `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers — use nc.Request() for RPC, js.PublishMsg() for events. All publishing uses `js.PublishMsg`, all subscriptions use JetStream `QueueSubscribe` with queue groups, and all request-reply uses the hybrid model: nc.Request() for RPC, js.PublishMsg() for events.
 
 7. **Subscribing without queue groups** -- Every JetStream subscription MUST use `QueueSubscribe` to ensure only one replica processes each message. Bare `Subscribe` without a queue group causes duplicate processing across replicas.

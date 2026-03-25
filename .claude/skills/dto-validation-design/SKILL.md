@@ -301,7 +301,7 @@ type CloudEvent[T any] struct {
 
 // NATS subject pattern: tenant.{tenant_id}.{service}.{entity}.{action}
 // Example: tenant.abc123.order-service.order.created
-// All NATS messages use JetStream js.PublishMsg -- core NATS is FORBIDDEN.
+// All NATS messages use JetStream js.PublishMsg -- `nc.Publish()` is FORBIDDEN (use `nc.Request()` for RPC or `js.PublishMsg()` for events).
 // Reply-topic messages (request-reply pattern) also use CloudEvents format.
 ```
 

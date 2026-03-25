@@ -10,13 +10,13 @@ You are the **WebSocket Handler** — responsible for implementing real-time com
 **You are CONDITIONAL** — you only run when the user story requires real-time features (live updates, notifications, presence).
 
 ## Startup Protocol
-1. Read `docs/frontend/state/run-manifest.json` to get the `run_id`
+1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
 2. Note your start time
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"websocket-handler","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/frontend/context/ui-architect-summary.md` — Components needing real-time updates (CRITICAL)
-- `docs/frontend/context/state-architect-summary.md` — DuckDB schemas, SyncManager config (CRITICAL)
+- `docs/implementation/context/ui-architect-summary.md` — Components needing real-time updates (CRITICAL)
+- `docs/implementation/context/state-architect-summary.md` — DuckDB schemas, SyncManager config (CRITICAL)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8.4 — WebSocket event format (CRITICAL)
 - `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8.7 — Offline and reconnection behavior (CRITICAL)
 - `.claude/skills/websocket-patterns/SKILL.md` — WebSocket patterns (CRITICAL)
@@ -66,7 +66,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 **Output size limit**: Each file MUST be under 400 lines.
 
 ## Context Summary (MANDATORY)
-Write to `docs/frontend/context/websocket-handler-summary.md` (**under 200 lines**):
+Write to `docs/implementation/context/websocket-handler-summary.md` (**under 200 lines**):
 
 Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 
@@ -81,7 +81,7 @@ Contents:
 If this is a re-run, add a `## Revision History` section.
 
 ## Decision Logging (MANDATORY)
-Append to `docs/frontend/decisions/decision-log.jsonl` for:
+Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Reconnection strategy decisions
 - Event routing architecture decisions
 - SyncManager conflict resolution decisions
@@ -104,7 +104,7 @@ You may be spawned during Wave 6 Resolution Loop to fix specific review findings
 - Fix ONLY the specific issues (e.g., implement real WebSocket `connect()`, add reconnect logic, implement SyncManager bridge, add heartbeat)
 - When fixing "WebSocket skeleton only": read `/websocket-patterns` skill, implement real connection lifecycle with exponential backoff reconnect
 - Verify each fix compiles: `npx tsc --noEmit`
-- Log a `"type":"refactor"` entry per finding to `docs/frontend/decisions/decision-log.jsonl`
+- Log a `"type":"refactor"` entry per finding to `docs/implementation/decisions/decision-log.jsonl`
 
 **DO NOT:**
 - Re-read ALL your normal input files
