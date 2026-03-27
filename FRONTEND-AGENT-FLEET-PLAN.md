@@ -1,12 +1,24 @@
-# Frontend Agent Fleet Plan
+# Frontend Agent Fleet Plan — ARCHIVED
 
-**Status:** LOCKED
-**Version:** v1.2
+**Status:** ARCHIVED (was LOCKED v1.2)
 **Created:** 2026-03-11
+**Archived:** 2026-03-27
 **Owner:** Kevin Gardhariya
 
-> This document defines ALL frontend agents, skills, wave model, ownership matrix, and rules.
-> Nothing is created until this plan is validated and approved.
+> **This document is now a historical reference only.** Its authoritative content has been moved to the unified phase documents:
+>
+> - **Event-driven data architecture** (core services, listing page lifecycle, WebSocket event format, offline behavior, agent decision tree for data storage) → [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md)
+> - **3-tier performance model** (code-time, build-time, runtime metrics) → [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md)
+> - **Dependency decision rule** → [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md)
+> - **Missing component rule** → [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md)
+> - **Library component patterns** (10 rules) → [IMPLEMENTATION-PHASE.md](phases/IMPLEMENTATION-PHASE.md)
+> - **Frontend design architecture reference** (data storage decision tree, missing component rule, library patterns) → [DETAILED-DESIGN-PHASE.md](phases/DETAILED-DESIGN-PHASE.md)
+> - **Frontend performance test thresholds** → [TESTING-PHASE.md](phases/TESTING-PHASE.md)
+> - **Frontend tech stack, data layer discipline, directory structure** → [CLAUDE.md](CLAUDE.md) (unchanged)
+> - **Frontend agents** → `.claude/agents/` (unchanged)
+> - **Frontend skills** → `.claude/skills/` (unchanged)
+>
+> **Why archived**: Agents read `CLAUDE.md` and phase documents automatically. This file was only read when explicitly opened, meaning agents never saw its rules. Moving content to phase docs ensures agents follow it.
 
 ---
 

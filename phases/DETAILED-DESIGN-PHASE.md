@@ -294,6 +294,69 @@ Frontend agents in this phase use the same tech stack constraints as defined in 
 | UI state (filters, selections, sidebar) | Redux Toolkit | No server data in Redux — ever |
 | Auth tokens | Memory + HttpOnly cookie | Never in DuckDB, never in Redux, never in localStorage |
 
+### Frontend Event-Driven Data Architecture (Design Reference)
+
+Frontend design agents MUST design components that follow this data architecture. The full implementation details (listing page lifecycle, WebSocket event format, offline behavior, performance tiers) are in [IMPLEMENTATION-PHASE.md](IMPLEMENTATION-PHASE.md). This section covers what design agents need to know.
+
+#### Core Services (Design agents MUST account for these)
+
+| Service | Responsibility | Design Owner |
+|---|---|---|
+| `DuckDBManager` | DuckDB WASM initialization, table creation, query execution, batch inserts | state-architect |
+| `WebSocketManager` | Connection lifecycle, reconnect with exponential backoff, auth token injection, heartbeat | state-architect |
+| `SyncManager` | Bridges WebSocket events to DuckDB updates, version tracking, conflict resolution | state-architect |
+
+#### Agent Decision Tree for Data Storage (Design agents use this when specifying per-story data patterns)
+
+```text
+Story has data display?
+  │
+  ├── Listing page? (table, grid, list — 50+ records possible)
+  │     → Design for DuckDB pattern (initial fetch → DuckDB insert → client-side SQL)
+  │     → Specify DuckDB table schema in state-architect output
+  │
+  ├── Detail page? (single record view/edit)
+  │     → Design for TanStack Query (GET with cache, mutation for updates)
+  │
+  ├── Form submission? (create/update/delete)
+  │     → Design for TanStack Query mutation
+  │     → Specify Zod validation schema in story spec
+  │
+  └── Dashboard / analytics?
+        → Design for DuckDB SQL aggregation queries
+```
+
+#### Missing Component Decision Rule (Design agents use this when specifying components)
+
+```text
+Component needed but NOT in motadata-react-library?
+  │
+  ├── Can compose from existing library components?
+  │     YES → Specify composition in design. No new component.
+  │
+  └── New project-level component needed?
+        YES → Specify in per-story design with:
+              - Radix UI primitive to use
+              - CVA variants needed
+              - Props interface
+              - Accessibility requirements
+              - LOG to docs/detailed-design/frontend/missing-components.md
+```
+
+#### Library Component Patterns (Design agents MUST specify these in per-story frontend specs)
+
+1. **CVA for all styling** — Specify variant names and values in design
+2. **forwardRef + displayName** — All designed components must note this requirement
+3. **`cn()` for class merging** — Never specify raw string concatenation
+4. **Semantic color tokens** — Never specify hardcoded hex/hsl
+5. **`mdt-` prefix** — All Tailwind utilities use the library's prefix
+6. **Size variants** — `'xs' | 'sm' | 'md' | 'lg' | 'xl'`
+7. **Intent variants** — `'primary' | 'secondary' | 'destructive' | 'success' | 'warning' | 'info'`
+
+#### Frontend Dependency Decision Rule (LOCKED — design agents reference this)
+
+When a design requires functionality not in built-in APIs or the library, check: (1) browser API → (2) library composition → (3) third-party (MIT/Apache/BSD/ISC, <50KB gzip, maintained, no vulns) → (4) if used 3+ features, create a skill. Full rule in [IMPLEMENTATION-PHASE.md](IMPLEMENTATION-PHASE.md).
+
 ### Detailed Design Skills
 
 #### Backend Skills
