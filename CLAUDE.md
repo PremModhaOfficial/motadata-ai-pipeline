@@ -9,6 +9,8 @@ Multi-tenant SaaS platform built on:
 - **Orchestration**: AWS EKS with Kubernetes NetworkPolicy + cert-manager
 - **Messaging**: NATS (hybrid model) — Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. KV Store and Object Store available as optional utilities but NOT for inter-service communication
 - **Database**: PostgreSQL 18 via `duckdb/duckdb:latest` image (PG18 + pg_duckdb pre-installed). Separate databases per application (physical isolation), schema-per-tenant `t_{8hex}` within each app database (logical isolation). One `pgxpool.Pool` per app-database, NOT per tenant
+- **Data Access Layer (DAL)**: Centralized `data-access-layer` service owns ALL database operations. Entity services NEVER touch PostgreSQL directly — they send NATS requests to DAL. DAL compiles QueryStruct DSL → SQL, enforces tenant isolation, routes analytics to DuckDB, returns MsgPack columnar results.
+- **Caching**: Two-tier cache — L1: `freecache` (in-process per service replica, tenant-keyed) for GET-by-ID. L2: `Dragonfly` (shared, Redis-compatible, tenant-keyed) checked by DAL before DB. Cache invalidation via NATS events.
 - **Auth**: AWS Cognito (OIDC, SSO, passwordless) + OPA for RBAC/ABAC policy enforcement
 - **Observability**: OpenTelemetry → Prometheus + Jaeger + Loki + Grafana
 - **CI/CD**: GitHub Actions + ArgoCD (GitOps)
@@ -76,7 +78,9 @@ When multiple agents touch the same domain, ONE agent owns the final decision. T
 | Feature-level design coherence | feature-design-guardian | detailed-design-lead | Cross-story design duplication/conflict detection |
 | Story-level work breakdown & dependency graph | implementation-planner | implementation-lead | Story ordering, batching, cross-service contracts |
 | Feature-level implementation validation | feature-guardian | implementation-lead | Cross-story behavior coherence (backend + frontend) |
-| Query layer (QueryStruct DSL) | database-architect | component-designer, code-generator | Owns DSL schema, compiler, routing |
+| Query layer (QueryStruct DSL) | database-architect | component-designer, code-generator | Owns DSL schema, compiler, routing — implemented in DAL |
+| Data Access Layer (DAL) | database-architect | code-generator, infrastructure-architect | DAL service design, pool management, caching, query execution |
+| L1/L2 caching | database-architect | infrastructure-architect, code-generator | freecache L1 config in entity services, Dragonfly L2 in DAL |
 
 If an agent needs to make a decision in a domain it does NOT own, it MUST:
 1. Document its assumption explicitly in its output
@@ -254,14 +258,20 @@ Every phase that processes user stories MUST validate completeness at the **indi
 - **HTTP is ONLY for the API Gateway → external clients** (ingress boundary). Services do NOT expose HTTP endpoints to each other
 - **No gRPC anywhere** — all inter-service RPC patterns use core NATS `nc.Request()`
 - PostgreSQL for ALL relational data with pg_duckdb extension for analytics (NOT MySQL, NOT MongoDB for primary data)
+- **Data Access Layer (DAL) is the SOLE database client** — Entity services NEVER import pgx/pgxpool or execute SQL. All DB operations go through DAL via NATS request-reply. DAL is a generic, entity-agnostic execution layer that operates on tables/columns/QueryStruct — it does NOT know about domain entities.
+- **Two-Tier Caching (L1 + L2)**:
+  - **L1: `freecache`** (Go library) — in-process cache per service replica. Used for GET-by-ID lookups only. Keys MUST be `{tenant_id}:{table}:{id}`. TTL: 60s default. Invalidated via NATS cache-invalidation events.
+  - **L2: `Dragonfly`** (Redis-compatible, high-performance) — shared cache checked by DAL before hitting PostgreSQL. Keys MUST be `{tenant_id}:{table}:{id}`. TTL: 300s default. Invalidated by DAL on writes. DAL publishes NATS event after invalidation so entity services clear L1.
+  - **NATS KV Store is NOT used for caching** — replaced by L1 freecache + L2 Dragonfly.
 - AWS Cognito for authentication (already integrated)
 - OPA for authorization policy enforcement (already integrated)
 - Multi-tenant with hard data isolation (schema-per-tenant — each tenant gets a dedicated schema `t_{8hex}` inside a shared app-database, with `_mgmt` management schema)
-- **No FK constraints** — app enforces referential integrity at runtime. No FOREIGN KEY in any migration or DDL
-- **No SQL JOINs across entities** — cross-entity data resolved at app layer via bounded worker pool (cross-join worker pattern)
-- **Column-oriented MsgPack encoding** for all query results (OLTP and analytics) — row-based JSON for result sets is forbidden
-- **QueryStruct JSON DSL** — all dynamic list/aggregate queries go through the QueryStruct compiler, never raw SQL from callers
-- **pg_duckdb extension** — all GROUP BY / aggregation queries routed to DuckDB engine via `SET force_duckdb_execution = true`
+- **No FK constraints** — DAL enforces referential integrity at runtime. No FOREIGN KEY in any migration or DDL
+- **No SQL JOINs across entities** — cross-entity data resolved by DAL via bounded worker pool (cross-join worker pattern)
+- **Column-oriented MsgPack encoding** for all query results (OLTP and analytics) — row-based JSON for result sets is forbidden. DAL returns MsgPack; entity services pass through to gateway.
+- **QueryStruct JSON DSL** — entity services build QueryStruct JSON, send to DAL via NATS. DAL compiles to parameterized SQL. No raw SQL from any service.
+- **pg_duckdb extension** — DAL routes all GROUP BY / aggregation queries to DuckDB engine via `SET force_duckdb_execution = true`
+- **DAL batch operations** — DAL supports transactional batch: multiple operations in one NATS message, executed in a single PostgreSQL transaction. Used for atomic multi-entity writes within a service's domain (e.g., create incident + audit entry).
 - SOC2 + GDPR compliance required
 - ArgoCD for GitOps deployments (preference)
 
@@ -325,9 +335,12 @@ The api-gateway contains a **generic HTTP→NATS proxy** that is configuration-d
 | GP | API Gateway proxy | Generic HTTP→NATS proxy in api-gateway. Configuration-driven via route table (routes.go). No per-endpoint handlers. Protected files: proxy.go, router.go. Route table is add-only. |
 | PG | PostgreSQL version | PostgreSQL 18 with pg_duckdb extension for analytics. Docker image: `duckdb/duckdb:latest` (includes PG18 + pg_duckdb pre-installed). NEVER use `postgres:18` — pg_duckdb extension is not available on the standard image |
 | FK | Foreign key policy | No FOREIGN KEY constraints anywhere — app enforces referential integrity at runtime |
-| QS | Query layer | QueryStruct JSON DSL compiles to parameterized SQL. No raw SQL from service callers |
-| RE | Result encoding | Column-oriented MsgPack via EncodeColumnar(). Row-based JSON for result sets is forbidden |
-| CJ | Cross-entity joins | SQL JOINs forbidden. App-layer cross-join worker pool with bounded concurrency |
+| QS | Query layer | QueryStruct JSON DSL compiles to parameterized SQL. No raw SQL from service callers. Entity services build QueryStruct, DAL compiles and executes |
+| RE | Result encoding | Column-oriented MsgPack via EncodeColumnar(). Row-based JSON for result sets is forbidden. DAL encodes; entity services pass through |
+| CJ | Cross-entity joins | SQL JOINs forbidden. DAL resolves cross-entity data via bounded worker pool within same database. Cross-database resolution via NATS RPC |
+| DAL | Data Access Layer | Centralized DAL service is the SOLE PostgreSQL client. Entity services send QueryStruct via NATS request-reply. DAL compiles SQL, enforces tenant isolation, routes analytics to DuckDB, returns MsgPack. Generic and entity-agnostic |
+| L1L2 | Caching strategy | L1: freecache (in-process, per-replica, tenant-keyed, 60s TTL). L2: Dragonfly (shared, tenant-keyed, 300s TTL). DAL checks L2 before DB. Invalidation via NATS events. NATS KV NOT used for caching |
+| BT | Batch transactions | DAL supports transactional batch operations — multiple queries in one NATS message, one PostgreSQL transaction. For atomic multi-entity writes within a service's domain |
 
 ## Adding New Agents
 All new agents MUST follow the [Agent Creation Guide](AGENT-CREATION-GUIDE.md) and pass its Final Checklist before being added to the fleet.
