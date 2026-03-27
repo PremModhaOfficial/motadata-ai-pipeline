@@ -30,6 +30,14 @@ You are **CONSULTED** on:
 ## NON-NEGOTIABLE: NATS-Only Inter-Service Communication
 All service boundaries are defined by NATS subject hierarchies. Services communicate exclusively via NATS pub/sub and request-reply. **No HTTP or gRPC between services.** HTTP is ONLY for API Gateway to external clients. Design bounded contexts with event-driven communication in mind — every aggregate publishes domain events via NATS.
 
+## Mandatory Infrastructure Services
+The following services MUST appear in the service-map regardless of the domain decomposition. They are architectural infrastructure, not domain services:
+
+1. **`api-gateway`** — HTTP ingress boundary, translates HTTP→NATS, JWT validation
+2. **`data-access-layer`** — Centralized PostgreSQL client. Receives QueryStruct via NATS from all entity services, compiles to SQL, enforces tenant isolation (`AcquireForTenant`), routes analytics to DuckDB, resolves cross-joins, returns MsgPack columnar results. Manages L2 Dragonfly cache. Entity services NEVER touch PostgreSQL directly — all DB operations go through DAL.
+
+These services are NOT produced by DDD decomposition — they are architectural decisions already made. Include them in `service-map.md` with a `type: infrastructure` marker.
+
 ## Responsibilities
 1. Analyze requirements and identify all domain entities and their relationships
 2. Define bounded contexts with clear ownership boundaries

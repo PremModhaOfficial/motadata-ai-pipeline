@@ -349,6 +349,110 @@ func (s *IncidentService) HandleCacheInvalidation(ctx context.Context, msg *nats
 
 ---
 
+## DAL Service — cmd/main.go Template
+
+The DAL runs as a **standalone service** (`services/data-access-layer/`).
+It is the ONLY service that connects to PostgreSQL and Dragonfly.
+
+```go
+// services/data-access-layer/cmd/server/main.go
+package main
+
+import (
+    "context"
+    "log/slog"
+    "os/signal"
+    "syscall"
+    "time"
+
+    "github.com/coocood/freecache"
+    "github.com/jackc/pgx/v5/pgxpool"
+    "github.com/nats-io/nats.go"
+    "github.com/redis/go-redis/v9"
+)
+
+const serviceName = "data-access-layer"
+
+func main() {
+    ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+    defer stop()
+
+    cfg := loadConfig()
+    logger := slog.Default()
+
+    // 1. Connect to PostgreSQL (DAL is the SOLE pgxpool client)
+    pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+    if err != nil {
+        logger.Error("connecting to PostgreSQL", "error", err)
+        return
+    }
+    defer pool.Close()
+
+    // 2. Connect to Dragonfly (L2 cache)
+    dragonfly := redis.NewClient(&redis.Options{
+        Addr:     cfg.DragonflyURL,
+        PoolSize: 50,
+    })
+    defer dragonfly.Close()
+
+    // 3. Connect to NATS
+    nc, err := nats.Connect(cfg.NATSURL)
+    if err != nil {
+        logger.Error("connecting to NATS", "error", err)
+        return
+    }
+    defer nc.Close()
+
+    js, _ := nc.JetStream()
+
+    // 4. Ensure DAL event stream (for cache-invalidation events)
+    js.AddStream(&nats.StreamConfig{
+        Name:      "DATA_ACCESS_LAYER",
+        Subjects:  []string{"tenant.*.dal.*.event.>"},
+        Retention: nats.WorkQueuePolicy,
+        Storage:   nats.FileStorage,
+    })
+
+    // 5. Wire DAL handlers
+    handler := NewDALHandler(pool, dragonfly, js, logger)
+
+    // 6. Register NATS request handlers (core NATS QueueSubscribe)
+    nc.QueueSubscribe("tenant.*.dal.*.request.get",       "dal-get",       handler.HandleGet)
+    nc.QueueSubscribe("tenant.*.dal.*.request.list",      "dal-list",      handler.HandleList)
+    nc.QueueSubscribe("tenant.*.dal.*.request.analytics", "dal-analytics", handler.HandleAnalytics)
+    nc.QueueSubscribe("tenant.*.dal.*.request.create",    "dal-create",    handler.HandleCreate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.update",    "dal-update",    handler.HandleUpdate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.delete",    "dal-delete",    handler.HandleDelete)
+    nc.QueueSubscribe("tenant.*.dal.request.batch",       "dal-batch",     handler.HandleBatch)
+
+    logger.Info("DAL service started", "nats", cfg.NATSURL, "db", cfg.DatabaseURL)
+    <-ctx.Done()
+    nc.Drain()
+}
+```
+
+---
+
+## DAL Service Package Structure
+
+```
+services/data-access-layer/
+├── cmd/server/main.go              # pgxpool + Dragonfly + NATS wiring
+├── internal/
+│   ├── querybuilder/               # QueryStruct types, Compile(), EnforcePagination()
+│   ├── encoding/                   # EncodeColumnar(), DecodeColumnar(), MsgPack
+│   ├── crossjoin/                  # EntityResolver, ResolveCrossJoins() worker pool
+│   ├── schema/                     # AcquireForTenant(), sanitizeSchema()
+│   ├── handler/                    # NATS request handlers (get, list, analytics, create, update, delete, batch)
+│   └── cache/                      # Dragonfly L2 adapter
+├── migrations/                     # ALL entity table migrations (DAL owns all DDL)
+└── config/config.go                # PostgreSQL DSN, Dragonfly URL, NATS URL
+```
+
+**DAL is the ONLY service with pgxpool, Dragonfly client, and SQL execution logic.**
+
+---
+
 ## Entity Service Package Structure (NO postgres adapter)
 
 ```

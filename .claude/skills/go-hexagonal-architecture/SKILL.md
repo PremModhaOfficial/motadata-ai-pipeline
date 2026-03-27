@@ -101,6 +101,58 @@ services/api-gateway/
 └── config/config.go
 ```
 
+### Data Access Layer (DAL) Service Layout (PostgreSQL-primary)
+
+The DAL service is the SOLE PostgreSQL client. It receives NATS requests from
+entity services, compiles QueryStruct → SQL, executes queries, resolves
+cross-joins, encodes MsgPack, and manages L2 Dragonfly cache.
+
+```
+services/data-access-layer/
+├── cmd/server/main.go              # pgxpool + Dragonfly + NATS + OTel wiring
+├── internal/
+│   ├── domain/
+│   │   └── querybuilder/
+│   │       ├── types.go            # QueryStruct, Pagination, CompiledQuery
+│   │       └── compiler.go         # Compile(), EnforcePagination()
+│   ├── application/
+│   │   ├── handler_get.go          # GET-by-ID: L2 check → SQL → encode
+│   │   ├── handler_list.go         # List: compile → execute → cross-join → encode
+│   │   ├── handler_analytics.go    # Analytics: force_duckdb → execute → encode
+│   │   ├── handler_create.go       # Insert → invalidate L2 → publish event
+│   │   ├── handler_update.go       # Update (optimistic lock) → invalidate
+│   │   ├── handler_delete.go       # Soft delete → invalidate
+│   │   └── handler_batch.go        # Transactional batch operations
+│   ├── ports/
+│   │   ├── inbound/
+│   │   │   └── dal_handler.go      # NATS request handler interface
+│   │   └── outbound/
+│   │       ├── pool_manager.go     # pgxpool PoolManager interface
+│   │       ├── cache.go            # L2 Dragonfly cache interface
+│   │       └── event_pub.go        # Cache invalidation event publisher
+│   └── adapters/
+│       ├── inbound/
+│       │   └── nats/
+│       │       └── subscriber.go   # NATS QueueSubscribe for DAL requests
+│       └── outbound/
+│           ├── postgres/
+│           │   ├── pool_manager.go # pgxpool shared pool per app-database
+│           │   ├── schema.go       # AcquireForTenant, sanitizeSchema
+│           │   ├── executor.go     # SQL execution, scanToMaps
+│           │   └── analytics.go    # DuckDB session setup
+│           ├── dragonfly/
+│           │   └── cache.go        # Dragonfly L2 cache adapter (go-redis)
+│           ├── crossjoin/
+│           │   └── resolver.go     # EntityResolver, ResolveCrossJoins worker pool
+│           └── encoding/
+│               └── columnar.go     # EncodeColumnar, DecodeColumnar MsgPack
+├── migrations/                     # DAL owns ALL migrations for all entity tables
+└── config/config.go                # PostgreSQL DSN, Dragonfly URL, NATS URL
+```
+
+**DAL is the ONLY service with `adapters/outbound/postgres/`.** Entity services
+have `adapters/outbound/dal/` (NATS client) instead.
+
 ### Package Rules
 
 | Rule | Rationale |
