@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-SERVICES_DIR="${1:-src/frontend/src/features}"
+SERVICES_DIR="${1:-src/frontend/features}"
 FAIL_COUNT=0
 
 echo "[api-envelope] Checking service hooks for response shape issues..."
@@ -34,7 +34,7 @@ fi
 
 # Check 2: Check that TypeScript interfaces for API responses use optional fields
 # for arrays that may not be present in all API responses
-TYPES_FILE="src/frontend/src/types/api.ts"
+TYPES_FILE="src/frontend/types/api.ts"
 if [ -f "$TYPES_FILE" ]; then
     # Find required array fields (fieldName: Type[]) — these should be optional for API responses
     REQUIRED_ARRAYS=$(grep -nE '^\s+\w+:\s+\w+\[\];' "$TYPES_FILE" | grep -vE 'merge_fields|children' || true)

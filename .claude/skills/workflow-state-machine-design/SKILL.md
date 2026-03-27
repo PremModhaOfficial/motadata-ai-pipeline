@@ -5,7 +5,7 @@ description: >
   lifecycles in Go 1.26+ multi-tenant systems. Covers state definitions,
   transition guards, side effects (notifications, timer/deadline updates,
   NATS JetStream events), table-driven versus state pattern implementation,
-  tenant-configurable workflow definitions stored in PostgreSQL 16, and
+  tenant-configurable workflow definitions stored in PostgreSQL 18, and
   deadline/timer integration with business-hours calendars. Produces
   pseudocode with complexity analysis and test scenarios for domain entity
   state machines across any business domain.
@@ -195,7 +195,7 @@ Each tenant can customize:
 3. **Which guards apply** (from a registered guard catalog)
 4. **Which side effects fire** (from a registered effect catalog)
 
-### Storage Schema (PostgreSQL 16)
+### Storage Schema (PostgreSQL 18)
 
 ```sql
 -- Per-tenant database: no tenant_id column needed (each tenant has its own DB)

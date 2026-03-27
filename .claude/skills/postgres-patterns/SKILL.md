@@ -2,20 +2,20 @@
 name: postgres-patterns
 description: >
   PostgreSQL repository implementation patterns for Go microservices
-  using pgxpool with database-per-tenant isolation. Covers repository
+  using pgxpool with schema-per-tenant isolation. Covers repository
   interface/struct pattern, CRUD with parameterized queries, transaction
   management (begin/commit/rollback), tenant-aware connection routing
   via TenantRouter, pagination (cursor and offset), migration file
   templates (UP/DOWN) for per-tenant databases, and connection pool
   configuration.
-  Keywords: PostgreSQL, repository, pgxpool, transaction, database-per-tenant,
+  Keywords: PostgreSQL, repository, pgxpool, transaction, schema-per-tenant,
   migration, CRUD, tenant, cursor, pagination, pool, query builder,
   TenantRouter, connection routing.
 ---
 
 # PostgreSQL Patterns
 
-Standardizes PostgreSQL data access: pgxpool repositories, database-per-tenant
+Standardizes PostgreSQL data access: pgxpool repositories, schema-per-tenant
 isolation with tenant-aware connection routing, transactions, pagination,
 and migrations.
 
@@ -27,7 +27,7 @@ and migrations.
 
 ## Repository Interface and Struct
 
-In the database-per-tenant model, each repository receives its connection pool
+In the schema-per-tenant model, each repository receives its connection pool
 from the TenantRouter based on the tenant context. The repository does NOT
 include `tenant_id` in SQL queries because each database is single-tenant.
 
@@ -199,8 +199,8 @@ func NewPool(ctx context.Context, connString string) (*pgxpool.Pool, error) {
 
 ## Common Mistakes
 
-1. **Using a shared database pool for tenant data** -- Every query for tenant-scoped data must run against the tenant's dedicated database pool via TenantRouter. Using a shared pool defeats database-per-tenant isolation.
+1. **Using a shared database pool for tenant data** -- Every query for tenant-scoped data must run against the tenant's dedicated database pool via TenantRouter. Using a shared pool defeats schema-per-tenant isolation.
 2. **Not checking RowsAffected** -- UPDATE/DELETE may silently affect zero rows.
 3. **Sharing transactions across goroutines** -- `pgx.Tx` is not goroutine-safe.
 4. **Offset pagination on large tables** -- Prefer cursor-based for scalability.
-5. **Adding tenant_id columns to per-tenant database tables** -- In the database-per-tenant model, each database is single-tenant. Tenant isolation is enforced by connection routing, not by column filtering.
+5. **Adding tenant_id columns to per-tenant database tables** -- In the schema-per-tenant model, each database is single-tenant. Tenant isolation is enforced by connection routing, not by column filtering.

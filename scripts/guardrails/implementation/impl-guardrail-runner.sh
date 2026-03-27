@@ -22,6 +22,13 @@ CHECKS=(
     "nats-streams-check:NATS Stream Provisioning"
     "dev-mode-check:Dev-Mode Readiness"
     "otel-check:OTel Instrumentation"
+    "story-completion-check:Story Completion (Rule #16)"
+    "design-impl-traceability-check:Design-Impl Traceability"
+    "requirements-traceability-check:Requirements Traceability"
+    "frontend-api-alignment-check:Frontend API Alignment"
+    "frontend-stub-detection-check:Frontend Stub Detection"
+    "i18n-completeness-check:i18n Translation Completeness"
+    "frontend-test-coverage-check:Frontend Test Coverage"
 )
 
 PASS=0

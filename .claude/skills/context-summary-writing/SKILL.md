@@ -137,7 +137,7 @@ Wave 2 agents run in parallel and may need each other's partial results. Agents 
 # Database Architect Summary
 
 ## Key Decisions (partial)
-- Database-per-tenant isolation with TenantRouter connection routing
+- Schema-per-tenant isolation with TenantRouter connection routing
 - Primary keys: UUID v7 for all tenant-scoped tables
 
 ## Pending Work
@@ -165,7 +165,7 @@ When an agent runs again (retry or new iteration), append a revision history sec
 ## Revision History
 
 ### Revision 2 -- 2026-03-09T16:00:00Z | Run: f47ac10b-...
-- **Changed**: Switched from application-level tenant filtering to database-per-tenant isolation
+- **Changed**: Switched from application-level tenant filtering to schema-per-tenant isolation
 - **Reason**: Conflict resolution by architecture-lead (see decision-log entry)
 - **Affected sections**: Key Decisions, Downstream Guidance
 
@@ -188,7 +188,7 @@ When an agent runs again (retry or new iteration), append a revision history sec
 # Database Architect Summary
 
 ## Key Decisions
-- Database-per-tenant isolation with TenantRouter connection routing to dedicated databases
+- Schema-per-tenant isolation with TenantRouter connection routing to dedicated databases
 - UUID v7 primary keys for time-sortable inserts with reduced index fragmentation
 - Standard B-tree indexes per entity for common query patterns
 - JSONB for custom fields with GIN indexes per tenant
@@ -218,7 +218,7 @@ DTOs map 1:1 to table columns for CRUD endpoints; custom projections for list en
 ```markdown
 # Database Summary
 
-We decided to use PostgreSQL with database-per-tenant. Each tenant has its own database.
+We decided to use PostgreSQL with schema-per-tenant. Each tenant has its own database.
 See the full schemas for details.
 ```
 

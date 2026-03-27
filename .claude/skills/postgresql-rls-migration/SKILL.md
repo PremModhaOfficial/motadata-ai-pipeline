@@ -1,11 +1,11 @@
 ---
 name: postgresql-rls-migration
-description: Provides tenant database provisioning and migration patterns for multi-tenant data isolation using a database-per-tenant model. Covers tenant database creation, golang-migrate file naming conventions, running migrations across all tenant databases, tenant onboarding/offboarding database lifecycle, connection pool management per tenant, zero-downtime migration strategies, rollback procedures, and audit trigger functions. Use when writing SQL migrations, designing tenant database provisioning, or implementing tenant isolation at the database layer.
+description: Provides tenant database provisioning and migration patterns for multi-tenant data isolation using a schema-per-tenant model. Covers tenant database creation, golang-migrate file naming conventions, running migrations across all tenant databases, tenant onboarding/offboarding database lifecycle, connection pool management per tenant, zero-downtime migration strategies, rollback procedures, and audit trigger functions. Use when writing SQL migrations, designing tenant database provisioning, or implementing tenant isolation at the database layer.
 ---
 
 # Tenant Database Provisioning & Migration Patterns
 
-Standardizes how all microservices implement tenant data isolation via database-per-tenant and manage schema changes through versioned migrations applied across all tenant databases.
+Standardizes how all microservices implement tenant data isolation via schema-per-tenant and manage schema changes through versioned migrations applied across all tenant databases.
 
 ## When to Activate
 - When writing SQL migration files for a new or existing table
@@ -16,7 +16,7 @@ Standardizes how all microservices implement tenant data isolation via database-
 - When managing connection pools for multiple tenant databases
 - Used by: data-model-designer, simulated-dba
 
-## Database-Per-Tenant Isolation Model
+## Schema-Per-Tenant Isolation Model
 
 Every tenant gets its own PostgreSQL database. Tenant isolation is enforced at the database level -- there is no possibility of cross-tenant data leakage because each tenant's data lives in a physically separate database.
 
@@ -492,18 +492,18 @@ CREATE TABLE products (
 
 ### BAD
 ```sql
--- WRONG: Adding tenant_id in database-per-tenant model.
+-- WRONG: Adding tenant_id in schema-per-tenant model.
 -- Each database is single-tenant, so tenant_id is redundant.
 CREATE TABLE products (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id   UUID NOT NULL,  -- WRONG: unnecessary in database-per-tenant
+    tenant_id   UUID NOT NULL,  -- WRONG: unnecessary in schema-per-tenant
     name        TEXT NOT NULL
 );
 ```
 
 ## Common Mistakes
 
-1. **Adding tenant_id columns in database-per-tenant model** -- Each database is single-tenant. Adding `tenant_id` is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing to the correct database.
+1. **Adding tenant_id columns in schema-per-tenant model** -- Each database is single-tenant. Adding `tenant_id` is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing to the correct database.
 
 2. **Forgetting to run migrations across ALL tenant databases** -- When deploying a schema change, the migration must be applied to every active tenant database. Use the `MigrateAllTenants` function to ensure no database is missed.
 

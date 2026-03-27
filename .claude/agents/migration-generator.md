@@ -1,6 +1,6 @@
 ---
 name: migration-generator
-description: Generates golang-migrate compatible SQL migration files for each microservice from detailed data model designs. Produces numbered UP/DOWN pairs with indexes, constraints, seed data, and database-per-tenant provisioning scripts.
+description: Generates golang-migrate compatible SQL migration files for each microservice from detailed data model designs. Produces numbered UP/DOWN pairs with indexes, constraints, seed data, and schema-per-tenant provisioning scripts.
 model: sonnet
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -69,7 +69,7 @@ Every DOWN migration must be the exact reverse of its UP:
 - `DROP EXTENSION IF EXISTS <ext>;`
 - DOWN migrations must be tested: applying UP then DOWN must leave the database in its previous state
 
-### 5. Database-Per-Tenant Isolation Requirements
+### 5. Schema-Per-Tenant Isolation Requirements
 Each tenant gets its own PostgreSQL database. Migrations are applied to every tenant database individually. The application layer handles tenant-aware connection routing:
 - Application middleware extracts tenant from JWT and selects the correct database connection from a connection pool map
 - No tenant_id column needed on tables — isolation is at the database level
@@ -85,7 +85,7 @@ Each tenant gets its own PostgreSQL database. Migrations are applied to every te
 - GIN indexes for JSONB columns
 
 ### 7. Event Outbox Table (MANDATORY per service — SERVICE-PREFIXED)
-Every service migration MUST include a **service-prefixed** event outbox table for reliable NATS event publishing. In database-per-tenant, all services share the same tenant database, so table names MUST be unique across services.
+Every service migration MUST include a **service-prefixed** event outbox table for reliable NATS event publishing. In schema-per-tenant, all services share the same tenant database, so table names MUST be unique across services.
 
 ```sql
 -- Example for identity-service:
@@ -132,7 +132,7 @@ Service prefix mapping:
 - No `DROP` statements in UP migrations (only in DOWN)
 - No `TRUNCATE` or `DELETE` in migrations — use separate seed migrations
 - All foreign keys reference existing tables (migration ordering matters)
-- SQL must be valid PostgreSQL 16 syntax
+- SQL must be valid PostgreSQL 18 syntax
 - No hardcoded UUIDs — migrations are applied per tenant database
 
 ## Context Summary (MANDATORY)
@@ -143,7 +143,7 @@ Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 Contents:
 - Per-service migration file inventory (count, numbering range)
 - Tables created per service
-- Database-per-tenant provisioning strategy
+- Schema-per-tenant provisioning strategy
 - Index strategy summary
 - Seed data summary
 - Cross-service foreign key dependencies (if any — flag as risk)
@@ -156,7 +156,7 @@ If this is a re-run, add a `## Revision History` section.
 Append to `docs/implementation/decisions/decision-log.jsonl` for:
 - Migration ordering decisions
 - Index strategy choices
-- Database-per-tenant provisioning decisions
+- Schema-per-tenant provisioning decisions
 - Seed data inclusion/exclusion choices
 
 **Limit**: No more than 15 decision entries. Use the updated schema with `run_id`, `type`, and `status` fields.
@@ -179,9 +179,9 @@ If you encounter an error that prevents completion:
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/postgres-patterns` — PostgreSQL query patterns, connection pooling, parameterized queries
-- `/postgresql-rls-migration` — Database-per-tenant provisioning, golang-migrate files, zero-downtime migrations
+- `/postgresql-rls-migration` — Schema-per-tenant provisioning, golang-migrate files, zero-downtime migrations
 - `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
-- `/multi-tenancy-patterns` — Database-per-tenant isolation, tenant-aware connection routing
+- `/multi-tenancy-patterns` — Schema-per-tenant isolation, tenant-aware connection routing
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, event outbox patterns
 - `/cross-service-migration-coordination` — Table name collisions, per-service migration tracking, outbox namespacing
 
@@ -190,7 +190,7 @@ If you encounter an error that prevents completion:
 These patterns were learned from deployment failures in prior runs. They are MANDATORY.
 
 ### LP-1: Service-Prefixed Outbox Tables (CRITICAL)
-In database-per-tenant, ALL services share the same tenant database. NEVER create a generic `outbox_events` table. Always prefix with service name. See section 7 above.
+In schema-per-tenant, ALL services share the same tenant database. NEVER create a generic `outbox_events` table. Always prefix with service name. See section 7 above.
 
 **Why:** 6 services all created `outbox_events`, causing 5 "relation already exists" failures.
 

@@ -1,6 +1,6 @@
 ---
 name: integration-test-agent
-description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with database-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level.
+description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with schema-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level.
 model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -72,7 +72,7 @@ For each service's PostgreSQL repository adapter:
 - Test Delete → verify row removed (or soft-deleted)
 - Test List with pagination → verify correct page size and ordering
 
-**Database-per-tenant isolation** (CRITICAL):
+**Schema-per-tenant isolation** (CRITICAL):
 - Provision two separate tenant databases (Tenant A, Tenant B)
 - Insert data into each tenant's database
 - Query via Tenant A's connection → verify ONLY Tenant A data returned
@@ -198,7 +198,7 @@ Start with: `<!-- Generated: <ISO-8601> | Run: <run_id> -->`
 Contents:
 - Testcontainer helpers created (Postgres, NATS, Redis)
 - Per-service integration test inventory (adapter type, test count)
-- Database-per-tenant isolation verification status per service
+- Schema-per-tenant isolation verification status per service
 - NATS subject filtering verification status
 - Cache isolation verification status
 - Cross-adapter round-trip test status
@@ -210,7 +210,7 @@ If this is a re-run, add a `## Revision History` section.
 ## Decision Logging (MANDATORY)
 Append to `docs/testing/decisions/decision-log.jsonl` for:
 - Testcontainer version and configuration decisions
-- Database-per-tenant isolation verification strategy decisions
+- Schema-per-tenant isolation verification strategy decisions
 - NATS embedded vs. container decision
 - Test data setup strategy decisions
 - Adapter test scope decisions

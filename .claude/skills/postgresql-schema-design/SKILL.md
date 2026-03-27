@@ -1,7 +1,7 @@
  ---
 name: postgresql-schema-design
 description: >
-  PostgreSQL 16 schema design patterns for multi-tenant microservice
+  PostgreSQL 18 schema design patterns for multi-tenant microservice
   platforms. Defines standard table template with id, timestamps,
   soft delete, and optimistic locking. Covers data type
   selection (UUID v7 for primary keys, TIMESTAMPTZ not TIMESTAMP, JSONB
@@ -9,10 +9,10 @@ description: >
   lookups, GIN for JSONB and tsvector full-text search, partial indexes
   for soft-delete filtering), table partitioning criteria, COMMENT ON
   conventions for documentation, and snake_case naming conventions.
-  Targets PostgreSQL 16 on AWS Aurora with database-per-tenant isolation
+  Targets PostgreSQL 18 on AWS Aurora with schema-per-tenant isolation
   and tenant-aware connection routing. Keywords: PostgreSQL, schema
   design, migration, UUID, JSONB, GIN index, B-tree, partitioning,
-  database-per-tenant, multi-tenant, soft delete, optimistic lock.
+  schema-per-tenant, multi-tenant, soft delete, optimistic lock.
 ---
 
 ## When to Activate
@@ -51,7 +51,7 @@ CREATE TABLE ordering.orders (
     -- Primary key: UUID v7 (time-sortable)
     id              UUID        NOT NULL DEFAULT gen_random_uuid(),
 
-    -- Domain-specific columns (no tenant_id -- database-per-tenant isolation)
+    -- Domain-specific columns (no tenant_id -- schema-per-tenant isolation)
     title           TEXT        NOT NULL,
     description     TEXT,
     status          TEXT        NOT NULL DEFAULT 'pending',
@@ -238,7 +238,7 @@ CREATE TABLE audit_logs_2026_02
     FOR VALUES FROM ('2026-02-01') TO ('2026-03-01');
 ```
 
-In the database-per-tenant model, partition by `created_at` (time range)
+In the schema-per-tenant model, partition by `created_at` (time range)
 for high-volume tables like audit logs within each tenant's database.
 
 ## COMMENT ON Conventions
@@ -395,7 +395,7 @@ SELECT * FROM ordering.orders WHERE status = 'pending';
    SHARE lock on the table, blocking all writes for the duration. Use
    `CREATE INDEX CONCURRENTLY` outside the transaction block.
 
-4. **Using a shared database pool for tenant data.** In the database-per-tenant
+4. **Using a shared database pool for tenant data.** In the schema-per-tenant
    model, every query must run against the correct tenant database via
    TenantRouter. Using a shared pool defeats tenant isolation entirely.
 

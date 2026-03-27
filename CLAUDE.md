@@ -8,7 +8,7 @@ Multi-tenant SaaS platform built on:
 - **Architecture**: Fully event-driven — ALL inter-service communication via NATS JetStream
 - **Orchestration**: AWS EKS with Kubernetes NetworkPolicy + cert-manager
 - **Messaging**: NATS (hybrid model) — Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. KV Store and Object Store available as optional utilities but NOT for inter-service communication
-- **Database**: PostgreSQL 16 with database-per-tenant isolation
+- **Database**: PostgreSQL 18 with schema-per-tenant isolation (tenant schemas `t_{8hex}` inside shared app-database)
 - **Auth**: AWS Cognito (OIDC, SSO, passwordless) + OPA for RBAC/ABAC policy enforcement
 - **Observability**: OpenTelemetry → Prometheus + Jaeger + Loki + Grafana
 - **CI/CD**: GitHub Actions + ArgoCD (GitOps)
@@ -76,6 +76,7 @@ When multiple agents touch the same domain, ONE agent owns the final decision. T
 | Feature-level design coherence | feature-design-guardian | detailed-design-lead | Cross-story design duplication/conflict detection |
 | Story-level work breakdown & dependency graph | implementation-planner | implementation-lead | Story ordering, batching, cross-service contracts |
 | Feature-level implementation validation | feature-guardian | implementation-lead | Cross-story behavior coherence (backend + frontend) |
+| Query layer (QueryStruct DSL) | database-architect | component-designer, code-generator | Owns DSL schema, compiler, routing |
 
 If an agent needs to make a decision in a domain it does NOT own, it MUST:
 1. Document its assumption explicitly in its output
@@ -231,6 +232,7 @@ Every phase that processes user stories MUST validate completeness at the **indi
    - `story-completion-check`: For each story in the plan, verify all required artifacts exist at every layer
    - `design-impl-traceability-check`: For each story spec, verify the implementation matches (handlers, components, forms)
    - `contract-handler-coverage-check`: For each NATS subject in cross-service-contracts.json, verify a handler is registered
+   - `requirements-traceability-check`: For each story ID in `docs/requirements/`, verify a design spec AND code evidence exists. This guardrail catches features that were specified in requirements but dropped during design→implementation pipeline. It checks: (1) design spec exists, (2) story appears in impl plan, (3) code references the story, (4) acceptance criteria keywords appear in code. **Why this exists**: In the first implementation run, 23 stories were dropped silently — the pipeline checked "does code compile?" but never asked "did we implement everything in the requirements?"
 
 **Applies to**: Detailed Design phase (Wave 3 exit gate), Implementation phase (Wave 2B exit gate + Wave 4 guardrails), Testing phase (Wave 4 guardrails). ALL phases MUST verify story-level completeness — aggregate metrics (compile pass, test count, coverage %) are necessary but NOT sufficient.
 
@@ -251,10 +253,15 @@ Every phase that processes user stories MUST validate completeness at the **indi
   - **KV Store / Object Store** — Available as optional utilities (caches, feature flags, binary payloads) but NOT used for inter-service communication
 - **HTTP is ONLY for the API Gateway → external clients** (ingress boundary). Services do NOT expose HTTP endpoints to each other
 - **No gRPC anywhere** — all inter-service RPC patterns use core NATS `nc.Request()`
-- PostgreSQL for ALL relational data (NOT MySQL, NOT MongoDB for primary data)
+- PostgreSQL for ALL relational data with pg_duckdb extension for analytics (NOT MySQL, NOT MongoDB for primary data)
 - AWS Cognito for authentication (already integrated)
 - OPA for authorization policy enforcement (already integrated)
-- Multi-tenant with hard data isolation (database-per-tenant — each tenant gets a separate PostgreSQL database)
+- Multi-tenant with hard data isolation (schema-per-tenant — each tenant gets a dedicated schema `t_{8hex}` inside a shared app-database, with `_mgmt` management schema)
+- **No FK constraints** — app enforces referential integrity at runtime. No FOREIGN KEY in any migration or DDL
+- **No SQL JOINs across entities** — cross-entity data resolved at app layer via bounded worker pool (cross-join worker pattern)
+- **Column-oriented MsgPack encoding** for all query results (OLTP and analytics) — row-based JSON for result sets is forbidden
+- **QueryStruct JSON DSL** — all dynamic list/aggregate queries go through the QueryStruct compiler, never raw SQL from callers
+- **pg_duckdb extension** — all GROUP BY / aggregation queries routed to DuckDB engine via `SET force_duckdb_execution = true`
 - SOC2 + GDPR compliance required
 - ArgoCD for GitOps deployments (preference)
 
@@ -309,13 +316,18 @@ The api-gateway contains a **generic HTTP→NATS proxy** that is configuration-d
 | Q7 | GDPR Article 30 | Audit trail required — all state changes tracked in audit events via NATS |
 | Q8 | Incident response | Documented incident response plan required, SOC2 compliance mandated |
 | C8 | Support Portal | Descoped from Platform Foundation, deferred to module delivery phase |
-| MT | Multi-tenancy strategy | Database-per-tenant (NOT row-level security). Each tenant gets a separate PostgreSQL database |
+| MT | Multi-tenancy strategy | Schema-per-tenant (`t_{8hex}` schemas inside shared app-database, `_mgmt` management schema). NOT database-per-tenant, NOT row-level security |
 | SM | Service mesh | Kubernetes NetworkPolicy + cert-manager (NOT Istio). Simpler operational model |
 | NS | NATS communication model | Hybrid — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` FORBIDDEN. Per-service event streams with auto-creation on startup |
 | SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{request\|event}.{action}` — tenant first, service-scoped. Request subjects use core NATS, event subjects go through JetStream |
 | ST | Stream topology | One event stream per service (e.g., `IDENTITY` with subjects `["tenant.*.identity.*.event.>"]`). WorkQueue retention. Request-reply uses core NATS (no stream needed) |
 | GV | Go version | Go 1.26 pinned — go.mod, Dockerfile GO_VERSION, CI GO_VERSION, all skills and agent references. No older versions permitted. |
 | GP | API Gateway proxy | Generic HTTP→NATS proxy in api-gateway. Configuration-driven via route table (routes.go). No per-endpoint handlers. Protected files: proxy.go, router.go. Route table is add-only. |
+| PG | PostgreSQL version | PostgreSQL 18 with pg_duckdb extension for analytics. Docker image: postgres:18 |
+| FK | Foreign key policy | No FOREIGN KEY constraints anywhere — app enforces referential integrity at runtime |
+| QS | Query layer | QueryStruct JSON DSL compiles to parameterized SQL. No raw SQL from service callers |
+| RE | Result encoding | Column-oriented MsgPack via EncodeColumnar(). Row-based JSON for result sets is forbidden |
+| CJ | Cross-entity joins | SQL JOINs forbidden. App-layer cross-join worker pool with bounded concurrency |
 
 ## Adding New Agents
 All new agents MUST follow the [Agent Creation Guide](AGENT-CREATION-GUIDE.md) and pass its Final Checklist before being added to the fleet.

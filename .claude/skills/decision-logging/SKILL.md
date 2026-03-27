@@ -326,13 +326,13 @@ Per CLAUDE.md rule #8, when `architecture-lead` or `detailed-design-lead` resolv
   "timestamp": "2026-03-09T16:00:00Z",
   "agent": "architecture-lead",
   "phase": "review",
-  "decision": "Tenant isolation uses database-per-tenant per database-architect's design, not application-level filtering as proposed by api-designer",
-  "rationale": "Database-per-tenant provides hard isolation; application filtering alone risks cross-tenant data leakage if a query is missed",
+  "decision": "Tenant isolation uses schema-per-tenant per database-architect's design, not application-level filtering as proposed by api-designer",
+  "rationale": "Schema-per-tenant provides hard isolation; application filtering alone risks cross-tenant data leakage if a query is missed",
   "alternatives_considered": ["application-level tenant filtering", "separate schemas per tenant", "row-level security (RLS)"],
-  "trade_offs": "Database-per-tenant requires per-tenant connection pool management and coordinated migrations across all tenant databases",
+  "trade_offs": "Schema-per-tenant requires per-tenant connection pool management and coordinated migrations across all tenant databases",
   "confidence": "high",
   "status": "success",
-  "context": "ESCALATION: CONFLICT between database-architect (database-per-tenant) and api-designer (app-level filtering)",
+  "context": "ESCALATION: CONFLICT between database-architect (schema-per-tenant) and api-designer (app-level filtering)",
   "impacts": ["api-designer", "database-architect", "component-designer"],
   "reversibility": "hard",
   "tags": ["conflict-resolution", "tenant-isolation"]
@@ -366,7 +366,7 @@ Never generate a run_id. Never hardcode a run_id. Always read it from the manife
 ### GOOD
 
 ```json
-{"run_id":"f47ac10b-58cc-4372-a567-0e02b2c3d479","type":"decision","timestamp":"2026-03-09T10:15:00Z","agent":"database-architect","phase":"database","decision":"All tenant tables use UUID v7 for primary keys with tenant_id as the first column in composite indexes","rationale":"UUID v7 is time-sortable, reducing index fragmentation; database-per-tenant isolation means no tenant_id columns needed in tables","alternatives_considered":["UUID v4","BIGSERIAL","ULID"],"trade_offs":"UUID v7 requires Go 1.26+ uuid library; 16-byte keys are larger than BIGSERIAL","confidence":"high","status":"success","context":"Designing primary key strategy for tenant-scoped tables","impacts":["data-model-designer","component-designer"],"reversibility":"hard","tags":["primary-keys","multi-tenancy"]}
+{"run_id":"f47ac10b-58cc-4372-a567-0e02b2c3d479","type":"decision","timestamp":"2026-03-09T10:15:00Z","agent":"database-architect","phase":"database","decision":"All tenant tables use UUID v7 for primary keys with tenant_id as the first column in composite indexes","rationale":"UUID v7 is time-sortable, reducing index fragmentation; schema-per-tenant isolation means no tenant_id columns needed in tables","alternatives_considered":["UUID v4","BIGSERIAL","ULID"],"trade_offs":"UUID v7 requires Go 1.26+ uuid library; 16-byte keys are larger than BIGSERIAL","confidence":"high","status":"success","context":"Designing primary key strategy for tenant-scoped tables","impacts":["data-model-designer","component-designer"],"reversibility":"hard","tags":["primary-keys","multi-tenancy"]}
 ```
 
 ### BAD

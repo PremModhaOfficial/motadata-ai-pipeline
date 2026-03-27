@@ -1,17 +1,19 @@
 ---
 name: guardrail-validation
 description: >
-  Defines 20 automated quality checks with PASS/FAIL criteria for the
+  Defines 27 automated quality checks with PASS/FAIL criteria for the
   multi-tenant platform detailed design and implementation phases. Covers Go naming conventions
   (no stuttering, acronym casing), TenantID presence in domain structs,
-  context.Context as first parameter, database-per-tenant isolation
-  verification on tenant-scoped tables, godoc comments on public types,
-  error wrapping with fmt.Errorf %w, no init() functions, no global mutable
-  state, migration file up/down pairs, dependency cycle detection between
-  services, no inter-service HTTP imports, no core NATS usage (JetStream only),
-  and stream-per-service validation. Includes guardrail report format, script mapping in
-  scripts/guardrails/, severity classification (BLOCKER/WARNING), and
-  auto-fix suggestions for common failures.
+  context.Context as first parameter, schema-per-tenant isolation
+  verification (no tenant_id columns, no FK constraints, :schema prefix mandatory),
+  godoc comments on public types, error wrapping with fmt.Errorf %w, no init()
+  functions, no global mutable state, migration file up/down pairs, dependency
+  cycle detection between services, no inter-service HTTP imports, no core NATS
+  usage (JetStream only), stream-per-service validation, no FK constraints,
+  no SQL JOINs across entities, QueryStruct DSL enforcement, MsgPack columnar
+  encoding, optimistic locking, soft delete, and pg_duckdb analytics routing.
+  Includes guardrail report format, script mapping in scripts/guardrails/,
+  severity classification (BLOCKER/WARNING), and auto-fix suggestions.
 ---
 
 # Guardrail Validation
@@ -64,7 +66,7 @@ grep -rPn '(Tenant|Http|Url|Api|Json|Sql)(Id|Url|Api|Rpc)\b' \
 
 ### GR-002: TenantID Presence in Domain Structs
 
-**What to look for:** Every struct in `domain/model/` that represents a persistent entity must include a `TenantID` field of type `uuid.UUID`. Even with database-per-tenant isolation, TenantID is required in Go structs for connection routing, NATS subject construction, logging, and tracing.
+**What to look for:** Every struct in `domain/model/` that represents a persistent entity must include a `TenantID` field of type `uuid.UUID`. Even with schema-per-tenant isolation, TenantID is required in Go structs for schema routing (AcquireForTenant), NATS subject construction, logging, and tracing.
 
 **PASS criteria:**
 - Struct has `TenantID uuid.UUID` field
@@ -119,38 +121,162 @@ grep -rPn 'func \(\w+ \*?\w+\) [A-Z]\w+\([^)]*\)' "$1" \
 
 ---
 
-### GR-004: Database-Per-Tenant Isolation Verification
+### GR-004: Schema-Per-Tenant Isolation Verification
 
-**What to look for:** Tenant-scoped services must use the TenantRouter for database connection routing. No service should use a shared database pool for tenant data. Verify that repository implementations accept a tenant-routed pool or use the TenantRouter.
+**What to look for:** Tenant-scoped services must use `AcquireForTenant` + `SET search_path` for tenant routing. One shared `pgxpool.Pool` per app-database is correct. No `tenant_id` columns. No FK constraints. All SQL uses `:schema` prefix. Verify repositories use `AcquireForTenant` pattern.
 
 **PASS criteria:**
-- Repository constructors accept `*TenantRouter` or obtain pools via tenant context
-- No hardcoded shared pool usage for tenant-scoped data
-- Migration runner applies migrations across all tenant databases
+- Repository constructors accept shared `*pgxpool.Pool` (one per app-database)
+- Repository methods call `AcquireForTenant(ctx, pool, tenantSchema)` before queries
+- `SET search_path` used to scope connection to tenant schema
+- Migration files use `:schema` placeholder for all DDL
+- No `tenant_id` columns in any table
+- No `FOREIGN KEY` constraints in any migration
 
 **FAIL criteria:**
-- Repository uses a single shared `*pgxpool.Pool` for tenant-scoped data
-- Service code accesses tenant data without going through TenantRouter
-- Migration files contain `tenant_id` columns (redundant in database-per-tenant)
+- Migration files contain `tenant_id` columns (schema IS the tenant)
+- Migration files contain `FOREIGN KEY` constraints (forbidden platform-wide)
+- Migration files missing `:schema` prefix on table names
+- Repository code uses `pool.Query()` directly without `AcquireForTenant`
+- `SERIAL`/`BIGSERIAL` used instead of UUID
+- `TIMESTAMP` used instead of `TIMESTAMPTZ`
 
 **Severity:** BLOCKER
 
-**Auto-fix suggestion:** Replace shared pool usage with `TenantRouter.GetPool(ctx, tenantID)` for tenant-scoped repositories. Remove any `tenant_id` columns from per-tenant database migrations.
+**Auto-fix suggestion:** Use `AcquireForTenant(ctx, pool, tenantSchema)` pattern. Remove `tenant_id` columns. Remove FK constraints. Add `:schema` prefix to all DDL. Replace SERIAL with UUID, TIMESTAMP with TIMESTAMPTZ.
 
-**Script:** `scripts/guardrails/check_tenant_isolation.sh`
+**Script:** `scripts/guardrails/tenant-isolation-check.sh`
 
-```bash
-#!/usr/bin/env bash
-# Find migration files that incorrectly include tenant_id columns
-for f in $(find "$1" -name "*.up.sql"); do
-  if grep -q 'tenant_id' "$f"; then
-    echo "FAIL: $f contains tenant_id column (unnecessary in database-per-tenant model)"
-  fi
-done
-# Find repositories using shared pools without tenant routing
-grep -rPn 'pool \*pgxpool\.Pool' "$1" --include="*.go" | grep -v 'TenantRouter' | grep -v '_test.go' | \
-  grep -v 'management' | grep -v 'registry' && echo "WARNING: possible shared pool for tenant data"
-```
+---
+
+### GR-004a: No Foreign Key Constraints
+
+**What to look for:** Any `FOREIGN KEY`, `REFERENCES ... ON DELETE`, `REFERENCES ... ON UPDATE` in SQL files.
+
+**PASS criteria:** Zero FK constraint declarations in all SQL files.
+
+**FAIL criteria:** Any FK constraint found.
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Remove FK constraint. Use plain UUID column with `-- app-managed ref, no FK` comment. Add explicit index on the reference column.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004b: No SQL JOINs Across Entities
+
+**What to look for:** `INNER JOIN`, `LEFT JOIN`, `RIGHT JOIN`, `CROSS JOIN`, `FULL JOIN` in repository Go files.
+
+**PASS criteria:** Zero SQL JOINs in repository adapter code.
+
+**FAIL criteria:** Any SQL JOIN found in repository code.
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Remove SQL JOIN. Use cross-join worker pool pattern: run primary query first, collect reference IDs, resolve via `EntityResolver.FetchByIDs()` in parallel.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004c: QueryStruct DSL Enforcement
+
+**What to look for:** List/aggregate queries must use `querybuilder.Compile()` with `EnforcePagination()`, not raw SQL strings.
+
+**PASS criteria:**
+- `EnforcePagination()` called before every `Compile()`
+- List/Analytics methods use compiled SQL from QueryStruct
+- No raw `SELECT ... FROM ... WHERE` strings in repository List methods
+
+**FAIL criteria:**
+- `Compile()` called without `EnforcePagination()`
+- Raw SQL strings for dynamic list queries
+
+**Severity:** WARNING (BLOCKER for list endpoints)
+
+**Auto-fix suggestion:** Replace raw SQL with `querybuilder.Compile(qs, tenantSchema)` pattern.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004d: MsgPack Columnar Encoding
+
+**What to look for:** List/Analytics repository methods must return `[]byte` (MsgPack via `EncodeColumnar`), not Go structs or JSON.
+
+**PASS criteria:**
+- `encoding.EncodeColumnar()` used in List/Analytics return path
+- Content-Type `application/x-msgpack` set on HTTP/NATS responses
+- No `json.Marshal` on query result sets
+
+**FAIL criteria:**
+- `json.Marshal` on query result rows
+- List/Analytics returning Go structs instead of `[]byte`
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Replace `json.Marshal(rows)` with `encoding.EncodeColumnar(rows, columns, pagination)`.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004e: Optimistic Locking on Updates
+
+**What to look for:** Every UPDATE on a domain entity must include `AND version = $N` in WHERE clause and `version = version + 1` in SET clause.
+
+**PASS criteria:**
+- UPDATE includes version check in WHERE
+- `RowsAffected() == 0` checked after update
+- Version incremented in SET clause
+
+**FAIL criteria:**
+- UPDATE without version check
+- No `RowsAffected()` check after update
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Add `AND version = $N` to WHERE, `version = version + 1` to SET, check `RowsAffected()`.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004f: Soft Delete Only
+
+**What to look for:** `DELETE FROM` in repository code. All deletes must be soft: `UPDATE ... SET is_deleted = true, deleted_at = now()`.
+
+**PASS criteria:** Zero `DELETE FROM` in repository adapter code.
+
+**FAIL criteria:** Any `DELETE FROM` found.
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Replace `DELETE FROM` with `UPDATE ... SET is_deleted = true, deleted_at = now()`.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
+
+---
+
+### GR-004g: pg_duckdb Analytics Routing
+
+**What to look for:** Analytics/aggregation methods must set `force_duckdb_execution = true` on acquired connection before running GROUP BY queries.
+
+**PASS criteria:**
+- `SET force_duckdb_execution = true` on acquired connection in Analytics methods
+- Routing based on `compiled.IsAnalytics` (from QueryStruct GROUP BY presence)
+
+**FAIL criteria:**
+- Analytics method missing `force_duckdb_execution` SET
+- GROUP BY queries running without DuckDB routing
+
+**Severity:** WARNING
+
+**Auto-fix suggestion:** Add `conn.Exec(ctx, "SET force_duckdb_execution = true")` before analytics query execution.
+
+**Script:** `scripts/guardrails/querybuilder-validation-check.sh`
 
 ---
 

@@ -9,7 +9,7 @@ description: >
   horizontal scaling and statelessness, security review for auth and data
   isolation, cost review with resource estimation, and SOC2/GDPR compliance
   checks. Produces structured review documents for Go 1.26+ microservices on
-  AWS EKS with PostgreSQL 16 database-per-tenant and NATS JetStream.
+  AWS EKS with PostgreSQL 18 schema-per-tenant and NATS JetStream.
 ---
 
 # Architecture Review Criteria
@@ -118,7 +118,7 @@ multi_tenancy_checklist:
   - check: "All domain structs include TenantID field"
     status: PASS | FAIL
     notes: ""
-  - check: "Database-per-tenant isolation with tenant-aware connection routing"
+  - check: "Schema-per-tenant isolation with tenant-aware connection routing"
     status: PASS | FAIL
     notes: ""
   - check: "TenantID extracted from JWT, never from request body"
@@ -328,7 +328,7 @@ Why it is wrong: Blocker entries lack the required fields (id, severity, categor
 
 1. **Issuing APPROVE with outstanding BLOCKER findings** -- If any finding is classified as BLOCKER, the verdict MUST be BLOCK or CONDITIONAL, never APPROVE. Review the severity of all findings before setting the verdict.
 
-2. **Missing the multi-tenancy checklist** -- Every review agent must evaluate tenant isolation regardless of their primary focus area. A security reviewer still checks database-per-tenant isolation; an SRE reviewer still checks tenant-scoped caching.
+2. **Missing the multi-tenancy checklist** -- Every review agent must evaluate tenant isolation regardless of their primary focus area. A security reviewer still checks schema-per-tenant isolation; an SRE reviewer still checks tenant-scoped caching.
 
 3. **Unstructured finding descriptions** -- Findings like "needs improvement" without specifying the component, impact, or recommendation are not actionable. Use the full finding entry format with all required fields.
 

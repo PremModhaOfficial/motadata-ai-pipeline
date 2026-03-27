@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-API_CLIENT="${1:-src/frontend/src/services/api-client.ts}"
+API_CLIENT="${1:-src/frontend/services/api-client.ts}"
 FAIL_COUNT=0
 
 echo "[api-contract-alignment] Checking ${API_CLIENT}..."

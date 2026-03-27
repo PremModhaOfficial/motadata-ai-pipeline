@@ -5,7 +5,7 @@ description: >
   microservice platforms. Covers EKS managed node groups with Karpenter
   autoscaling, VPC layout with public/private/data subnets across 3 AZs,
   Kubernetes NetworkPolicy for pod isolation, cert-manager for TLS,
-  ALB Ingress Controller, RDS Aurora PostgreSQL 16 (Multi-AZ, r6g instances,
+  ALB Ingress Controller, RDS Aurora PostgreSQL 18 (Multi-AZ, r6g instances,
   encrypted), ElastiCache Redis cluster mode, NATS JetStream on EKS (Helm,
   3 replicas), IRSA, and cost estimation. Keywords: AWS, EKS, Kubernetes,
   Karpenter, VPC, ALB, NetworkPolicy, cert-manager, Aurora PostgreSQL,
@@ -313,7 +313,7 @@ The ALB routes external traffic to the API Gateway pod, which is the ONLY HTTP e
 ## RDS Aurora PostgreSQL Configuration
 
 ```yaml
-# Production Aurora PostgreSQL 16
+# Production Aurora PostgreSQL 18
 engine: aurora-postgresql
 engine_version: "16.1"
 instance_class: db.r6g.xlarge

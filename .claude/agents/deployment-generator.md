@@ -50,7 +50,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 Generate a complete `docker-compose.yml` that starts the full system locally:
 
 **Infrastructure services:**
-- `postgres` — PostgreSQL 16 with health check, exposed on port 5432
+- `postgres` — PostgreSQL 18 with health check, exposed on port 5432
 - `nats` — NATS 2.10+ with JetStream enabled (`-js`), health check, exposed on 4222/8222
 - `mailhog` — MailHog for dev email capture, exposed on 1025/8025
 

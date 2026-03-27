@@ -336,7 +336,11 @@ Wave 4 (Guardrails — automated, all parallel):
     tsc-check, eslint-check, vitest-check, frontend-coverage-check, bundle-check,
     frontend-license-check, frontend-secret-scan, build-verification (vite build → dist/),
     import-check (library import validation), i18n-check (translation key cross-reference),
-    frontend-story-coverage-check
+    frontend-story-coverage-check,
+    frontend-api-alignment-check (frontend API paths match backend routes.go),
+    frontend-stub-detection-check (no stub/placeholder pages with TODO comments),
+    i18n-completeness-check (EN + HI JSON files exist for all namespaces),
+    frontend-test-coverage-check (every feature directory has tests)
 
   Full-stack enforcement guardrails (Rule #15 — BLOCKING):
     frontend-existence-check (designs exist → code must exist with tests),
@@ -347,7 +351,8 @@ Wave 4 (Guardrails — automated, all parallel):
   Story-level completion guardrails (Rule #16 — BLOCKING):
     story-completion-check (every story in plan has backend handler + frontend component + test),
     design-impl-traceability-check (every story spec has matching implementation artifacts),
-    contract-handler-coverage-check (every NATS subject in contracts has a registered handler)
+    contract-handler-coverage-check (every NATS subject in contracts has a registered handler),
+    requirements-traceability-check (every story in docs/requirements/ has design spec + code evidence)
 
 Wave 5 (Human Reviews — parallel):
   Backend reviewers:

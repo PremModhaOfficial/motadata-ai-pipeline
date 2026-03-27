@@ -107,6 +107,24 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
 11. **i18n Cross-Reference** (HIGH if failed):
     - Every `t('key')` call must have a corresponding key in the English translation JSON
     - Every English key must have a corresponding Hindi translation
+
+12. **Story Completeness Cross-Reference** (BLOCKER if >10% stories missing):
+    - Read the story list from `docs/detailed-design/plan/story-design-map.json`
+    - For each story with frontend needs (`design_needs` includes `frontend_form` or `frontend_utility`), verify at least one `.tsx` file contains `[traces-to: <story-id>]`
+    - Also read `docs/detailed-design/frontend/per-story/` — for each per-story design file, verify a corresponding component/page exists in `src/frontend/`
+    - Report MISSING stories as HIGH findings — do NOT only review what exists
+    - This check prevents the "review-only-what-exists" antipattern where reviews APPROVE incomplete features
+
+13. **API Path Alignment** (BLOCKER if failed):
+    - Extract all `apiClient.get/post/put/patch/delete` calls from service files
+    - Cross-reference each path against `src/gateway/internal/adapters/http/routes.go`
+    - Verify HTTP method matches (e.g., backend expects POST but frontend sends PATCH)
+    - Verify path structure matches (no invented prefixes like `/incident-config/`)
+
+14. **Stub/Placeholder Detection** (BLOCKER if failed):
+    - Flag any page file under 30 lines containing `TODO` or `placeholder` comments
+    - Flag any page with no interactive elements (no onClick, no useMutation, no useQuery, no forms)
+    - A page that renders only a title is NOT implemented
     - Every namespace loaded via `useTranslation('ns')` must have a matching JSON file in `public/locales/en/`
 
 ## Skills

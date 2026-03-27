@@ -4,9 +4,9 @@ description: >
   Testcontainers-go patterns for integration testing microservices. Covers
   PostgreSQL container with migrations, embedded NATS JetStream server,
   Redis container, shared TestMain setup, container reuse with sync.Once,
-  per-tenant database provisioning for isolation testing, and cross-tenant
+  per-tenant schema provisioning for isolation testing, and cross-tenant
   isolation verification. Keywords: testcontainers, postgres, nats, redis,
-  TestMain, sync.Once, database-per-tenant, tenant isolation, integration
+  TestMain, sync.Once, schema-per-tenant, tenant isolation, integration
   test, container, migration.
 ---
 
@@ -19,7 +19,7 @@ patterns for reproducible, isolated integration tests.
 ## When to Activate
 - When writing integration tests that need a real database
 - When testing NATS JetStream pub/sub or request-reply
-- When verifying database-per-tenant isolation
+- When verifying schema-per-tenant isolation
 - When setting up TestMain for shared containers
 - Used by: test-generator, code-generator, simulated-qa-engineer
 
@@ -159,7 +159,7 @@ func setupTenantDB(t *testing.T, container *postgres.PostgresContainer, tenantID
 }
 ```
 
-## Database-Per-Tenant Isolation Verification
+## Schema-Per-Tenant Isolation Verification
 
 ```go
 func TestUserRepository_DatabaseIsolation(t *testing.T) {
@@ -260,6 +260,6 @@ func TestServiceIntegration(t *testing.T) {
 1. **Starting a new container per test** -- Containers take seconds to start. Use `TestMain` or `sync.Once` to share across tests in the same package.
 2. **Not waiting for readiness** -- Always use `WaitingFor` strategies. Connecting before the container is ready causes flaky tests.
 3. **Forgetting `t.Cleanup`** -- Leaked containers consume resources and cause port conflicts in CI.
-4. **Not provisioning separate databases per tenant in tests** -- In the database-per-tenant model, each tenant needs its own test database. Using a shared database for all tenants does not reflect production isolation and may miss cross-tenant bugs.
+4. **Not provisioning separate databases per tenant in tests** -- In the schema-per-tenant model, each tenant needs its own test database. Using a shared database for all tenants does not reflect production isolation and may miss cross-tenant bugs.
 5. **Using hardcoded ports** -- Always use random ports (`-1` for NATS, dynamic mapping for containers) to avoid conflicts in parallel CI runs.
 6. **Using Docker containers for NATS in unit/integration tests** -- Use the embedded NATS server (`nats-server/v2/server`) for fast, in-process NATS testing. Docker is not needed for NATS tests.

@@ -92,7 +92,7 @@ For EACH test failure, create a defect entry with the following schema:
 - **Functional**: Business logic failures, incorrect computations, wrong behavior
 - **Performance**: Timeout failures, slow queries, memory leaks, resource exhaustion
 - **Security**: Auth bypass, injection vulnerability, tenant isolation breach, OWASP violation
-- **Data**: Schema mismatch, data corruption, migration failure, database-per-tenant isolation gap
+- **Data**: Schema mismatch, data corruption, migration failure, schema-per-tenant isolation gap
 - **Concurrency**: Race condition, deadlock, goroutine leak, channel misuse
 - **Integration**: Service-to-service contract violation, NATS event mismatch, API incompatibility
 

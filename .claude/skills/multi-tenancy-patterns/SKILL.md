@@ -1,11 +1,11 @@
 ---
 name: multi-tenancy-patterns
-description: Provides multi-tenancy implementation patterns across Go structs, database-per-tenant isolation, NATS JetStream subjects, and context propagation. Covers TenantID in Go types, database-per-tenant with connection routing, tenant segment in NATS subjects, JWT-to-DB tenant propagation chain, per-tenant feature toggles, and per-tenant rate limiting. Use when designing any data structure, query, event, or API that touches tenant-scoped data.
+description: Provides multi-tenancy implementation patterns across Go structs, schema-per-tenant isolation, NATS JetStream subjects, and context propagation. Covers TenantID in Go types, schema-per-tenant with AcquireForTenant routing, tenant segment in NATS subjects, JWT-to-DB tenant propagation chain, per-tenant feature toggles, and per-tenant rate limiting. Use when designing any data structure, query, event, or API that touches tenant-scoped data.
 ---
 
 # Multi-Tenancy Patterns
 
-Provides the canonical multi-tenancy implementation patterns, ensuring hard tenant isolation across Go microservices, PostgreSQL 16 with database-per-tenant, and NATS JetStream messaging. These patterns are generic and apply to any multi-tenant software platform (e.g., ITSM, e-commerce, fintech, healthcare, SaaS).
+Provides the canonical multi-tenancy implementation patterns, ensuring hard tenant isolation across Go microservices, PostgreSQL 18 with schema-per-tenant, and NATS JetStream messaging. These patterns are generic and apply to any multi-tenant software platform (e.g., ITSM, e-commerce, fintech, healthcare, SaaS).
 
 ## When to Activate
 - When designing Go structs that touch tenant-scoped data
@@ -63,7 +63,7 @@ type EntityRepository interface {
 
 The `ctx` parameter carries the tenant context (set upstream by middleware). The explicit `tenantID` parameter is used to route to the correct tenant database via the TenantRouter.
 
-## Database-Per-Tenant Isolation
+## Schema-Per-Tenant Isolation
 
 Every tenant gets its own PostgreSQL database. Tenant isolation is enforced at the database level -- there is no possibility of cross-tenant data leakage because each tenant's data lives in a physically separate database.
 
@@ -442,7 +442,7 @@ Why it is wrong: `TenantID` must be `uuid.UUID` for type safety and consistency.
 
 1. **Omitting TenantID from Go structs** -- Even though the database is per-tenant and tables do not have tenant_id columns, Go structs MUST still include TenantID. It is needed for connection routing, NATS subject construction, logging, and tracing. The TenantID is populated from context, not from the database.
 
-2. **Adding tenant_id columns to per-tenant database tables** -- In the database-per-tenant model, each database is single-tenant. Adding tenant_id columns is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing.
+2. **Adding tenant_id columns to per-tenant database tables** -- In the schema-per-tenant model, each database is single-tenant. Adding tenant_id columns is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing.
 
 3. **Forgetting tenant segment in NATS subjects** -- Every tenant-scoped NATS subject must follow `tenant.{tenant_id}.{service}.{entity}.{action}`. Omitting the tenant segment means all tenants' events flow on the same subject, breaking isolation and making per-tenant filtering impossible.
 

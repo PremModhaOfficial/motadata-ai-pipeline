@@ -77,10 +77,12 @@ Review all generated frontend code from a senior engineer's perspective:
 6. **Story-Level Completeness (Rule #16 — MANDATORY)**:
    - Read `docs/detailed-design/plan/story-design-map.json` to get the full story list
    - Read `docs/detailed-design/frontend/per-story/` for each story's expected frontend components
-   - For EACH story with frontend needs, verify its components/pages/forms EXIST in `src/frontend/src/`
+   - For EACH story with frontend needs, verify its components/pages/forms EXIST in `src/frontend/`
    - Report MISSING stories/components as HIGH findings — do NOT only review what exists
    - Cross-reference: "Story US-FND-07.1.02 expects LogoUploader component — NOT FOUND in src/"
    - This is the most important check: a page that works perfectly but misses 5 stories is NOT acceptable
+   - Check for stub/placeholder pages (under 30 lines with TODO comments) — these are NOT implemented
+   - Check API service files for URL/method alignment with `src/gateway/internal/adapters/http/routes.go`
 
 ## Skills
 - `/frontend-review-criteria` — Performance scoring, code quality checks, data layer checks

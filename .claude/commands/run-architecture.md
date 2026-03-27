@@ -103,7 +103,7 @@ Pass this constraint explicitly to EVERY agent in its task description. In Wave 
 1. Update manifest: set `wave2.status` to `"in-progress"`, all Wave 2 agents to `"in-progress"` with `started_at`
 2. Spawn order (contested domains): spawn `database-architect` first (owns entity schemas), then immediately spawn the other 3 in parallel. Instruct `api-designer` to check for `data-summary.md` before finalizing DTOs — if not yet available, write draft DTOs marked as `ASSUMPTION — pending database-architect confirmation`
 3. Pass the `run_id` and Event-Driven Gate constraints to ALL agents:
-   - `database-architect`: "Database Architecture" — design PostgreSQL schemas with database-per-tenant isolation, indexes, constraints. No cross-service direct DB calls — use NATS events for cross-service data needs
+   - `database-architect`: "Database Architecture" — design PostgreSQL schemas with schema-per-tenant isolation, indexes, constraints. No cross-service direct DB calls — use NATS events for cross-service data needs
    - `api-designer`: "API & Contract Design" — design NATS subjects, AsyncAPI 2.6 contracts for ALL inter-service communication, OpenAPI 3.1 for API Gateway external endpoints ONLY. No REST/HTTP between services
    - `infrastructure-architect`: "Infrastructure Architecture" — design NATS stream/consumer topology, AWS EKS layout, Kubernetes networking. No gRPC infrastructure
    - `pattern-advisor`: "Pattern Recommendations" — recommend event-driven patterns only for inter-service flows
@@ -162,7 +162,7 @@ Write the final architecture document to `docs/architecture/ARCHITECTURE.md` inc
 - System decomposition and service boundaries
 - API contracts and communication patterns (NATS-only inter-service, HTTP only at API Gateway)
 - Infrastructure topology (NATS JetStream streams/consumers, EKS, Kubernetes networking)
-- Data architecture (PostgreSQL schemas, database-per-tenant isolation, indexes)
+- Data architecture (PostgreSQL schemas, schema-per-tenant isolation, indexes)
 - Applied design patterns (event-driven patterns for all inter-service flows)
 - Security posture
 - Operational readiness

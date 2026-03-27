@@ -2,7 +2,7 @@
 # frontend-existence-check.sh — Verifies frontend is implemented when designs exist
 #
 # If detailed design phase produced frontend artifacts (docs/detailed-design/frontend/),
-# then the implementation phase MUST have produced frontend code (src/frontend/src/).
+# then the implementation phase MUST have produced frontend code (src/frontend/).
 # This prevents the pipeline from completing backend-only when frontend is in scope.
 #
 # PASS: Frontend code exists with real components and test files
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 DESIGN_DIR="docs/detailed-design/frontend"
-CODE_DIR="src/frontend/src"
+CODE_DIR="src/frontend"
 FAIL_COUNT=0
 
 echo "[frontend-existence] Checking frontend implementation completeness..."
@@ -27,7 +27,7 @@ echo "  Found ${DESIGN_FILES} frontend design files"
 
 # Check 2: Does frontend source code exist?
 if [ ! -d "$CODE_DIR" ]; then
-    echo "  FAIL: Frontend designs exist (${DESIGN_FILES} files) but src/frontend/src/ does NOT exist"
+    echo "  FAIL: Frontend designs exist (${DESIGN_FILES} files) but src/frontend/ does NOT exist"
     echo "        Implementation phase skipped frontend waves (1F, 2AF, 2B frontend)"
     exit 1
 fi

@@ -1,18 +1,18 @@
 ---
 name: cross-service-migration-coordination
 description: >
-  Cross-service migration coordination patterns for database-per-tenant
+  Cross-service migration coordination patterns for schema-per-tenant
   architecture where multiple services share a tenant database. Covers
   table name prefixing to avoid collisions, per-service migration tracking
   tables, outbox table namespacing, migration execution ordering, and
   conflict detection.
   Keywords: migration, outbox, table collision, schema_migrations,
-  database-per-tenant, golang-migrate, cross-service, namespace, prefix.
+  schema-per-tenant, golang-migrate, cross-service, namespace, prefix.
 ---
 
 # Cross-Service Migration Coordination
 
-In the database-per-tenant model, ALL services run migrations against the
+In the schema-per-tenant model, ALL services run migrations against the
 same tenant database. This creates collision risks that must be managed.
 
 ## When to Activate

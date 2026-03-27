@@ -10,7 +10,7 @@ description: >
   response envelope with error codes, cursor-based pagination DTOs, CloudEvents
   envelope for NATS JetStream messages, and XSS/HTML sanitization patterns.
   Produces implementation-ready Go struct definitions with validation tags and
-  mapping functions for PostgreSQL 16 backed services.
+  mapping functions for PostgreSQL 18 backed services.
 ---
 
 ## When to Activate

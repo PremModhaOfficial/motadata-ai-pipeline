@@ -32,7 +32,7 @@ Scan ALL design files for inter-service HTTP client imports or gRPC imports. **F
 Scan all .go files: package names (lowercase, single word), exported types (PascalCase), no stuttering, correct acronyms (ID not Id, HTTP not Http, URL not Url).
 
 ### CHECK 4: Multi-Tenancy Completeness
-Every data-bearing struct has TenantID, every service uses database-per-tenant isolation with tenant-aware connection routing, every NATS subject has tenant segment, every repository method accepts tenant context.
+Every data-bearing struct has TenantID, every service uses schema-per-tenant isolation with tenant-aware connection routing, every NATS subject has tenant segment, every repository method accepts tenant context.
 
 ### CHECK 5: Error Handling Consistency
 Every I/O function returns error, errors use project error types (not raw errors.New), errors are wrapped with context, no swallowed errors.
@@ -44,7 +44,7 @@ Build dependency graph from package imports, service-to-service calls, NATS even
 Every I/O method has `context.Context` as first parameter.
 
 ### CHECK 8: SQL Schema Completeness
-Every table: PRIMARY KEY, FK indexes, created_at/updated_at TIMESTAMPTZ, COMMENT ON TABLE/COLUMN. Database-per-tenant isolation verified (no tenant_id column needed — each tenant has its own database).
+Every table: PRIMARY KEY, FK indexes, created_at/updated_at TIMESTAMPTZ, COMMENT ON TABLE/COLUMN. Schema-per-tenant isolation verified (no tenant_id column needed — each tenant has its own database).
 
 ### CHECK 9: SDK Coverage
 Every cross-cutting concern (NATS, auth, logging, tenant, errors) has SDK coverage.

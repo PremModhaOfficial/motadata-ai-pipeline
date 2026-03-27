@@ -3,19 +3,15 @@
 #
 # Purpose:
 #   1. Wait for NATS to be healthy and JetStream-enabled
-#   2. Create KV buckets needed before services start
-#   3. Seed the dev tenant registry entry into KV_TENANT_CONNECTIONS
+#   2. Pre-create per-service event streams (avoids startup ordering issues)
+#   3. Create KV buckets needed before services start
+#   4. Seed the dev tenant registry entry into KV_TENANT_CONNECTIONS
 #
-# NOTE: Per-service JetStream streams (IDENTITY, ACCESS_CONTROL, etc.) are
-# NOT created here. Each service auto-creates its own stream on startup via
-# EnsureStream (idempotent). This script only creates shared KV buckets.
-#
-# Idempotent: safe to run multiple times — existing buckets/keys are skipped.
+# Idempotent: safe to run multiple times — existing streams/buckets/keys are skipped.
 
 set -euo pipefail
 
 NATS_URL="${NATS_URL:-nats://nats:4222}"
-# Dev tenant seeded into KV for local development
 DEV_TENANT_ID="${DEV_TENANT_ID:-00000000-0000-0000-0000-000000000099}"
 DEV_TENANT_DB_URL="${DEV_TENANT_DB_URL:-postgres://postgres:postgres@postgres:5432/motadata_tenant_dev?sslmode=disable}"
 
@@ -38,14 +34,12 @@ until nats server check connection --server="${NATS_URL}" >/dev/null 2>&1; do
 done
 log "NATS is reachable."
 
-# Verify JetStream is enabled by checking the account info endpoint
 log "Verifying JetStream is enabled..."
 MAX_WAIT=30
 ELAPSED=0
 until nats account info --server="${NATS_URL}" 2>/dev/null | grep -q "JetStream"; do
     if [ "${ELAPSED}" -ge "${MAX_WAIT}" ]; then
         log "ERROR: JetStream did not become available within ${MAX_WAIT}s"
-        log "Ensure NATS is started with the -js flag"
         exit 1
     fi
     sleep 2
@@ -54,10 +48,45 @@ done
 log "JetStream is enabled."
 
 # ---------------------------------------------------------------------------
-# 2. Create KV bucket: tenant-connections
-# Stores per-tenant DB connection strings. Used by all data-plane services
-# via TenantRouter to resolve the correct PostgreSQL database per request.
-# TTL=0 (no expiry) — entries are permanent until tenant is deprovisioned.
+# 2. Pre-create per-service event streams (WorkQueue retention)
+# Each service auto-creates its own stream on startup, but services that
+# subscribe to OTHER services' event streams will fail if the stream doesn't
+# exist yet. Pre-creating all streams here avoids startup ordering issues.
+#
+# Stream naming: DefaultStreamConfig("identity-service") → name="IDENTITY",
+#   subjects=["tenant.*.identity.*.event.>"]
+# ---------------------------------------------------------------------------
+log "Pre-creating per-service event streams..."
+
+create_stream() {
+    local name="$1"
+    local subjects="$2"
+    nats stream add "${name}" \
+        --server="${NATS_URL}" \
+        --subjects="${subjects}" \
+        --retention=work \
+        --storage=file \
+        --replicas=1 \
+        --discard=old \
+        --max-msgs=-1 \
+        --max-bytes=-1 \
+        --max-age=168h \
+        --max-msg-size=1048576 \
+        --dupe-window=2m \
+        --defaults \
+        2>/dev/null && log "  Created stream: ${name} [${subjects}]" \
+        || log "  Already exists: ${name} (skipped)"
+}
+
+create_stream "IDENTITY"       "tenant.*.identity.*.event.>"
+create_stream "AUTHORIZATION"  "tenant.*.authorization.*.event.>"
+create_stream "NOTIFICATION"   "tenant.*.notification.*.event.>"
+create_stream "INCIDENT"       "tenant.*.incident.*.event.>"
+create_stream "TENANT"         "tenant.*.tenant.*.event.>"
+create_stream "API_GATEWAY"    "tenant.*.api-gateway.*.event.>"
+
+# ---------------------------------------------------------------------------
+# 3. Create KV bucket: tenant-connections
 # ---------------------------------------------------------------------------
 log "Creating KV bucket: tenant-connections..."
 nats kv add tenant-connections \
@@ -77,9 +106,7 @@ nats kv put tenant-connections "${DEV_TENANT_ID}" "${DEV_TENANT_DB_URL}" \
     || log "  Update failed for ${DEV_TENANT_ID} (may already be set)"
 
 # ---------------------------------------------------------------------------
-# 3. Create KV bucket: permission-cache
-# Used by access-control-service for ABAC permission resolution caching.
-# TTL=2m matches the architecture decision (2-min cache TTL).
+# 4. Create KV bucket: permission-cache
 # ---------------------------------------------------------------------------
 log "Creating KV bucket: permission-cache..."
 nats kv add permission-cache \
@@ -92,9 +119,7 @@ nats kv add permission-cache \
     || log "  Already exists: permission-cache (skipped)"
 
 # ---------------------------------------------------------------------------
-# 4. Create KV bucket: branding-cache
-# Used by notification-service for tenant branding data (email templates).
-# TTL=10m matches architecture decision.
+# 5. Create KV bucket: branding-cache
 # ---------------------------------------------------------------------------
 log "Creating KV bucket: branding-cache..."
 nats kv add branding-cache \
@@ -107,12 +132,12 @@ nats kv add branding-cache \
     || log "  Already exists: branding-cache (skipped)"
 
 # ---------------------------------------------------------------------------
-# 5. Log existing streams for debugging (informational only)
+# 6. Summary
 # ---------------------------------------------------------------------------
-log "Existing JetStream streams (auto-created by services on startup):"
+log "Existing JetStream streams:"
 nats stream ls --server="${NATS_URL}" 2>/dev/null | sed 's/^/  /' || true
 
-log "NATS KV buckets created:"
+log "NATS KV buckets:"
 nats kv ls --server="${NATS_URL}" 2>/dev/null | sed 's/^/  /' || true
 
 log "nats-seed completed successfully."

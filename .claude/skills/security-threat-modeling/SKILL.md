@@ -8,7 +8,7 @@ description: >
   scoring methodology (likelihood x impact), mitigation patterns for each
   threat type, auth and authz threat patterns specific to AWS Cognito plus
   OPA policy engine, NATS JetStream message security threats, multi-tenant
-  data isolation threats for database-per-tenant and connection routing,
+  data isolation threats for schema-per-tenant and connection routing,
   and produces actionable threat reports. Keywords: STRIDE, threat
   modeling, security, Cognito, OPA, NATS, multi-tenant, database isolation,
   JWT, spoofing, tampering, microservice.
@@ -43,7 +43,7 @@ Can an attacker modify data in transit or at rest?
 |----------|--------|------------|
 | Client to API | Modified request body | TLS 1.3 at ALB; request signing for critical operations |
 | NATS messages | Altered event payload | NATS TLS; Kubernetes NetworkPolicy restricting pod traffic; event schema validation on consume |
-| PostgreSQL | Direct DB modification bypassing app | Restrict DB users to app-level credentials; audit logging; database-per-tenant isolation |
+| PostgreSQL | Direct DB modification bypassing app | Restrict DB users to app-level credentials; audit logging; schema-per-tenant isolation |
 | S3 objects | Modified uploaded files | S3 Object Lock; content hash verification; SSE-KMS encryption |
 
 ### Repudiation (Accountability)
@@ -62,7 +62,7 @@ Can an attacker access data they should not see?
 
 | Boundary | Threat | Mitigation |
 |----------|--------|------------|
-| Cross-tenant | Tenant A reads Tenant B data | Database-per-tenant isolation; tenant-aware connection routing; integration tests |
+| Cross-tenant | Tenant A reads Tenant B data | Schema-per-tenant isolation; tenant-aware connection routing; integration tests |
 | Error responses | Stack traces leak internals | Return only error codes + safe messages; log full errors server-side |
 | NATS subjects | Consumer subscribes to another tenant's events | Subject-based authorization; tenant ID in subject hierarchy prevents wildcard abuse |
 | Logs | PII in log output | Structured logging with PII redaction; no raw request body logging |
@@ -325,7 +325,7 @@ Layer 3: Database-level isolation (separate database per tenant)
 Layer 4: Database user per service (schema-level GRANT)
 ```
 
-### Database-Per-Tenant Isolation Pattern
+### Schema-Per-Tenant Isolation Pattern
 
 ```go
 // GOOD: Route to tenant-specific database via TenantRouter
@@ -372,7 +372,7 @@ func (r *EntityRepo) FindByID(ctx context.Context, tenantID uuid.UUID, id string
 | 1 | Spoofing | Forged JWT to create orders as another user | M | H | 6 | Cognito JWKS validation; API Gateway JWT filter | Mitigated |
 | 2 | Tampering | Modified order total in transit | L | M | 2 | TLS 1.3; request validation | Mitigated |
 | 3 | Repudiation | Operator denies cancelling an order | M | M | 4 | Audit log with user_id, action, timestamp | Mitigated |
-| 4 | Info Disc. | Tenant A reads Tenant B orders via IDOR | H | H | 9 | database-per-tenant isolation; connection routing; integration tests | Mitigated |
+| 4 | Info Disc. | Tenant A reads Tenant B orders via IDOR | H | H | 9 | schema-per-tenant isolation; connection routing; integration tests | Mitigated |
 | 5 | DoS | Flood of order creation requests | H | M | 6 | WAF + per-tenant rate limit (100 req/min) | Mitigated |
 | 6 | EoP | User promotes self to admin | M | H | 6 | OPA policy; role changes need admin JWT | Mitigated |
 ```
@@ -426,7 +426,7 @@ threats:
     likelihood: 2
     impact: 3
     severity: 6  # High
-    mitigation: Database-per-tenant isolation; tenant-aware connection routing; integration tests
+    mitigation: Schema-per-tenant isolation; tenant-aware connection routing; integration tests
     control: TenantRouter connection routing + database-level isolation
     status: mitigated
     test: TestCrossTenantIsolation
@@ -471,6 +471,6 @@ threats:
    others. Apply STRIDE to every service boundary, including internal
    ones within the cluster.
 
-7. **Using a shared database pool for tenant data.** In the database-per-tenant
+7. **Using a shared database pool for tenant data.** In the schema-per-tenant
    model, every tenant query must go through the TenantRouter to reach the
    correct database. Using a shared pool bypasses tenant isolation entirely.

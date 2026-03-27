@@ -75,7 +75,7 @@ Define per test level:
 
 **Integration Tests:**
 - Entry: Unit tests pass, testcontainers infrastructure available
-- Exit: All repository operations verified against real DB, database-per-tenant isolation confirmed, NATS pub/sub verified
+- Exit: All repository operations verified against real DB, schema-per-tenant isolation confirmed, NATS pub/sub verified
 
 **E2E Tests:**
 - Entry: All services deployable, integration tests pass

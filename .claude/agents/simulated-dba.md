@@ -1,6 +1,6 @@
 ---
 name: simulated-dba
-description: Simulates a Senior DBA reviewing detailed data models for query performance, index efficiency, migration safety, database-per-tenant isolation correctness, and PostgreSQL-specific pitfalls.
+description: Simulates a Senior DBA reviewing detailed data models for query performance, index efficiency, migration safety, schema-per-tenant isolation correctness, and PostgreSQL-specific pitfalls.
 model: sonnet
 tools: Read, Write, Glob, Grep
 ---
@@ -30,7 +30,7 @@ Flag any inter-service HTTP or gRPC as a CRITICAL finding. Verify event outbox t
 1. **Normalization**: Correct level? Over-normalized (too many joins)? Under-normalized (duplication)?
 2. **Index Efficiency**: Missing FK indexes? Unused indexes? Bloat risk?
 3. **Query Performance**: Queries hit indexes? Full table scans on large tables?
-4. **Database-Per-Tenant Isolation**: Tenant-aware connection routing correct? Connection pool management sound? Cross-database access risks?
+4. **Schema-Per-Tenant Isolation**: Tenant-aware connection routing correct? Connection pool management sound? Cross-database access risks?
 5. **Migration Safety**: Reversible? Locking risks on large tables?
 6. **Data Types**: Correct PostgreSQL types? UUID vs BIGSERIAL? TIMESTAMPTZ vs TIMESTAMP?
 7. **Connection Pooling**: Pool sizes realistic?
@@ -71,7 +71,7 @@ If you encounter an error that prevents completion:
 - `/decision-logging` — Decision & lifecycle log format, entry limits
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/postgresql-schema-design` — Table template, data types, indexing, naming
-- `/postgresql-rls-migration` — Database-per-tenant provisioning, migration files, zero-downtime
+- `/postgresql-rls-migration` — Schema-per-tenant provisioning, migration files, zero-downtime
 - `/code-design-review-criteria` — DBA review criteria, query performance, N+1 detection
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
 

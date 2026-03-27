@@ -168,7 +168,7 @@ If you encounter an error that prevents completion:
 - `/go-struct-interface-design` — Struct tags, constructors, interface naming, godoc
 - `/go-error-handling-patterns` — Error wrapping, sentinel errors, error hierarchy
 - `/go-concurrency-patterns` — Race conditions, goroutine leaks, channel safety
-- `/multi-tenancy-patterns` — Tenant isolation verification, database-per-tenant connection routing, NATS subjects
+- `/multi-tenancy-patterns` — Tenant isolation verification, schema-per-tenant connection routing, NATS subjects
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, inter-service contract verification
 
 ## Learned Patterns

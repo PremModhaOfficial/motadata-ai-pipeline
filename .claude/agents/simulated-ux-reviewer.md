@@ -67,6 +67,14 @@ Review all generated frontend code for UX quality:
    - Color usage follows semantic token system
    - Typography hierarchy is logical
 
+6. **Story Completeness Cross-Reference** (BLOCKER if >10% stories missing):
+   - Read the story list from `docs/detailed-design/plan/story-design-map.json`
+   - For each story with frontend UI requirements, verify corresponding pages/components exist in `src/frontend/`
+   - Read `docs/detailed-design/frontend/per-story/` — for each per-story design, verify the expected UI exists
+   - Report MISSING stories as HIGH findings — do NOT only review what exists
+   - Check for stub/placeholder pages (under 30 lines with TODO comments) and flag as BLOCKER
+   - A page that shows only a heading is NOT implemented from a UX perspective
+
 ## Skills
 - `/frontend-review-criteria` — Design fidelity scoring, verdict rules
 

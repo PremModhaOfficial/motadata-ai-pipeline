@@ -6,7 +6,7 @@ description: >
   aggregate roots, decisions between shared kernel and anti-corruption
   layer boundaries, production of context maps, and provides a service
   boundary decision framework. Targets Go 1.26+ microservices on AWS EKS
-  with PostgreSQL 16 and NATS JetStream.
+  with PostgreSQL 18 and NATS JetStream.
   Keywords: DDD, bounded context, aggregate root, context mapping,
   domain events, ubiquitous language, anti-corruption layer, shared
   kernel, service decomposition, multi-tenant.

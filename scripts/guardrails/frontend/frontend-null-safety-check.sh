@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-FRONTEND_DIR="${1:-src/frontend/src}"
+FRONTEND_DIR="${1:-src/frontend}"
 FAIL_COUNT=0
 WARN_COUNT=0
 

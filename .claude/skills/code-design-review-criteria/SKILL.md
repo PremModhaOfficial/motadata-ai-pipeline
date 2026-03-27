@@ -6,13 +6,13 @@ description: >
   (error wrapping with %w, context.Context first param, no init(), no global
   mutable state, interface naming), testability review (dependency injection,
   interface boundaries, table-driven tests), DBA review criteria (query
-  performance, N+1 detection, index coverage, database-per-tenant isolation
+  performance, N+1 detection, index coverage, schema-per-tenant isolation
   verification), security review (OWASP Top 10 for Go, SQL injection
   prevention, XSS, secret handling), complexity assessment (cyclomatic
   complexity, function length, nesting depth), and QA review (test coverage
   targets, edge cases, error paths, boundary conditions). Produces structured
-  review findings for Go 1.26+ services with PostgreSQL 16
-  database-per-tenant isolation.
+  review findings for Go 1.26+ services with PostgreSQL 18
+  schema-per-tenant isolation.
 ---
 
 # Code & Design Review Criteria
@@ -167,7 +167,7 @@ dba_checklist:
   - id: DBA-002
     check: "Per-tenant database tables do NOT contain tenant_id columns"
     severity: CONCERN
-    detail: "Database-per-tenant isolation means each DB is single-tenant; tenant_id columns are redundant"
+    detail: "Schema-per-tenant isolation means each DB is single-tenant; tenant_id columns are redundant"
   - id: DBA-003
     check: "No N+1 query patterns in repository methods"
     severity: BLOCKER
@@ -224,7 +224,7 @@ func (r *Repo) ListWithOwners(ctx context.Context, tenantID uuid.UUID) ([]Entity
 }
 ```
 
-### Database-Per-Tenant Isolation Pattern
+### Schema-Per-Tenant Isolation Pattern
 
 ```go
 // Every repository that accesses tenant data MUST obtain the pool
