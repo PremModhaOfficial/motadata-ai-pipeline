@@ -398,6 +398,213 @@ Wave 6 (Resolution — UNBOUNDED iterations per CLAUDE.md Rule #14):
         - Both stacks have passing tests covering the story's AC
 ```
 
+### Frontend Event-Driven Data Architecture (LOCKED)
+
+The frontend follows an event-driven architecture aligned with the backend's NATS JetStream messaging. Data flows through four distinct layers, each with a clear responsibility. **All frontend agents MUST follow this architecture.**
+
+#### Core Services (MUST be built in Wave 1F / Wave 2AF)
+
+These three services form the data layer foundation. They live in `src/frontend/services/`:
+
+| Service | Responsibility | Built By |
+|---|---|---|
+| `DuckDBManager` | DuckDB WASM initialization, table creation/migration, query execution, batch inserts, schema versioning | state-architect (design), frontend-scaffolder (implementation) |
+| `WebSocketManager` | Connection lifecycle, reconnect with exponential backoff, auth token injection, heartbeat ping/pong, event routing to handlers | websocket-handler |
+| `SyncManager` | Bridges WebSocket events to DuckDB updates. Version tracking per table, conflict resolution (server wins), offline event queue, full re-sync trigger when version gap detected | state-architect + websocket-handler |
+
+#### Listing Page Lifecycle (Core Pattern — ALL listing pages MUST follow)
+
+```text
+Step 1: Component Mounts
+  │
+  ├── Check DuckDB: table exists AND sync_metadata.last_sync < 5 min?
+  │     YES → Read from DuckDB directly (instant render, zero network)
+  │     NO  → Step 2
+  │
+Step 2: Initial Fetch
+  │  GET /api/v1/{resource}?full=true
+  │  Response: { data: [...], version: "v42", timestamp: "..." }
+  │
+  ├── INSERT INTO DuckDB {resource}_list (full dataset, batch insert)
+  ├── UPDATE sync_metadata SET last_sync = now(), version = "v42"
+  └── Render from DuckDB
+  │
+Step 3: WebSocket Subscription (automatic on mount)
+  │  Subscribe: "tenant.{tid}.{resource}.created"
+  │              "tenant.{tid}.{resource}.updated"
+  │              "tenant.{tid}.{resource}.deleted"
+  │
+Step 4: Diff Event Arrives
+  │  { event: "user.updated", payload: { id: "u123", name: "New" }, version: "v43" }
+  │
+  ├── Version check: v43 > v42? → Apply
+  ├── DuckDB: UPDATE {resource}_list SET name = 'New' WHERE id = 'u123'
+  ├── Notify subscribed React components → re-render
+  └── UPDATE sync_metadata SET version = "v43"
+  │
+Step 5: Client-Side Sort/Filter/Search (NO API call)
+  │  DuckDB: SELECT * FROM users_list WHERE status = 'active' ORDER BY name
+  └── Instant result from local DB
+```
+
+#### WebSocket Event Format
+
+All WebSocket messages from the backend follow this structure:
+
+```json
+{
+  "event": "user.updated",
+  "tenant_id": "t-123",
+  "version": 43,
+  "timestamp": "2026-03-11T10:00:00Z",
+  "payload": { "id": "u-456", "name": "Updated Name", "status": "active" },
+  "diff": { "name": { "old": "Old Name", "new": "Updated Name" } }
+}
+```
+
+Event types per resource: `{resource}.created`, `{resource}.updated`, `{resource}.deleted`.
+
+#### Agent Decision Tree for Data Storage
+
+When a story requires data display, agents use this decision tree:
+
+```text
+Story has data display?
+  │
+  ├── Listing page? (table, grid, list — 50+ records possible)
+  │     → DuckDB pattern (initial fetch → store → WebSocket diffs → client-side queries)
+  │     → TanStack Query ONLY for the initial fetch call
+  │
+  ├── Detail page? (single record view/edit)
+  │     → TanStack Query (simple GET with cache, mutation for updates)
+  │     → WebSocket for live field updates (optional, per story requirement)
+  │
+  ├── Form submission? (create/update/delete)
+  │     → TanStack Query mutation (POST/PUT/DELETE)
+  │     → On success: update DuckDB locally if listing table exists
+  │     → WebSocket event confirms to other tabs/users
+  │
+  └── Dashboard / analytics? (charts, counts, aggregations)
+        → DuckDB (SQL aggregation queries client-side)
+        → Example: SELECT count(*), status FROM incidents GROUP BY status
+```
+
+#### Offline and Reconnection Behavior
+
+| Scenario | Behavior |
+|---|---|
+| WebSocket disconnects | SyncManager queues UI writes. WebSocketManager reconnects with exponential backoff (1s, 2s, 4s, 8s, max 30s). On reconnect, SyncManager checks version gap |
+| Version gap detected (missed events) | SyncManager triggers full re-fetch for affected tables. Replaces DuckDB data. Resets version |
+| Browser tab hidden (visibility API) | WebSocket stays connected but skips UI re-renders. On tab visible, batch-apply pending DuckDB changes |
+| Browser offline (navigator.onLine) | WebSocketManager pauses reconnect attempts. On online event, reconnect immediately |
+
+### Frontend Performance Standards (3-Tier Model — LOCKED)
+
+Performance metrics are enforced at three levels. Each tier has different enforcement mechanisms.
+
+#### Tier 1 — Code-Time Enforceable (Agents MUST guarantee)
+
+These patterns are enforced during code generation. `frontend-code-reviewer` will BLOCK code that violates them.
+
+| Pattern | Enforcement | Agent Responsible |
+|---|---|---|
+| axe-core 0 critical/serious violations | a11y-auditor runs axe checks | a11y-auditor |
+| Memory leak prevention (useEffect cleanup, event listener removal, subscription teardown) | Code review check | frontend-code-reviewer |
+| DuckDB queries use indexed columns and parameterized filters | Skill pattern compliance | state-architect |
+| Every route uses `React.lazy()` + `Suspense` for code splitting | Page structure check | page-generator |
+| Every async component has `Skeleton` loading state (CLS prevention) | Component structure check | component-generator |
+| TanStack Query hooks set explicit `staleTime` and `gcTime` | Hook generation check | api-hook-generator |
+| Named imports only, never `import *` (tree-shaking) | Code review check | frontend-code-reviewer |
+| Lists with 50+ items MUST use virtualization (`@tanstack/react-virtual`) | Component pattern check | page-generator |
+| Search/filter inputs use 300ms debounce | Form pattern check | form-generator |
+| WebSocket subscriptions cleaned up on component unmount | Code review check | websocket-handler |
+| No inline object/array creation in JSX props (re-render prevention) | Code review check | frontend-code-reviewer |
+| `useMemo`/`useCallback` for expensive computations and callback props | Code review check | frontend-code-reviewer |
+
+#### Tier 2 — Build-Time Measurable (CI Pipeline Gates)
+
+| Metric | WARNING | BLOCKER | Tool |
+|---|---|---|---|
+| Initial JS bundle (gzipped) | > 200KB | > 300KB | `vite build` + `rollup-plugin-visualizer` |
+| Per-route chunk (gzipped) | > 50KB | > 100KB | Vite build output analysis |
+| CSS bundle (gzipped) | > 50KB | > 80KB | Build output |
+| Lighthouse Performance score | < 90 | < 80 | `@lhci/cli` in GitHub Actions |
+| Lighthouse Accessibility score | < 95 | < 90 | `@lhci/cli` in GitHub Actions |
+| Unused dependencies | Any found | — | `depcheck` in CI |
+| TypeScript strict mode errors | — | Any error | `tsc --noEmit` |
+
+#### Tier 3 — Runtime Measurable (E2E Performance Tests)
+
+| Metric | Good | Needs Work | Poor |
+|---|---|---|---|
+| LCP (Largest Contentful Paint) | < 2.5s | 2.5–4s | > 4s |
+| INP (Interaction to Next Paint) | < 200ms | 200–500ms | > 500ms |
+| CLS (Cumulative Layout Shift) | < 0.1 | 0.1–0.25 | > 0.25 |
+| DuckDB query (10K rows filter/sort) | < 50ms | 50–200ms | > 200ms |
+| WebSocket event processing | < 10ms | 10–50ms | > 50ms |
+| Component render (React Profiler) | < 16ms | 16–50ms | > 50ms |
+| Memory after 10 page navigations | < 100MB | 100–150MB | > 150MB |
+
+### Frontend Dependency Decision Rule (LOCKED)
+
+```text
+Step 1: Can a built-in browser API handle it?
+  (Intl.DateTimeFormat, fetch, WebSocket, IntersectionObserver, etc.)
+  YES → Use built-in. No dependency added.
+  NO  → Step 2
+
+Step 2: Can existing library components be composed to solve it?
+  YES → Compose. No dependency added.
+  NO  → Step 3
+
+Step 3: A third-party dependency is needed. Check ALL of:
+  ✅ License is MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, or 0BSD
+  ✅ Bundle size < 50KB gzipped
+  ✅ Actively maintained (commit within last 6 months)
+  ✅ No known security vulnerabilities (npm audit)
+
+  ALL PASS → Add dependency. Log in decision-log.jsonl.
+  ANY FAIL → HALT. Request approval before adding.
+
+Step 4: Will this dependency be used across 3+ features?
+  YES → Create a skill to standardize usage.
+  NO  → No skill needed.
+```
+
+### Missing Component Decision Rule (LOCKED)
+
+```text
+Component needed but NOT in motadata-react-library?
+  │
+  ├── Can compose from existing library components?
+  │     YES → Compose. No new component.
+  │
+  ├── Project-specific component needed?
+  │     YES → Create in src/frontend/components/common/
+  │             Use Radix UI primitives + Tailwind + CVA
+  │             Follow library patterns (forwardRef, displayName, cn())
+  │             LOG to docs/implementation/missing-components-log.md
+  │
+  └── Core design system primitive needed?
+        YES → Create in src/frontend/components/common/ (same as above)
+               LOG to docs/implementation/missing-components-log.md
+```
+
+### Library Component Patterns (ALL frontend agents MUST follow)
+
+These patterns mirror the `motadata-react-library` conventions. Project-level components MUST follow them:
+
+1. **CVA for all styling** — Use `cva()` with variants, not inline conditional classes
+2. **forwardRef + displayName** — All components must forward refs and set displayName
+3. **Sub-component pattern** — Complex components export composable parts (Dialog, Sheet, etc.)
+4. **Controlled + Uncontrolled** — Support both via `value`/`defaultValue`
+5. **Polymorphic `as` prop** — Layout components (Flex, Grid, Stack) render as custom elements
+6. **`cn()` for class merging** — Never raw string concatenation for classes
+7. **Semantic color tokens** — Never hardcoded hex/hsl, always CSS variables
+8. **`mdt-` prefix** — All Tailwind utilities use the library's prefix
+9. **Size variants** — `'xs' | 'sm' | 'md' | 'lg' | 'xl'` standard across components
+10. **Intent variants** — `'primary' | 'secondary' | 'destructive' | 'success' | 'warning' | 'info'`
+
 ### Implementation Skills
 
 #### Backend Skills

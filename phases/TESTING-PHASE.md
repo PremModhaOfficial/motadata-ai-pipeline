@@ -167,6 +167,31 @@ Wave 6 (Resolution — MANDATORY post-iteration review per CLAUDE.md Rule #13):
   6.7: If iteration >= max → log unresolved items, write report
 ```
 
+### Frontend Performance Test Thresholds (Testing agents MUST verify these)
+
+These thresholds are from the 3-tier performance model defined in [IMPLEMENTATION-PHASE.md](IMPLEMENTATION-PHASE.md). Testing agents verify them:
+
+#### Build-Time Metrics (CI Gates — `frontend-test-generator` + `a11y-auditor` verify)
+
+| Metric | WARNING | BLOCKER | Tool |
+|---|---|---|---|
+| Initial JS bundle (gzipped) | > 200KB | > 300KB | `vite build` analysis |
+| Per-route chunk (gzipped) | > 50KB | > 100KB | Vite build output |
+| Lighthouse Performance score | < 90 | < 80 | `@lhci/cli` |
+| Lighthouse Accessibility score | < 95 | < 90 | `@lhci/cli` |
+
+#### Runtime Metrics (E2E Performance Tests — `frontend-test-generator` writes these)
+
+| Metric | Good | Needs Work | Poor |
+|---|---|---|---|
+| LCP (Largest Contentful Paint) | < 2.5s | 2.5–4s | > 4s |
+| INP (Interaction to Next Paint) | < 200ms | 200–500ms | > 500ms |
+| CLS (Cumulative Layout Shift) | < 0.1 | 0.1–0.25 | > 0.25 |
+| DuckDB query (10K rows) | < 50ms | 50–200ms | > 200ms |
+| WebSocket event processing | < 10ms | 10–50ms | > 50ms |
+| Memory after 10 navigations | < 100MB | 100–150MB | > 150MB |
+| Memory leak (heap growth after GC) | 0 growth | < 5MB growth | > 5MB growth |
+
 ### Testing Skills
 
 #### Backend Skills
