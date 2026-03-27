@@ -117,8 +117,9 @@ For EACH microservice identified in the service map, generate:
 - Use `pkg/database.PoolManager` (shared pool per app-database — NOT per-tenant pools)
 - Every query acquires a connection via `AcquireForTenant(ctx, tenantID)` then `defer conn.Release()`
 - **FindByID/GetByID**: May scan into domain structs (single-row OLTP lookup). Must filter `WHERE is_deleted = false`
-- **List() methods**: MUST accept `querybuilder.QueryStruct`, call `EnforcePagination()` + `Compile()`, execute SQL, `scanToMaps()`, resolve cross-joins, then return `([]byte, error)` via `encoding.EncodeColumnar()`. NEVER return `([]*domain.X, int, error)`
-- **Analytics() methods**: Same as List but call `SET force_duckdb_execution = true` on the acquired connection before executing. Route when `compiled.IsAnalytics == true`
+- **List() methods**: MUST accept `querybuilder.QueryStruct`, call `EnforcePagination()` + `Compile()`, execute SQL, `scanToMaps()`, resolve cross-joins, then return `([]byte, error)` via `encoding.EncodeColumnar()`. NEVER return `([]*domain.X, int, error)`. **Mandatory pagination**: Every list query MUST go through `EnforcePagination()` which applies default LIMIT 100 (max 1000) and default ORDER BY `created_at DESC`. NEVER write a List/query method without a LIMIT clause — unbounded `SELECT *` is FORBIDDEN
+- **Analytics() methods**: Same as List but call `SET force_duckdb_execution = true` on the acquired connection before executing. Route when `compiled.IsAnalytics == true`. Analytics queries also enforce pagination (default LIMIT 100)
+- **NO unbounded queries**: Every query that returns multiple rows MUST have a LIMIT. List methods without pagination parameters (e.g., `List(ctx) ([]*X, error)`) are FORBIDDEN. Always use QueryStruct with `EnforcePagination()`, or at minimum accept `limit int` and enforce a cap
 - **Cross-entity resolution**: After primary query, use `crossjoin.ResolveCrossJoins()` with bounded worker pool for any `compiled.CrossJoins`. NO SQL JOINs across entities
 - **Create**: Insert with parameterized SQL. No FK constraints in schema
 - **Update**: Optimistic locking with `WHERE version = $N AND is_deleted = false` + check `RowsAffected() == 0` → return `ErrOptimisticLockConflict`

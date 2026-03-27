@@ -85,7 +85,8 @@ For every external dependency, define a Go interface:
 - No core NATS interfaces (`nc.Publish`, `nc.Subscribe`, `nc.Request`) — JetStream only
 - **List methods**: MUST return `([]byte, error)` — MsgPack columnar encoded bytes via `EncodeColumnar()`, NOT typed struct slices
 - **Analytics methods**: MUST return `([]byte, error)` — DuckDB-routed MsgPack columnar bytes
-- **List/Analytics interfaces**: MUST accept `querybuilder.QueryStruct` as input parameter for dynamic filtering/pagination
+- **List/Analytics interfaces**: MUST accept `querybuilder.QueryStruct` as input parameter for dynamic filtering/pagination. `EnforcePagination()` guarantees LIMIT (default 100, max 1000) — unbounded result sets are FORBIDDEN
+- **NO unbounded list methods**: NEVER design `List(ctx) ([]*X, error)` without pagination. Every multi-row query interface MUST accept `QueryStruct` (preferred) or at minimum `(offset, limit int)` with an enforced max cap. Returning an entire table is a BLOCKER
 - Repository structs MUST hold `crossjoin.EntityResolver` for cross-entity resolution via bounded worker pool
 - No SQL JOINs across entities in any interface design — cross-entity data resolved at app layer
 

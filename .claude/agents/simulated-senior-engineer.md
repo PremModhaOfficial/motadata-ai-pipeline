@@ -48,6 +48,7 @@ Read ALL files in:
     - `scanToMaps()` used for row→map conversion before MsgPack encoding
     - Optimistic locking: every UPDATE checks `version` + `RowsAffected()`
     - Soft delete only: no `DELETE FROM` in any repository
+    - **Mandatory pagination**: No unbounded queries — every List/query method must have LIMIT via `EnforcePagination()` (default 100, max 1000). Flag any `List(ctx)` with no pagination params as BLOCKER
 
 ## Review Methodology
 1. Start with `go.mod` to understand module structure and dependencies

@@ -91,6 +91,7 @@ You are **READ-ONLY** — you NEVER modify:
 - **HIGH**: Missing `EnforcePagination()` call before `Compile()`
 - **HIGH**: Analytics query not using acquired connection + `SET force_duckdb_execution = true`
 - **HIGH**: Missing `scanToMaps()` — List queries scanning into domain structs instead of `[]map[string]any`
+- **BLOCKER**: Unbounded list queries — `List(ctx)` with no pagination parameters returns entire table. Must accept `QueryStruct` with `EnforcePagination()` (default LIMIT 100, max 1000)
 - NATS subjects include tenant segment
 - No cross-tenant data leakage paths
 - Tenant context extracted and validated in middleware

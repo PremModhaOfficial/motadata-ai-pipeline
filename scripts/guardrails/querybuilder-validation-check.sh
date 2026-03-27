@@ -46,6 +46,38 @@ while IFS= read -r -d '' f; do
     fi
 done < <(find src \( -name "*_repo.go" -o -name "*_repository.go" \) -print0 2>/dev/null)
 
+# ===== UNBOUNDED LIST CHECK (No Pagination) =====
+echo ""
+echo "--- Unbounded List Check (Mandatory Pagination) ---"
+# Flag List methods that take only ctx (no pagination params) — returns entire table
+while IFS= read -r -d '' f; do
+    # Match: func (r *XRepo) List(ctx context.Context) — no offset/limit/QueryStruct param
+    if grep -qP 'func\s+\(.*\)\s+List\w*\(ctx\s+context\.Context\)\s+' "$f" 2>/dev/null; then
+        echo "BLOCKER: $f — List() has no pagination parameters (unbounded query returns entire table; must accept QueryStruct or limit)"
+        ISSUES=$((ISSUES + 1))
+        BLOCKERS=$((BLOCKERS + 1))
+    fi
+done < <(find src \( -name "*_repo.go" -o -name "*_repository.go" \) -print0 2>/dev/null)
+
+# Also flag queries in repo files that SELECT without any LIMIT
+while IFS= read -r -d '' f; do
+    # Count SELECT queries (multi-row) and LIMIT clauses
+    select_count=$(grep -cP '(?i)\bSELECT\b.*\bFROM\b' "$f" 2>/dev/null || true)
+    select_count=${select_count:-0}
+    limit_count=$(grep -ciP '\bLIMIT\b' "$f" 2>/dev/null || true)
+    limit_count=${limit_count:-0}
+    # Single-row lookups (QueryRow, LIMIT 1, EXISTS) are okay without pagination
+    queryrow_count=$(grep -c 'QueryRow\|LIMIT 1\|EXISTS(' "$f" 2>/dev/null || true)
+    queryrow_count=${queryrow_count:-0}
+    # Multi-row queries = total selects - single-row lookups
+    multirow=$((select_count - queryrow_count))
+    if [ "$multirow" -gt 0 ] && [ "$limit_count" -lt "$multirow" ]; then
+        missing=$((multirow - limit_count))
+        echo "WARN: $f has ~$missing multi-row SELECT(s) without LIMIT (all list queries must be paginated)"
+        ISSUES=$((ISSUES + 1))
+    fi
+done < <(find src \( -name "*_repo.go" -o -name "*_repository.go" \) -print0 2>/dev/null)
+
 # ===== MsgPack ENCODING CHECK =====
 echo ""
 echo "--- MsgPack Encoding Check ---"
