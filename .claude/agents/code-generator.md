@@ -297,6 +297,28 @@ Every service config MUST support `AUTH_MODE=dev`:
 
 **Why:** API Gateway refused to start without Cognito URL, blocking all local development.
 
+### LP-5: pg-* Skills Are Non-Negotiable — Read Before Generating Any Repository Code (CRITICAL)
+Before generating ANY PostgreSQL adapter/repository code, you MUST read and follow these skills:
+- `/pg-repository-crud` — AcquireForTenant, scanToMaps, optimistic lock, soft delete
+- `/pg-querybuilder-dsl` — QueryStruct DSL, EnforcePagination (default LIMIT 100, max 1000)
+- `/pg-result-encoding` — EncodeColumnar MsgPack, List/Analytics return `([]byte, error)`
+- `/pg-crossjoin-worker` — App-layer cross-join, no SQL JOINs
+- `/pg-analytics-duckdb` — Analytics() with force_duckdb_execution
+
+**Violations in prior run (run-3):**
+1. **All 28 repository files** returned typed struct slices `([]*domain.X, int, error)` instead of `([]byte, error)` MsgPack — zero used `EncodeColumnar()`
+2. **8 List() methods** had no pagination at all — `List(ctx)` returned entire tables unbounded
+3. **Zero repositories** used `QueryStruct` DSL — all used raw hardcoded SQL with `LIMIT $1 OFFSET $2`
+4. **Zero repositories** implemented `Analytics()` — DuckDB routing was dead code
+5. **Zero cross-join workers** — no `EntityResolver`, no `ResolveCrossJoins()`
+6. **Zero `scanToMaps()`** helpers — all repos scanned directly into domain structs
+7. **3 repositories** used SQL JOINs across entities (forbidden)
+8. **Migrations** had no `:schema` placeholder, no `CONCURRENTLY`, no `COMMENT ON`, no named constraints
+
+**Why this happened:** The pg-* skills existed but were never referenced in agent prompts. Agents defaulted to familiar ORM patterns. This LP ensures you read the skills before writing repo code.
+
+**How to apply:** Before writing `internal/adapters/postgres/`, invoke `/pg-repository-crud` and follow its patterns exactly. Every `List()` must go through QueryStruct→Compile→scanToMaps→EncodeColumnar pipeline.
+
 ### LP-4: No Unused Imports
 After generating code, verify no unused imports remain. The Go compiler rejects unused imports as errors, not warnings. If you refactor code that removes usage of an import, remove the import statement too.
 

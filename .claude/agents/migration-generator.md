@@ -234,6 +234,25 @@ If any table name you plan to create already exists, prefix it with the service 
 ### LP-4: DOWN Migration Table Names
 DOWN migrations must drop tables using the EXACT same name as the UP migration created them. If UP creates `identity_outbox_events`, DOWN must `DROP TABLE IF EXISTS identity_outbox_events CASCADE;`.
 
+### LP-5: pg-* Skills Are Non-Negotiable for All Migrations (CRITICAL)
+Before writing ANY migration file, you MUST read and follow these skills:
+- `/pg-schema-conventions` — Forbidden types (no VARCHAR, SERIAL, TIMESTAMP, ENUM, FK), mandatory columns, naming rules
+- `/pg-table-template` — Standard CREATE TABLE template, CONCURRENTLY indexing, partial indexes
+- `/pg-migrations` — `:schema` placeholder in ALL DDL, CONCURRENTLY outside transactions, COMMENT ON
+
+**Violations in prior run (run-3):**
+1. **All 16 migration files** used bare table names without `:schema` placeholder
+2. **All indexes** used `CREATE INDEX` without `CONCURRENTLY` — would lock tables during migration
+3. **Zero `COMMENT ON`** statements in any migration file
+4. **All PRIMARY KEYs** were unnamed inline (`UUID PRIMARY KEY`) instead of `CONSTRAINT pk_{table}`
+5. **Zero CHECK constraints** for enum-like TEXT columns (status, priority had no validation)
+6. **3 architecture schema files** used forbidden `VARCHAR` type
+7. The agent prompt itself (Section 3) previously instructed `FOREIGN KEY constraints with ON DELETE behavior` — directly contradicting CLAUDE.md
+
+**Why this happened:** The agent prompt referenced deprecated skills (`postgresql-schema-design`, `postgresql-rls-migration`) that described database-per-tenant and allowed FK constraints. The correct `pg-*` skills were never wired in.
+
+**How to apply:** For every `CREATE TABLE`, use the template from `/pg-table-template`. For every index, use `CREATE INDEX CONCURRENTLY ... WHERE is_deleted = false`. For every table, add `COMMENT ON TABLE` and `COMMENT ON COLUMN` for reference columns.
+
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
 - A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)

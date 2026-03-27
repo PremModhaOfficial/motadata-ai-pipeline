@@ -176,6 +176,17 @@ If you encounter an error that prevents completion:
 
 ## Learned Patterns
 
+### LP-1: Repository Interfaces Must Enforce the pg-* Data Pipeline (CRITICAL)
+When designing repository port interfaces, you MUST follow the pg-* skill patterns:
+- `List(ctx, tenantSchema string, qs querybuilder.QueryStruct) ([]byte, error)` — accepts QueryStruct, returns MsgPack bytes
+- `Analytics(ctx, tenantSchema string, qs querybuilder.QueryStruct) ([]byte, error)` — same but for DuckDB-routed aggregations
+- `FindByID(ctx, tenantSchema string, id uuid.UUID) (*model.X, error)` — single-row may return domain struct
+- NEVER design `List(ctx) ([]*domain.X, error)` — unbounded, no pagination, wrong return type
+
+**Violations in prior run (run-3):** All repository interfaces were designed as `List(ctx, offset, limit int) ([]*domain.X, int, error)` — traditional ORM style. 8 List methods had no pagination params at all. This cascaded into all implementations being built wrong (no QueryStruct, no MsgPack, no cross-join workers).
+
+**Why this happened:** The interface designs were the root cause — once interfaces return typed slices, implementations have no choice but to scan into structs. The fix starts here: design the interface to return `([]byte, error)` and accept `QueryStruct`.
+
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
 - A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)

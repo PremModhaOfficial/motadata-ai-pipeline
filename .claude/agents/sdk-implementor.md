@@ -207,6 +207,17 @@ After generating or modifying `go.mod`, run `go mod tidy` to generate `go.sum`. 
 
 **Why:** Missing go.sum blocked all Docker image builds.
 
+### LP-5: pg-* Skills Are Non-Negotiable for Database SDK Packages (CRITICAL)
+When implementing `src/pkg/database/`, `src/pkg/querybuilder/`, `src/pkg/msgpack/`, and `src/pkg/crossjoin/`, you MUST read and follow the corresponding pg-* skills exactly:
+- `/pg-repository-crud` → `pkg/database/` (PoolManager, AcquireForTenant, WithTransaction, scanToMaps)
+- `/pg-querybuilder-dsl` → `pkg/querybuilder/` (QueryStruct types, Compile, EnforcePagination with default LIMIT 100 max 1000)
+- `/pg-result-encoding` → `pkg/msgpack/` (ColumnarResult, EncodeColumnar, DecodeColumnar, PaginationMeta)
+- `/pg-crossjoin-worker` → `pkg/crossjoin/` (EntityResolver interface, ResolveCrossJoins bounded worker pool)
+
+**Why (from run-3):** These 4 SDK packages existed but their implementations diverged from the skill specs. `EncodeColumnar` used `[][]any` (array-of-arrays) instead of `map[string][]any` (column-name-keyed). QueryStruct schema used different field names than the skill (`Table` vs `from`, `Select` vs `columns`). No `scanToMaps()` helper was implemented. The `crossjoin` package was never created. As a result, all 28 downstream repositories built on incorrect SDK foundations and the entire data pipeline was non-functional.
+
+**How to apply:** Read the skill FIRST, then implement the Go types and functions to match the skill's signatures and behavior exactly. Run unit tests to verify.
+
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
 - A significant design choice you made (e.g., algorithm selection, pattern application, data structure choice)
