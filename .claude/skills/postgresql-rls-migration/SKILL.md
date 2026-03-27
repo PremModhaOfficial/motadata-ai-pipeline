@@ -199,7 +199,7 @@ func (r *TenantRouter) Close() {
 
 ## Table Migration (No Tenant Column Needed)
 
-Since each database is single-tenant, tables do NOT need a `tenant_id` column.
+Since each schema is single-tenant (`t_{8hex}`), tables do NOT need a `tenant_id` column.
 
 ```sql
 -- 000001_create_orders.up.sql
@@ -421,7 +421,7 @@ func DeprovisionTenantDB(ctx context.Context, mgmtPool *pgxpool.Pool, tenantID u
 
 ## Audit Trigger Functions
 
-SOC2 and GDPR compliance require an audit trail for all data mutations. Since each database is single-tenant, the audit log is per-tenant.
+SOC2 and GDPR compliance require an audit trail for all data mutations. Since each schema is single-tenant, the audit log is per-tenant.
 
 ```sql
 -- 000003_create_audit_log.up.sql
@@ -497,7 +497,7 @@ CREATE TABLE products (
 ### BAD
 ```sql
 -- WRONG: Adding tenant_id in schema-per-tenant model.
--- Each database is single-tenant, so tenant_id is redundant.
+-- Each schema is single-tenant, so tenant_id is redundant.
 CREATE TABLE products (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id   UUID NOT NULL,  -- WRONG: unnecessary in schema-per-tenant
@@ -507,11 +507,11 @@ CREATE TABLE products (
 
 ## Common Mistakes
 
-1. **Adding tenant_id columns in schema-per-tenant model** -- Each database is single-tenant. Adding `tenant_id` is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing to the correct database.
+1. **Adding tenant_id columns in schema-per-tenant model** -- Each schema is single-tenant. Adding `tenant_id` is redundant and adds unnecessary overhead. Tenant isolation is enforced by `SET search_path` to the correct tenant schema.
 
-2. **Forgetting to run migrations across ALL tenant databases** -- When deploying a schema change, the migration must be applied to every active tenant database. Use the `MigrateAllTenants` function to ensure no database is missed.
+2. **Forgetting to run migrations across ALL tenant schemas** -- When deploying a schema change, the migration must be applied to every active tenant schema. Use the `MigrateAllTenantSchemas` function to ensure no schema is missed.
 
-3. **Missing `.down.sql` for a migration** -- Every `.up.sql` must have a corresponding `.down.sql`. Missing rollback files block the ability to revert a broken deployment across all tenant databases.
+3. **Missing `.down.sql` for a migration** -- Every `.up.sql` must have a corresponding `.down.sql`. Missing rollback files block the ability to revert a broken deployment across all tenant schemas.
 
 4. **Running `CREATE INDEX` without `CONCURRENTLY`** -- A regular `CREATE INDEX` locks the table for writes. Use `CREATE INDEX CONCURRENTLY` for zero-downtime index creation on tables with active traffic.
 

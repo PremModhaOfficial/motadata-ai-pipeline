@@ -13,7 +13,7 @@ set -euo pipefail
 
 NATS_URL="${NATS_URL:-nats://nats:4222}"
 DEV_TENANT_ID="${DEV_TENANT_ID:-00000000-0000-0000-0000-000000000099}"
-DEV_TENANT_DB_URL="${DEV_TENANT_DB_URL:-postgres://postgres:postgres@postgres:5432/motadata_tenant_dev?sslmode=disable}"
+DEV_TENANT_DB_URL="${DEV_TENANT_DB_URL:-postgres://postgres:postgres@postgres:5432/motadata_app_db?sslmode=disable}"
 
 log() { echo "[nats-seed] $(date -u +%H:%M:%S) $*"; }
 

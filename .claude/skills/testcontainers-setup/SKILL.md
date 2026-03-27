@@ -260,6 +260,6 @@ func TestServiceIntegration(t *testing.T) {
 1. **Starting a new container per test** -- Containers take seconds to start. Use `TestMain` or `sync.Once` to share across tests in the same package.
 2. **Not waiting for readiness** -- Always use `WaitingFor` strategies. Connecting before the container is ready causes flaky tests.
 3. **Forgetting `t.Cleanup`** -- Leaked containers consume resources and cause port conflicts in CI.
-4. **Not provisioning separate databases per tenant in tests** -- In the schema-per-tenant model, each tenant needs its own test database. Using a shared database for all tenants does not reflect production isolation and may miss cross-tenant bugs.
+4. **Not provisioning separate schemas per tenant in tests** -- In the schema-per-tenant model, each tenant needs its own test schema (`t_{8hex}`) within the shared test database. Using a shared schema for all tenants does not reflect production isolation and may miss cross-tenant bugs.
 5. **Using hardcoded ports** -- Always use random ports (`-1` for NATS, dynamic mapping for containers) to avoid conflicts in parallel CI runs.
 6. **Using Docker containers for NATS in unit/integration tests** -- Use the embedded NATS server (`nats-server/v2/server`) for fast, in-process NATS testing. Docker is not needed for NATS tests.

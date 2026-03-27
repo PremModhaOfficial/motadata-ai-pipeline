@@ -56,7 +56,7 @@ done
 if [[ $RESULT -ne 0 ]]; then
     echo ""
     echo "FAIL: Table name collisions found across services"
-    echo "In database-per-tenant, all services share a database."
+    echo "In schema-per-tenant, all services share an app database."
     echo "Use service-prefixed table names to avoid collisions."
     exit 1
 fi

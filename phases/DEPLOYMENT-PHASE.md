@@ -88,7 +88,7 @@ Wait for health checks:
 docker compose up migrate     # Database migrations (per-service isolation)
 docker compose up nats-seed   # NATS KV bucket creation
 ```
-- **migrate**: Creates control-plane DB (`motadata_control`), dev tenant DB (`motadata_tenant_dev`), runs all service migrations
+- **migrate**: Creates control-plane DB (`motadata_control`), app DB (`motadata_app_db`), runs all service migrations
 - **nats-seed**: Creates KV buckets (`tenant-connections`, `permission-cache`, `branding-cache`), seeds dev tenant
 
 ### Step 6: Start Application Services

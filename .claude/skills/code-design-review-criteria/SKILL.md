@@ -165,9 +165,9 @@ dba_checklist:
     severity: BLOCKER
     detail: "Each tenant must connect to its dedicated database via TenantRouter.GetPool()"
   - id: DBA-002
-    check: "Per-tenant database tables do NOT contain tenant_id columns"
+    check: "Per-tenant schema tables do NOT contain tenant_id columns"
     severity: CONCERN
-    detail: "Schema-per-tenant isolation means each DB is single-tenant; tenant_id columns are redundant"
+    detail: "Schema-per-tenant isolation means each schema is single-tenant; tenant_id columns are redundant"
   - id: DBA-003
     check: "No N+1 query patterns in repository methods"
     severity: BLOCKER

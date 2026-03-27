@@ -20,7 +20,7 @@ DB_HOST="${DB_HOST:-postgres}"
 DB_PORT="${DB_PORT:-5432}"
 DB_USER="${DB_USER:-postgres}"
 DB_PASS="${DB_PASS:-postgres}"
-DB_NAME="${DB_NAME:-motadata_tenant_dev}"
+DB_NAME="${DB_NAME:-motadata_app_db}"
 
 DSN="postgresql://${DB_USER}:${DB_PASS}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable"
 

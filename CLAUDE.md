@@ -316,7 +316,7 @@ The api-gateway contains a **generic HTTP→NATS proxy** that is configuration-d
 | Q7 | GDPR Article 30 | Audit trail required — all state changes tracked in audit events via NATS |
 | Q8 | Incident response | Documented incident response plan required, SOC2 compliance mandated |
 | C8 | Support Portal | Descoped from Platform Foundation, deferred to module delivery phase |
-| MT | Multi-tenancy strategy | Dual-layer isolation: (1) **Physical** — separate databases per application/service (e.g., `motadata_control`, `motadata_tenant_dev`), one `pgxpool.Pool` per app-database; (2) **Logical** — schema-per-tenant (`t_{8hex}` schemas) within each app database, `_mgmt` management schema. Cross-database JOINs handled at app layer. NOT row-level security |
+| MT | Multi-tenancy strategy | Dual-layer isolation: (1) **Physical** — separate databases per application (e.g., `motadata_control`, `motadata_app_db`), one `pgxpool.Pool` per app-database; (2) **Logical** — schema-per-tenant (`t_{8hex}` schemas) within each app database, `_mgmt` management schema. Cross-database JOINs handled at app layer. NOT row-level security |
 | SM | Service mesh | Kubernetes NetworkPolicy + cert-manager (NOT Istio). Simpler operational model |
 | NS | NATS communication model | Hybrid — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` FORBIDDEN. Per-service event streams with auto-creation on startup |
 | SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{request\|event}.{action}` — tenant first, service-scoped. Request subjects use core NATS, event subjects go through JetStream |

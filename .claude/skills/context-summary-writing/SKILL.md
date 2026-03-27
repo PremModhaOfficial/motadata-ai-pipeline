@@ -218,7 +218,7 @@ DTOs map 1:1 to table columns for CRUD endpoints; custom projections for list en
 ```markdown
 # Database Summary
 
-We decided to use PostgreSQL with schema-per-tenant. Each tenant has its own database.
+We decided to use PostgreSQL with schema-per-tenant. Each tenant has its own schema.
 See the full schemas for details.
 ```
 

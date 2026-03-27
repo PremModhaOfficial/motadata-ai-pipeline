@@ -3,7 +3,7 @@
 #
 # Strategy:
 #   - Control-plane DB (motadata_control): tenant-service migrations only (_mgmt schema)
-#   - Dev tenant DB (motadata_tenant_dev): all data-plane service migrations
+#   - App DB (motadata_app_db): all data-plane service migrations (schema-per-tenant within)
 #   - Per-service migration tracking tables prevent version collisions:
 #       -x-migrations-table=schema_migrations_<service>
 #   - Migrations are located at /workspace/services/{service}/migrations/
@@ -57,7 +57,7 @@ create_database() {
 # ---------------------------------------------------------------------------
 # Helper: run migrations for a service against a given database
 #   $1 = service directory name (e.g., "identity-service")
-#   $2 = database name (e.g., "motadata_tenant_dev")
+#   $2 = database name (e.g., "motadata_app_db")
 #   $3 = migrations table suffix (e.g., "identity_service")
 # ---------------------------------------------------------------------------
 run_migrations() {
@@ -113,18 +113,18 @@ log "--- Control-plane migrations ---"
 run_migrations "tenant-service" "motadata_control" "tenant_service"
 
 # ---------------------------------------------------------------------------
-# 4. Create dev tenant database
+# 4. Ensure app database exists (shared by all data-plane services, schema-per-tenant within)
 # ---------------------------------------------------------------------------
-create_database "motadata_tenant_dev"
+create_database "motadata_app_db"
 
 # ---------------------------------------------------------------------------
-# 5. Run data-plane migrations against dev tenant database
+# 5. Run data-plane migrations against app database
 # ---------------------------------------------------------------------------
-log "--- Data-plane migrations (motadata_tenant_dev) ---"
-run_migrations "identity-service"       "motadata_tenant_dev" "identity_service"
-run_migrations "authorization-service"  "motadata_tenant_dev" "authorization_service"
-run_migrations "notification-service"   "motadata_tenant_dev" "notification_service"
-run_migrations "incident-service"       "motadata_tenant_dev" "incident_service"
+log "--- Data-plane migrations (motadata_app_db) ---"
+run_migrations "identity-service"       "motadata_app_db" "identity_service"
+run_migrations "authorization-service"  "motadata_app_db" "authorization_service"
+run_migrations "notification-service"   "motadata_app_db" "notification_service"
+run_migrations "incident-service"       "motadata_app_db" "incident_service"
 
 # ---------------------------------------------------------------------------
 # 6. Report migration status

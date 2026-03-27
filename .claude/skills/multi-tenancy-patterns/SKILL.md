@@ -110,9 +110,9 @@ func (r *TenantRouter) GetPool(ctx context.Context, tenantID uuid.UUID) (*pgxpoo
 }
 ```
 
-### Table Definition Pattern (Per-Tenant Database)
+### Table Definition Pattern (Per-Tenant Schema)
 
-Since each database is single-tenant, tables do NOT need a `tenant_id` column:
+Since each schema is single-tenant (`t_{8hex}`), tables do NOT need a `tenant_id` column:
 
 ```sql
 CREATE TABLE orders (
@@ -442,7 +442,7 @@ Why it is wrong: `TenantID` must be `uuid.UUID` for type safety and consistency.
 
 1. **Omitting TenantID from Go structs** -- Even though the database is per-tenant and tables do not have tenant_id columns, Go structs MUST still include TenantID. It is needed for connection routing, NATS subject construction, logging, and tracing. The TenantID is populated from context, not from the database.
 
-2. **Adding tenant_id columns to per-tenant database tables** -- In the schema-per-tenant model, each database is single-tenant. Adding tenant_id columns is redundant and adds unnecessary overhead. Tenant isolation is enforced by connection routing.
+2. **Adding tenant_id columns to per-tenant schema tables** -- In the schema-per-tenant model, each tenant has its own schema (`t_{8hex}`) within the shared app database. Adding tenant_id columns is redundant and adds unnecessary overhead. Tenant isolation is enforced by `SET search_path` to the tenant schema.
 
 3. **Forgetting tenant segment in NATS subjects** -- Every tenant-scoped NATS subject must follow `tenant.{tenant_id}.{service}.{entity}.{action}`. Omitting the tenant segment means all tenants' events flow on the same subject, breaking isolation and making per-tenant filtering impossible.
 

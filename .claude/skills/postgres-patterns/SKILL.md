@@ -33,7 +33,7 @@ and migrations.
 
 In the schema-per-tenant model, each repository receives its connection pool
 from the TenantRouter based on the tenant context. The repository does NOT
-include `tenant_id` in SQL queries because each database is single-tenant.
+include `tenant_id` in SQL queries because each schema is single-tenant (isolation via `SET search_path`).
 
 ```go
 type OrderRepository interface {

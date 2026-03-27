@@ -1,5 +1,5 @@
 #!/bin/bash
-# Validates SQL schema completeness (database-per-tenant model)
+# Validates SQL schema completeness (schema-per-tenant model)
 echo "### Schema Completeness Checks"
 
 ISSUES=0
@@ -7,15 +7,15 @@ ISSUES=0
 while IFS= read -r -d '' f; do
     echo "Checking: $f"
 
-    # Check that schemas do NOT contain tenant_id columns (database-per-tenant: each DB is single-tenant)
+    # Check that schemas do NOT contain tenant_id columns (schema-per-tenant: schema IS the tenant)
     if grep -q "CREATE TABLE" "$f" && grep -qi "tenant_id" "$f"; then
-        echo "WARN: $f — Contains tenant_id column (unnecessary with database-per-tenant isolation)"
+        echo "WARN: $f — Contains tenant_id column (unnecessary with schema-per-tenant isolation)"
         ISSUES=$((ISSUES + 1))
     fi
 
-    # Check that schemas do NOT contain RLS statements (database-per-tenant replaces RLS)
+    # Check that schemas do NOT contain RLS statements (schema-per-tenant replaces RLS)
     if grep -qi "ENABLE ROW LEVEL SECURITY\|CREATE POLICY\|FORCE ROW LEVEL SECURITY" "$f" 2>/dev/null; then
-        echo "FAIL: $f — Contains RLS statements (use database-per-tenant isolation instead)"
+        echo "FAIL: $f — Contains RLS statements (use schema-per-tenant isolation instead)"
         ISSUES=$((ISSUES + 1))
     fi
 
