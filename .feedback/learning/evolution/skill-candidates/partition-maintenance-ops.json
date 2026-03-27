@@ -1,0 +1,15 @@
+{
+  "skill_name": "partition-maintenance-ops",
+  "description": "CronJob patterns for time-partitioned PostgreSQL tables (audit trails). Covers partition pre-creation, retention, and golang-migrate limitations.",
+  "rationale": "Architecture phase consistently produces time-partitioned audit tables but never specifies the operational CronJob for partition pre-creation. Phase retrospective flagged this as a recurring gap.",
+  "source_evidence": ["Phase-retro: audit partition maintenance gap", "CTO review: operational readiness concern"],
+  "confidence": "low",
+  "suggested_sections": [
+    "Partition Pre-Creation CronJob Pattern",
+    "Retention Policy and Old Partition Drop",
+    "golang-migrate Limitations with Partitioned Tables",
+    "Kubernetes CronJob YAML Template"
+  ],
+  "primary_users": ["database-architect", "infrastructure-architect"],
+  "run_id": "92660620-7a32-435f-bdfa-f59a047fc9eb"
+}
