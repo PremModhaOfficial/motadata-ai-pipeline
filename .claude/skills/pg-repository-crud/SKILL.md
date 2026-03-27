@@ -14,13 +14,18 @@ description: >
   soft delete, PostgreSQL 18, Go.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing any repository struct or interface
 - Configuring the shared connection pool for an app-database
 - Writing Create, FindByID, Update, or SoftDelete operations
 - Managing transactions within a tenant schema
 
-Used by: component-designer, database-architect
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

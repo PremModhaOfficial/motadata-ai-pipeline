@@ -14,13 +14,18 @@ description: >
   worker pool, audit trigger, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Writing any new SQL migration file (.up.sql / .down.sql)
 - Running migrations across all active tenant schemas at deploy time
 - Planning zero-downtime column add, rename, or index operations
 - Writing or attaching audit triggers to tables
 
-Used by: data-model-designer, simulated-dba, devops-engineer
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

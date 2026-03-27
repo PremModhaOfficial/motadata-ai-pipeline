@@ -13,13 +13,18 @@ description: >
   GROUP BY, session variable, acquired connection, docker, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing any aggregation, GROUP BY, or time-series analytics query
 - Routing queries to DuckDB vs PostgreSQL planner
 - Setting up or configuring pg_duckdb extension
 - Building the Analytics() repository method
 
-Used by: database-architect, component-designer, devops-engineer
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

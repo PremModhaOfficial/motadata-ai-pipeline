@@ -12,13 +12,18 @@ description: >
   application/x-msgpack, query result, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Encoding any query result for HTTP or NATS transport
 - Implementing or reviewing List() / Analytics() repository methods
 - Decoding MsgPack responses in a consuming service
 - Adding pagination metadata to query results
 
-Used by: component-designer, query-builder, service-implementer
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

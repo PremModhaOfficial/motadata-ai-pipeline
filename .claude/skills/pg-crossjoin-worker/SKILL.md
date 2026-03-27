@@ -14,12 +14,17 @@ description: >
   concurrency, EntityResolver, parallel fetch, no SQL JOIN, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing cross-entity data resolution after a primary SQL query
 - Building or reviewing any worker-pool pattern for parallel data fetching
 - Extending QueryStruct execution with new joinable entity types
 
-Used by: component-designer, database-architect, query-builder
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

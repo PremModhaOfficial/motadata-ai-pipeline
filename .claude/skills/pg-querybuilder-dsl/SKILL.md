@@ -14,13 +14,19 @@ description: >
   cursor, offset, cross-join, analytics routing, DuckDB, Go, PostgreSQL 18.
 ---
 
+> **SCOPE: QueryStruct types are shared; compilation is DAL-only.**
+> Entity services BUILD QueryStruct JSON and send it via NATS to DAL.
+> DAL COMPILES QueryStruct to parameterized SQL using `Compile()`.
+> Entity services import `QueryStruct` and `Pagination` types but NEVER call `Compile()`.
+> See `/dal-service-patterns` for entity service usage patterns.
+
 ## When to Activate
 - Implementing or extending the QueryStruct DSL compiler
 - Building any dynamic list/aggregate query endpoint
 - Adding new where operators or pagination modes
 - Routing queries between OLTP (pgx) and analytics (DuckDB)
 
-Used by: query-builder, component-designer, database-architect
+Used by: database-architect, code-generator (all services build QueryStruct; only DAL compiles)
 
 ---
 

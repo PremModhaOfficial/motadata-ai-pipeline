@@ -60,8 +60,10 @@ services/<service-name>/
 │       │       ├── subscriber.go  # NATS event subscriber adapter
 │       │       └── responder.go   # NATS request-reply responder adapter
 │       └── outbound/
-│           ├── postgres/
-│           │   └── <entity>_repo.go # PostgreSQL adapter
+│           ├── dal/
+│           │   └── client.go         # DAL client adapter (NATS→DAL for all DB ops)
+│           ├── cache/
+│           │   └── l1_cache.go       # freecache L1 adapter
 │           ├── nats/
 │           │   ├── event_pub.go     # NATS publisher adapter
 │           │   └── requester.go     # NATS request-reply client adapter
@@ -120,18 +122,17 @@ package outbound
 import (
 	"context"
 
-	"github.com/google/uuid"
-	"github.com/yourorg/<service-name>/internal/domain/model"
+	"github.com/yourorg/<service-name>/pkg/dal"
 )
 
-// OrderRepository defines data access operations for orders.
-// Every method receives tenant context to enforce data isolation.
-type OrderRepository interface {
-	FindByID(ctx context.Context, tenantID, orderID uuid.UUID) (*model.Order, error)
-	FindByFilter(ctx context.Context, tenantID uuid.UUID, filter model.OrderFilter) ([]model.Order, error)
-	Create(ctx context.Context, order *model.Order) error
-	Update(ctx context.Context, order *model.Order) error
-	Delete(ctx context.Context, tenantID, orderID uuid.UUID) error
+// OrderQuerier defines data access operations routed through DAL.
+// Every method ultimately sends a NATS request to the data-access-layer service.
+type OrderQuerier interface {
+	GetByID(ctx context.Context, id string) ([]byte, error)
+	List(ctx context.Context, qs dal.QueryStruct) ([]byte, error)
+	Create(ctx context.Context, data map[string]any) ([]byte, error)
+	Update(ctx context.Context, id string, data map[string]any, version int) error
+	Delete(ctx context.Context, id string) error
 }
 ```
 
@@ -191,44 +192,22 @@ type Notifier interface {
 Adapters implement port interfaces with real infrastructure dependencies.
 
 ```go
-// internal/adapters/outbound/postgres/<entity>_repo.go
-package postgres
+// internal/adapters/outbound/dal/client.go
+package dal
 
 import (
-	"context"
-	"fmt"
-
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/yourorg/<service-name>/internal/domain/model"
+	"github.com/coocood/freecache"
 	"github.com/yourorg/<service-name>/internal/ports/outbound"
+	"github.com/yourorg/<service-name>/pkg/dal"
 )
 
 // Compile-time interface check.
-var _ outbound.OrderRepository = (*OrderRepo)(nil)
+var _ outbound.OrderQuerier = (*OrderDALClient)(nil)
 
-// OrderRepo implements OrderRepository using PostgreSQL.
-type OrderRepo struct {
-	pool *pgxpool.Pool
-}
-
-// NewOrderRepo returns a new PostgreSQL-backed OrderRepository.
-func NewOrderRepo(pool *pgxpool.Pool) *OrderRepo {
-	return &OrderRepo{pool: pool}
-}
-
-// FindByID retrieves an order by ID within a tenant boundary.
-func (r *OrderRepo) FindByID(ctx context.Context, tenantID, orderID uuid.UUID) (*model.Order, error) {
-	row := r.pool.QueryRow(ctx,
-		`SELECT id, tenant_id, customer_id, status, created_at, updated_at
-		 FROM orders WHERE tenant_id = $1 AND id = $2`,
-		tenantID, orderID,
-	)
-	o := &model.Order{}
-	if err := row.Scan(&o.ID, &o.TenantID, &o.CustomerID, &o.Status, &o.CreatedAt, &o.UpdatedAt); err != nil {
-		return nil, fmt.Errorf("finding order %s: %w", orderID, err)
-	}
-	return o, nil
+// OrderDALClient implements OrderQuerier via NATS request-reply to DAL.
+type OrderDALClient struct {
+	dalClient dal.Client    // pkg/dal NATS client
+	l1Cache   *freecache.Cache
 }
 ```
 
@@ -293,28 +272,31 @@ import (
 	"log"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/yourorg/<service-name>/internal/adapters/outbound/postgres"
+	"github.com/coocood/freecache"
+	dalclient "github.com/yourorg/<service-name>/internal/adapters/outbound/dal"
 	natspub "github.com/yourorg/<service-name>/internal/adapters/outbound/nats"
 	"github.com/yourorg/<service-name>/internal/application/command"
+	"github.com/yourorg/<service-name>/pkg/dal"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := pgxpool.New(ctx, "postgres://localhost:5432/appdb")
-	if err != nil {
-		log.Fatalf("connecting to database: %v", err)
-	}
-	defer pool.Close()
+	// L1 Cache (in-process, for GET-by-ID)
+	l1Cache := freecache.NewCache(100 * 1024 * 1024) // 100MB
 
-	repo := postgres.NewOrderRepo(pool)
+	// DAL client (all DB operations via NATS to data-access-layer)
+	dc := dal.NewClient(nc, dal.WithTimeout(5*time.Second))
+	defer dc.Close()
+
+	repo := dalclient.NewOrderDALClient(dc, l1Cache)
 	pub := natspub.NewPublisher( /* nats conn */ )
 	handler := command.NewCreateOrderHandler(repo, pub)
 
-	_ = handler // wire into HTTP/NATS inbound adapters
+	_ = handler // wire into NATS inbound adapters
 	<-ctx.Done()
 }
 ```
@@ -384,3 +366,5 @@ type OrderRepo struct{}
 5. **Missing TenantID in port method signatures** -- Every method that queries or mutates data must accept tenant context. A repository method without `tenantID` breaks tenant isolation.
 
 6. **Using HTTP inbound adapters for inter-service communication** -- Domain services must NOT have HTTP inbound adapters for business endpoints. Only the API Gateway has HTTP inbound adapters. Domain services use NATS inbound adapters (subscriptions for events, responders for request-reply queries).
+
+7. **Using pgxpool in entity services** -- Entity services communicate with DAL via NATS. Only the DAL service imports pgxpool.
