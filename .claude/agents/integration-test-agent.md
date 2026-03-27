@@ -1,6 +1,6 @@
 ---
 name: integration-test-agent
-description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with schema-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level.
+description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with schema-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level. For entity services, tests mock DAL responses via NATS. Only DAL service integration tests use testcontainers for PostgreSQL.
 model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -63,6 +63,8 @@ Create reusable container setup utilities:
 - Provide `t.Cleanup()` teardown function
 
 ### 2. PostgreSQL Repository Integration Tests
+**These tests apply ONLY to the DAL service**, which is the sole PostgreSQL client. Entity service integration tests mock DAL responses via embedded NATS server.
+
 For each service's PostgreSQL repository adapter:
 
 **CRUD operations**:
@@ -147,6 +149,15 @@ For the API Gateway service's HTTP adapter ONLY (no HTTP integration tests betwe
 - Verify end-to-end event flow between services via NATS (NOT HTTP)
 - Test tenant isolation on NATS subjects — Tenant A events must not reach Tenant B subscribers
 - No HTTP-based integration tests between services — all inter-service integration tests use embedded NATS server (not mocks)
+
+### 7. Entity Service DAL Integration Tests
+For entity services (NOT DAL):
+- Start embedded NATS server
+- Register mock DAL handler that returns predefined MsgPack responses
+- Test entity service → NATS request → mock DAL → NATS reply flow
+- Test L1 freecache: verify cache hit skips NATS call
+- Test cache invalidation: publish invalidation event, verify L1 cleared
+- Test batch operations: verify all ops sent in single NATS message
 
 ### 6. Build Tag and Test Organization
 All integration tests MUST use the build tag:

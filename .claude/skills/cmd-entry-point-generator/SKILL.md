@@ -2,10 +2,10 @@
 name: cmd-entry-point-generator
 description: >
   Templates and guidance for generating cmd/{service}/main.go entry points
-  for Go microservices. Covers NATS JetStream connection, PostgreSQL pool,
-  OTel setup, graceful shutdown, health check, and DI wiring.
+  for Go microservices. Covers NATS JetStream connection, DAL client,
+  freecache L1, OTel setup, graceful shutdown, health check, and DI wiring.
   Keywords: cmd, main.go, entry point, scaffold, graceful shutdown,
-  NATS, PostgreSQL, OTel, health check, DI, microservice.
+  NATS, DAL, freecache, OTel, health check, DI, microservice.
 ---
 
 # cmd Entry Point Generator
@@ -106,11 +106,14 @@ func main() {
     publisher := natspkg.NewPublisher(js)
     subscriber := natspkg.NewSubscriber(js)
 
-    // 8. TODO: Initialize database connection manager
-    // connManager := tenant.NewConnectionManager(cfg.ControlPlaneDBURL)
+    // 8. Initialize L1 cache (freecache, in-process)
+    l1Cache := freecache.NewCache(100 * 1024 * 1024) // 100MB
+
+    // 8a. Initialize DAL client (all DB operations via NATS)
+    dalClient := dal.NewClient(nc, dal.WithTimeout(5*time.Second))
 
     // 9. TODO: Wire application services and handlers
-    // svc := application.NewService(connManager, publisher)
+    // svc := application.NewService(dalClient, l1Cache, publisher)
     // handlers := buildHandlers(logger, svc, publisher)
 
     // 10. TODO: Register NATS subscriptions

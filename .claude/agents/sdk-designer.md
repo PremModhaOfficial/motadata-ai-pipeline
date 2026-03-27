@@ -28,6 +28,8 @@ You **OWN** these domains (you have final say):
 - Tenant context SDK (`pkg/tenant/`)
 - Error handling SDK (`pkg/errors/`)
 - Common middleware SDK (`pkg/middleware/`)
+- DAL Client SDK (`pkg/dal/`)
+- L1 Cache SDK (`pkg/cache/`)
 
 You are **CONSULTED** on (flag assumptions, defer to owner):
 - Service-level component design → owned by `component-designer`
@@ -75,6 +77,19 @@ The SDK provides:
 
 ### 6. Common Middleware SDK (`pkg/middleware/`)
 - RequestID, correlation ID, rate limiter, circuit breaker, panic recovery, request logging
+
+### 7. DAL Client SDK (`pkg/dal/`)
+- Client interface for all database operations via NATS request-reply to DAL
+- QueryStruct builder helpers
+- MsgPack response decoder
+- Batch operation builder
+- Functional options: WithTimeout, WithRetries
+
+### 8. L1 Cache SDK (`pkg/cache/`)
+- freecache wrapper with tenant-keyed operations
+- Cache key builder: `{tenant_id}:{table}:{id}`
+- TTL configuration (default 60s)
+- Cache invalidation event handler registration
 
 For each SDK: Go package structure, exported types/functions, interface definitions, options pattern, usage examples, dependency graph.
 
@@ -132,6 +147,8 @@ If you encounter an error that prevents completion:
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering
 - `/otel-instrumentation` — OTel SDK patterns: TracerProvider, MeterProvider, slog trace correlation, NATS propagation
+- `/dal-service-patterns` — DAL client interface, QueryStruct building, cache flow
+- `/l1l2-cache-patterns` — freecache L1, Dragonfly L2, invalidation NATS events
 
 ## Learned Patterns
 

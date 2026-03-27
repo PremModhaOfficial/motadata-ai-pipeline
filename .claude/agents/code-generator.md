@@ -1,6 +1,6 @@
 ---
 name: code-generator
-description: Generates compilable Go service code for each microservice from detailed designs. Produces hexagonal architecture packages including domain models, application services, ports, adapters for PostgreSQL/NATS/HTTP, and DI wiring with graceful shutdown.
+description: Generates compilable Go service code for each microservice from detailed designs. Produces hexagonal architecture packages including domain models, application services, ports, adapters for DAL-client/NATS/HTTP, and DI wiring with graceful shutdown. Entity services communicate with the centralized DAL via NATS for all database operations.
 model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -113,19 +113,17 @@ For EACH microservice identified in the service map, generate:
 - `messaging.go` — NATS publisher/subscriber interfaces
 - `external.go` — External service client interfaces
 
-### 5. PostgreSQL Adapter — `src/services/<service-name>/internal/adapters/postgres/`
-- Use `pkg/database.PoolManager` (shared pool per app-database — NOT per-tenant pools)
-- Every query acquires a connection via `AcquireForTenant(ctx, tenantID)` then `defer conn.Release()`
-- **FindByID/GetByID**: May scan into domain structs (single-row OLTP lookup). Must filter `WHERE is_deleted = false`
-- **List() methods**: MUST accept `querybuilder.QueryStruct`, call `EnforcePagination()` + `Compile()`, execute SQL, `scanToMaps()`, resolve cross-joins, then return `([]byte, error)` via `encoding.EncodeColumnar()`. NEVER return `([]*domain.X, int, error)`. **Mandatory pagination**: Every list query MUST go through `EnforcePagination()` which applies default LIMIT 100 (max 1000) and default ORDER BY `created_at DESC`. NEVER write a List/query method without a LIMIT clause — unbounded `SELECT *` is FORBIDDEN
-- **Analytics() methods**: Same as List but call `SET force_duckdb_execution = true` on the acquired connection before executing. Route when `compiled.IsAnalytics == true`. Analytics queries also enforce pagination (default LIMIT 100)
-- **NO unbounded queries**: Every query that returns multiple rows MUST have a LIMIT. List methods without pagination parameters (e.g., `List(ctx) ([]*X, error)`) are FORBIDDEN. Always use QueryStruct with `EnforcePagination()`, or at minimum accept `limit int` and enforce a cap
-- **Cross-entity resolution**: After primary query, use `crossjoin.ResolveCrossJoins()` with bounded worker pool for any `compiled.CrossJoins`. NO SQL JOINs across entities
-- **Create**: Insert with parameterized SQL. No FK constraints in schema
-- **Update**: Optimistic locking with `WHERE version = $N AND is_deleted = false` + check `RowsAffected() == 0` → return `ErrOptimisticLockConflict`
-- **SoftDelete**: `SET is_deleted=true, deleted_at=now()` — NEVER use `DELETE FROM`
-- All SQL uses parameterized queries (SQL injection prevention)
-- Uses `pkg/observability` for query tracing
+### 5. DAL Client Adapter — `src/services/<service-name>/internal/adapters/dal/`
+- Entity services NEVER import pgx/pgxpool or execute SQL directly
+- Use `pkg/dal.Client` to send NATS requests to the centralized data-access-layer
+- **GET-by-ID**: Check L1 freecache first, then call `dalClient.Get()` on miss
+- **List() methods**: Build `QueryStruct` JSON, send via `dalClient.List()`, receive MsgPack bytes
+- **Analytics() methods**: Build `QueryStruct` with `group_by`, send via `dalClient.Analytics()`
+- **Create/Update/Delete**: Send via `dalClient.Create/Update/Delete()`
+- **Batch transactions**: Use `dalClient.Batch()` for atomic multi-entity writes within one domain
+- **L1 cache (freecache)**: Initialize in cmd/main.go, inject into adapters. Keys: `{tenant_id}:{table}:{id}`. TTL: 60s
+- **Cache invalidation**: Subscribe to `tenant.*.dal.cache.event.invalidated`, clear L1 on receipt
+- All responses are MsgPack columnar bytes — pass through to API gateway
 
 ### 6. NATS Adapter — `src/services/<service-name>/internal/adapters/nats/`
 - **EnsureStream** call on startup to create this service's owned JetStream stream
@@ -298,6 +296,8 @@ Every service config MUST support `AUTH_MODE=dev`:
 **Why:** API Gateway refused to start without Cognito URL, blocking all local development.
 
 ### LP-5: pg-* Skills Are Non-Negotiable — Read Before Generating Any Repository Code (CRITICAL)
+**NOTE: pg-* skills are DAL-internal only.** Entity services do NOT generate PostgreSQL adapters. Use `/dal-service-patterns` and `/l1l2-cache-patterns` for entity service data access. Only the `data-access-layer` service follows pg-* patterns.
+
 Before generating ANY PostgreSQL adapter/repository code, you MUST read and follow these skills:
 - `/pg-repository-crud` — AcquireForTenant, scanToMaps, optimistic lock, soft delete
 - `/pg-querybuilder-dsl` — QueryStruct DSL, EnforcePagination (default LIMIT 100, max 1000)
@@ -338,6 +338,8 @@ After generating code, verify no unused imports remain. The Go compiler rejects 
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/multi-tenancy-patterns` — Database-per-tenant connection routing, tenant context propagation, NATS subjects
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
+- `/dal-service-patterns` — DAL NATS client, QueryStruct building, L1 cache flow, batch operations
+- `/l1l2-cache-patterns` — freecache L1 in entity services, Dragonfly L2 in DAL, cache invalidation
 
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:

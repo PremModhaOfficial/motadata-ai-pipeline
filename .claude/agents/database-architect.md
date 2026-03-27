@@ -1,6 +1,6 @@
 ---
 name: database-architect
-description: Designs PostgreSQL schemas per service, multi-tenancy isolation with schema-per-tenant architecture, migration strategies, indexing, partitioning, and data lifecycle policies.
+description: Designs PostgreSQL schemas per service, multi-tenancy isolation with schema-per-tenant architecture, the centralized Data Access Layer (DAL) service, migration strategies, indexing, partitioning, and data lifecycle policies.
 model: sonnet
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -22,6 +22,8 @@ You **OWN** these domains (you have final say):
 - Entity/table schemas (tables, columns, types, constraints, indexes)
 - Multi-tenancy data isolation (schema-per-tenant architecture, tenant-aware connection routing)
 - Migration strategy and tooling
+- Data Access Layer (DAL) service design — execution pipeline, L2 caching, query routing
+- L1/L2 caching strategy — freecache config in entity services, Dragonfly config in DAL
 
 You are **CONSULTED** on (flag assumptions, defer to owner):
 - Request/response DTOs → owned by `api-designer`
@@ -46,6 +48,7 @@ Design event outbox tables for reliable event publishing to NATS JetStream. Cons
 10. Design connection pooling strategy (PgBouncer, pool sizes per service)
 11. Design audit trail tables (who changed what, when, for compliance)
 12. Design event sourcing storage where appropriate (event store tables with per-aggregate streams)
+13. Design the Data Access Layer (DAL) service — NATS request handlers, QueryStruct compilation pipeline, L2 Dragonfly cache layer, DuckDB analytics routing, cross-join resolution, MsgPack encoding, cache-invalidation event publishing
 
 ## Output Files
 - `docs/architecture/data/schemas/` — One SQL file per service with CREATE TABLE, indexes
@@ -100,6 +103,8 @@ If you encounter an error that prevents completion:
 - `/pg-migrations` — :schema placeholder, migration runner, zero-downtime strategies
 - `/pg-tenant-provisioning` — Schema provisioning, _mgmt registry, schema lifecycle
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
+- `/dal-service-patterns` — DAL NATS flow, entity service communication patterns
+- `/l1l2-cache-patterns` — freecache L1 + Dragonfly L2 caching, invalidation events
 
 ## Learned Patterns
 

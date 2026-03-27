@@ -288,6 +288,8 @@ Every design, implementation, and testing agent MUST ensure:
 9. **Auto-stream creation on startup** — Every service MUST check/create its event stream during initialization (idempotent)
 10. **Request-Reply via core NATS** — Subject convention: `tenant.{id}.{service}.{entity}.request.{operation}`. Services respond via `msg.Respond()`. API gateway uses `nc.RequestMsg()` with timeout.
 11. **All subscribers MUST use queue groups** — Request handlers: `nc.QueueSubscribe()`. Event handlers: `js.QueueSubscribe()`. Queue group name = `{service}-{handler-name}`
+12. **Entity services MUST NOT import pgx/pgxpool** — All database operations go through the DAL service via NATS request-reply. Entity services build QueryStruct JSON and use `pkg/dal.Client`. Only the `data-access-layer` service imports pgx. Guardrail: `grep -rn "pgx" src/services/ --include="*.go" | grep -v "data-access-layer" | grep -v "_test.go"` must return zero matches.
+13. **Entity services MUST implement L1 freecache for GET-by-ID** — Check L1 before calling DAL. Subscribe to `tenant.*.dal.cache.event.invalidated` to clear stale L1 entries. Cache keys: `{tenant_id}:{table}:{id}`.
 
 ### API Gateway Proxy — PROTECTED (ALL agents MUST follow)
 

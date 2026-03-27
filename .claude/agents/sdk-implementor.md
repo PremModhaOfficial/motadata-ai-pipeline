@@ -55,14 +55,12 @@ Implement packages in this strict order. Each package must compile before procee
 
 1. **`src/pkg/errors/`** — No dependencies
 2. **`src/pkg/tenant/`** — Depends on: errors
-3. **`src/pkg/database/`** — Depends on: errors, tenant. PoolManager (shared pool), AcquireForTenant, WithTransaction
-4. **`src/pkg/querybuilder/`** — Depends on: errors. QueryStruct DSL types, Compile(), EnforcePagination(), scanToMaps()
-5. **`src/pkg/msgpack/`** — Depends on: errors. ColumnarResult, EncodeColumnar(), DecodeColumnar(), PaginationMeta
-6. **`src/pkg/crossjoin/`** — Depends on: errors. EntityResolver interface, ResolveCrossJoins() bounded worker pool
-7. **`src/pkg/observability/`** — Depends on: errors, tenant
-8. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
-9. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
-10. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
+3. **`src/pkg/dal/`** — Depends on: errors, tenant, nats. DAL NATS client, QueryStruct types, MsgPack decoder
+4. **`src/pkg/cache/`** — Depends on: errors, tenant. freecache L1 wrapper, cache key builder, invalidation handler
+5. **`src/pkg/observability/`** — Depends on: errors, tenant
+6. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
+7. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
+8. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
 
 ### Per Package Deliverables
 For EACH package, produce:
@@ -93,10 +91,8 @@ Fix any compilation or test failures before proceeding to the next package.
 ## Output Files
 - `src/pkg/errors/` — Error handling package
 - `src/pkg/tenant/` — Tenant context package
-- `src/pkg/database/` — Connection pool management package (PoolManager, AcquireForTenant, WithTransaction)
-- `src/pkg/querybuilder/` — QueryStruct DSL compiler package (Compile, EnforcePagination, scanToMaps)
-- `src/pkg/msgpack/` — Columnar MsgPack encoding package (EncodeColumnar, DecodeColumnar, PaginationMeta)
-- `src/pkg/crossjoin/` — Cross-entity resolution package (EntityResolver, ResolveCrossJoins, bounded worker pool)
+- `src/pkg/dal/` — DAL NATS client, QueryStruct types, MsgPack decoder
+- `src/pkg/cache/` — freecache L1 wrapper, cache key builder, invalidation handler
 - `src/pkg/observability/` — Observability package
 - `src/pkg/auth/` — Auth middleware package
 - `src/pkg/middleware/` — Common middleware package
@@ -172,6 +168,8 @@ If you encounter an error that prevents completion:
 - `/go-module-paths` — Import path derivation from go.mod, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, OTel
 - `/otel-instrumentation` — OTel SDK: TracerProvider, MeterProvider, slog trace correlation, NATS trace propagation
+- `/dal-service-patterns` — DAL client, QueryStruct building, MsgPack pass-through
+- `/l1l2-cache-patterns` — freecache L1, cache key format, invalidation handler
 
 ## Learned Patterns
 
@@ -207,16 +205,14 @@ After generating or modifying `go.mod`, run `go mod tidy` to generate `go.sum`. 
 
 **Why:** Missing go.sum blocked all Docker image builds.
 
-### LP-5: pg-* Skills Are Non-Negotiable for Database SDK Packages (CRITICAL)
-When implementing `src/pkg/database/`, `src/pkg/querybuilder/`, `src/pkg/msgpack/`, and `src/pkg/crossjoin/`, you MUST read and follow the corresponding pg-* skills exactly:
-- `/pg-repository-crud` → `pkg/database/` (PoolManager, AcquireForTenant, WithTransaction, scanToMaps)
-- `/pg-querybuilder-dsl` → `pkg/querybuilder/` (QueryStruct types, Compile, EnforcePagination with default LIMIT 100 max 1000)
-- `/pg-result-encoding` → `pkg/msgpack/` (ColumnarResult, EncodeColumnar, DecodeColumnar, PaginationMeta)
-- `/pg-crossjoin-worker` → `pkg/crossjoin/` (EntityResolver interface, ResolveCrossJoins bounded worker pool)
+### LP-5: DAL Client and Cache Packages Replace Direct Database SDK Packages (CRITICAL)
+The `database`, `querybuilder`, `msgpack`, and `crossjoin` packages now live inside the DAL service itself, NOT in the SDK. The SDK provides:
+- `src/pkg/dal/` — DAL NATS client for entity services to communicate with the centralized data-access-layer
+- `src/pkg/cache/` — freecache L1 wrapper for entity services
 
-**Why (from run-3):** These 4 SDK packages existed but their implementations diverged from the skill specs. `EncodeColumnar` used `[][]any` (array-of-arrays) instead of `map[string][]any` (column-name-keyed). QueryStruct schema used different field names than the skill (`Table` vs `from`, `Select` vs `columns`). No `scanToMaps()` helper was implemented. The `crossjoin` package was never created. As a result, all 28 downstream repositories built on incorrect SDK foundations and the entire data pipeline was non-functional.
+When implementing these, read `/dal-service-patterns` and `/l1l2-cache-patterns` skills first. The pg-* skills (`/pg-repository-crud`, `/pg-querybuilder-dsl`, `/pg-result-encoding`, `/pg-crossjoin-worker`) apply only to DAL service internals, not to SDK packages.
 
-**How to apply:** Read the skill FIRST, then implement the Go types and functions to match the skill's signatures and behavior exactly. Run unit tests to verify.
+**Why (from run-3):** In the previous architecture, entity services directly accessed PostgreSQL via SDK packages. This has been replaced by the centralized DAL architecture where entity services send NATS requests to DAL and receive MsgPack responses. The SDK now provides the client-side abstractions for this communication pattern.
 
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
