@@ -95,7 +95,10 @@ If you encounter an error that prevents completion:
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/conflict-resolution` — Ownership matrix lookup, escalation for schema conflicts
 - `/multi-tenancy-patterns` — Schema-per-tenant isolation, tenant-aware connection routing, tenant context propagation
-- `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
+- `/pg-schema-conventions` — Naming rules, forbidden types, mandatory columns for PostgreSQL 18
+- `/pg-table-template` — Standard DDL template, indexing strategy, CONCURRENTLY rules
+- `/pg-migrations` — :schema placeholder, migration runner, zero-downtime strategies
+- `/pg-tenant-provisioning` — Schema provisioning, _mgmt registry, schema lifecycle
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
 
 ## Learned Patterns

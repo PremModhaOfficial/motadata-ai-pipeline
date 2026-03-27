@@ -52,14 +52,20 @@ Follow this standard ordering for each service:
 6. `000006_seed_data.up.sql` — Reference data and default configurations
 
 ### 3. UP Migration Requirements
-Every UP migration must include:
-- `CREATE TABLE` with all columns, types, defaults, and constraints
-- `NOT NULL` constraints where applicable
-- `FOREIGN KEY` constraints with `ON DELETE` behavior
-- `CHECK` constraints for enum-like columns
-- Tables designed for single-tenant databases (no tenant_id column — each tenant has its own database)
-- `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()` and `updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
-- Comments on tables and non-obvious columns: `COMMENT ON TABLE ...`
+Every UP migration must follow the `pg-*` skill conventions:
+- ALL DDL uses `:schema` placeholder — replaced at runtime by the migration runner (e.g., `CREATE TABLE IF NOT EXISTS :schema.users`)
+- Primary key: `UUID NOT NULL DEFAULT gen_random_uuid()` with named constraint `CONSTRAINT pk_{table} PRIMARY KEY (id)`
+- Named CHECK for enum-like columns: `CONSTRAINT chk_{table}_{col} CHECK (col IN (...))`
+- **NO `FOREIGN KEY`** — app enforces referential integrity at runtime (CLAUDE.md non-negotiable)
+- **NO `VARCHAR`** — use `TEXT` + `CHECK (char_length(...) <= N)`
+- **NO `SERIAL` / `BIGSERIAL`** — use `UUID NOT NULL DEFAULT gen_random_uuid()`
+- **NO `TIMESTAMP`** — use `TIMESTAMPTZ`
+- **NO `ENUM` type** — use `TEXT` + CHECK constraint
+- Mandatory standard columns on EVERY table: `id`, `created_at`, `updated_at`, `created_by`, `updated_by`, `is_deleted`, `deleted_at`, `version`
+- `COMMENT ON TABLE` and `COMMENT ON COLUMN` for every table and non-obvious reference column
+- Indexes MUST use `CREATE INDEX CONCURRENTLY` OUTSIDE transaction blocks
+- All indexes include `WHERE is_deleted = false` partial filter
+- Every reference column (`*_id`) MUST have an explicit index (no FK = no auto-index)
 
 ### 4. DOWN Migration Requirements
 Every DOWN migration must be the exact reverse of its UP:
@@ -70,35 +76,53 @@ Every DOWN migration must be the exact reverse of its UP:
 - DOWN migrations must be tested: applying UP then DOWN must leave the database in its previous state
 
 ### 5. Schema-Per-Tenant Isolation Requirements
-Each tenant gets its own PostgreSQL database. Migrations are applied to every tenant database individually. The application layer handles tenant-aware connection routing:
-- Application middleware extracts tenant from JWT and selects the correct database connection from a connection pool map
-- No tenant_id column needed on tables — isolation is at the database level
-- Provide a tenant database provisioning script that creates a new database, applies all migrations, and registers the connection in the pool map
-- Provide a tenant database decommission script for tenant offboarding
+Each tenant gets a dedicated PostgreSQL schema (`t_{8hex}`) inside a shared app-database. Migrations are applied to every active tenant schema via a bounded worker-pool runner (`MigrateAllTenantSchemas`).
+- ALL migration SQL uses `:schema` placeholder — the runner substitutes the actual tenant schema name
+- No `tenant_id` column needed on tables — schema IS the tenant isolation boundary
+- Management schema `_mgmt` holds `tenant_registry` (one row per tenant)
+- Provide a tenant schema provisioning function: `CREATE SCHEMA IF NOT EXISTS t_{8hex}` + apply all migrations + register in `_mgmt.tenant_registry`
+- Provide a deprovisioning function: mark deprovisioning → `DROP SCHEMA CASCADE` → archive registry entry
+- Connection routing: single shared `pgxpool.Pool` per app-database. `AcquireForTenant()` sets `search_path` on each acquired connection
 
 ### 6. Index Requirements
-- Primary key indexes (automatic with `PRIMARY KEY`)
-- Foreign key column indexes
-- Indexes optimized for single-tenant database query patterns
-- Composite indexes for common query patterns
-- Partial indexes for filtered queries (e.g., `WHERE status = 'active'`)
-- GIN indexes for JSONB columns
+- `CREATE INDEX CONCURRENTLY` for ALL indexes — NEVER inside a `BEGIN/COMMIT` block
+- ALL indexes include `WHERE is_deleted = false` partial filter (excludes soft-deleted rows)
+- Every reference column (`*_id`) MUST have an explicit B-tree index (no FK = no auto-index)
+- GIN indexes on every JSONB column used in WHERE clauses
+- Composite indexes for common query patterns (e.g., `status, created_at DESC`)
+- Maximum 6 indexes per table without architecture review
+- Schema prefix mandatory: `:schema.idx_{table}_{columns}`
 
 ### 7. Event Outbox Table (MANDATORY per service — SERVICE-PREFIXED)
 Every service migration MUST include a **service-prefixed** event outbox table for reliable NATS event publishing. In schema-per-tenant, all services share the same tenant database, so table names MUST be unique across services.
 
 ```sql
 -- Example for identity-service:
-CREATE TABLE identity_outbox_events (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    aggregate_type VARCHAR(100) NOT NULL,
+CREATE TABLE IF NOT EXISTS :schema.identity_outbox_events (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    aggregate_type TEXT NOT NULL
+        CONSTRAINT chk_identity_outbox_aggregate_type_len CHECK (char_length(aggregate_type) <= 100),
     aggregate_id UUID NOT NULL,
-    event_type VARCHAR(200) NOT NULL,
+    event_type TEXT NOT NULL
+        CONSTRAINT chk_identity_outbox_event_type_len CHECK (char_length(event_type) <= 200),
     payload JSONB NOT NULL,
     published_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_by UUID NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by UUID NOT NULL,
+    is_deleted BOOLEAN NOT NULL DEFAULT false,
+    deleted_at TIMESTAMPTZ,
+    version INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT pk_identity_outbox_events PRIMARY KEY (id)
+    -- NO FOREIGN KEY constraints
 );
-CREATE INDEX idx_identity_outbox_unpublished ON identity_outbox_events (created_at) WHERE published_at IS NULL;
+
+COMMENT ON TABLE :schema.identity_outbox_events IS
+    'Event outbox for reliable NATS publishing. Service-prefixed to avoid collisions.';
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_identity_outbox_unpublished
+    ON :schema.identity_outbox_events (created_at) WHERE published_at IS NULL AND is_deleted = false;
 ```
 
 Service prefix mapping:
@@ -131,7 +155,7 @@ Service prefix mapping:
 - All column names use `snake_case`
 - No `DROP` statements in UP migrations (only in DOWN)
 - No `TRUNCATE` or `DELETE` in migrations — use separate seed migrations
-- All foreign keys reference existing tables (migration ordering matters)
+- NO FOREIGN KEY constraints anywhere — app enforces referential integrity
 - SQL must be valid PostgreSQL 18 syntax
 - No hardcoded UUIDs — migrations are applied per tenant database
 
@@ -178,9 +202,10 @@ If you encounter an error that prevents completion:
 - `/decision-logging` — Decision & lifecycle log format, entry limits
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
-- `/postgres-patterns` — PostgreSQL query patterns, connection pooling, parameterized queries
-- `/postgresql-rls-migration` — Schema-per-tenant provisioning, golang-migrate files, zero-downtime migrations
-- `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
+- `/pg-schema-conventions` — Naming rules, forbidden types, mandatory standard columns
+- `/pg-table-template` — Standard DDL template, indexing strategy, CONCURRENTLY rules
+- `/pg-migrations` — :schema placeholder, CONCURRENTLY outside transactions, MigrateAllTenantSchemas worker pool
+- `/pg-tenant-provisioning` — Schema provisioning, _mgmt registry, schemaForTenant()
 - `/multi-tenancy-patterns` — Schema-per-tenant isolation, tenant-aware connection routing
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, event outbox patterns
 - `/cross-service-migration-coordination` — Table name collisions, per-service migration tracking, outbox namespacing

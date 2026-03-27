@@ -185,5 +185,6 @@ Append to `docs/detailed-design/decisions/decision-log.jsonl`:
 - `/decision-logging` — Decision & lifecycle log format
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/go-struct-interface-design` — Go naming conventions for entity comparison
-- `/postgresql-schema-design` — Schema compatibility rules
+- `/pg-schema-conventions` — Schema naming, forbidden types, mandatory columns
+- `/pg-table-template` — Standard DDL template, indexing strategy
 - `/dto-validation-design` — DTO field compatibility rules

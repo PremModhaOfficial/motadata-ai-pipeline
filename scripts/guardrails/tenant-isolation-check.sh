@@ -112,10 +112,62 @@ if [ "$routing_found" -eq 0 ]; then
     fi
 fi
 
+# ===== IMPLEMENTATION CODE CHECKS (src/ runtime patterns) =====
+echo ""
+echo "--- Implementation Code: Tenant Isolation Checks ---"
+
+# Check repository files use AcquireForTenant or tenant.FromContext (not pool.Query directly)
+while IFS= read -r -d '' f; do
+    # Check for direct pool.Query or pool.Exec without AcquireForTenant
+    if grep -qP 'pool\.Query\b|pool\.Exec\b|pool\.QueryRow\b' "$f" 2>/dev/null; then
+        if ! grep -q "AcquireForTenant\|tenant\.FromContext\|tenant\.MustFromContext" "$f" 2>/dev/null; then
+            echo "FAIL: $f uses pool.Query/Exec directly without AcquireForTenant (search_path not set — tenant isolation broken)"
+            ISSUES=$((ISSUES + 1))
+        fi
+    fi
+done < <(find src/services -path "*/adapters/postgres/*.go" -print0 2>/dev/null)
+
+# Check that repo files acquiring connections use AcquireForTenant
+while IFS= read -r -d '' f; do
+    if grep -qP 'pool\.Acquire\b' "$f" 2>/dev/null; then
+        if ! grep -q "AcquireForTenant\|SetSearchPath\|search_path" "$f" 2>/dev/null; then
+            echo "WARN: $f acquires pool connection without setting search_path (use AcquireForTenant)"
+            ISSUES=$((ISSUES + 1))
+        fi
+    fi
+done < <(find src/services -path "*/adapters/postgres/*.go" -print0 2>/dev/null)
+
+# Check List methods return []byte not struct slices
+while IFS= read -r -d '' f; do
+    if grep -qP 'func\s+\(.*\)\s+List\w*\(.*\)\s+\(\[\]\*' "$f" 2>/dev/null; then
+        echo "FAIL: $f — List() returns typed struct slice (must return ([]byte, error) for MsgPack columnar)"
+        ISSUES=$((ISSUES + 1))
+    fi
+done < <(find src/services -path "*/adapters/postgres/*.go" -print0 2>/dev/null)
+
+# Check no hard DELETE in repos
+while IFS= read -r -d '' f; do
+    if grep -qP '\bDELETE\s+FROM\b' "$f" 2>/dev/null; then
+        echo "FAIL: $f uses hard DELETE (must use soft delete: SET is_deleted=true)"
+        ISSUES=$((ISSUES + 1))
+    fi
+done < <(find src/services -path "*/adapters/postgres/*.go" -print0 2>/dev/null)
+
+# Check no SQL JOINs in repos
+while IFS= read -r -d '' f; do
+    join_count=$(grep -cP '(?i)\b(INNER|LEFT|RIGHT|CROSS|FULL)\s+JOIN\b' "$f" 2>/dev/null || echo 0)
+    if [ "$join_count" -gt 0 ]; then
+        echo "FAIL: $f contains SQL JOIN(s) (forbidden — use cross-join worker pattern)"
+        ISSUES=$((ISSUES + 1))
+    fi
+done < <(find src/services -path "*/adapters/postgres/*.go" -print0 2>/dev/null)
+
+# ===== SUMMARY =====
 if [ "$ISSUES" -eq 0 ]; then
     go_files=$(find docs/detailed-design/components -name "*.go" 2>/dev/null | head -1)
     sql_files=$(find docs/detailed-design/data-models -name "*.sql" 2>/dev/null | head -1)
-    if [ -z "$go_files" ] && [ -z "$sql_files" ]; then
+    src_files=$(find src/services -path "*/adapters/postgres/*.go" 2>/dev/null | head -1)
+    if [ -z "$go_files" ] && [ -z "$sql_files" ] && [ -z "$src_files" ]; then
         echo "No Go or SQL files found to check."
         exit 0
     fi

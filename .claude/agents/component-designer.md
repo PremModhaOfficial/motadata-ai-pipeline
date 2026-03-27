@@ -83,6 +83,11 @@ For every external dependency, define a Go interface:
 - Every method takes `context.Context` as first param
 - No HTTP client interfaces for calling other internal services — use JetStream ReplyRouter instead
 - No core NATS interfaces (`nc.Publish`, `nc.Subscribe`, `nc.Request`) — JetStream only
+- **List methods**: MUST return `([]byte, error)` — MsgPack columnar encoded bytes via `EncodeColumnar()`, NOT typed struct slices
+- **Analytics methods**: MUST return `([]byte, error)` — DuckDB-routed MsgPack columnar bytes
+- **List/Analytics interfaces**: MUST accept `querybuilder.QueryStruct` as input parameter for dynamic filtering/pagination
+- Repository structs MUST hold `crossjoin.EntityResolver` for cross-entity resolution via bounded worker pool
+- No SQL JOINs across entities in any interface design — cross-entity data resolved at app layer
 
 ### 4. Application Service Layer
 - Service struct with injected dependencies (constructor injection)
@@ -162,6 +167,10 @@ If you encounter an error that prevents completion:
 - `/sdk-library-design` — SDK boundaries, functional options, init ordering
 - `/workflow-state-machine-design` — Entity lifecycle, state transitions, guards
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
+- `/pg-repository-crud` — Repository interface pattern: List/Analytics return []byte, AcquireForTenant
+- `/pg-querybuilder-dsl` — QueryStruct as input to List/Analytics methods
+- `/pg-result-encoding` — ColumnarResult MsgPack encoding for all list/aggregate queries
+- `/pg-crossjoin-worker` — EntityResolver interface, bounded worker pool pattern
 - `/otel-instrumentation` — OTel span conventions, metric instruments, tenant_id attributes for component design
 
 ## Learned Patterns

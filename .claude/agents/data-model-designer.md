@@ -45,7 +45,7 @@ Include event outbox tables in every service schema for reliable NATS event publ
 For EVERY table, produce complete SQL with:
 - All columns with type, NULL/NOT NULL, DEFAULT, CHECK constraints
 - COMMENT ON TABLE and COMMENT ON COLUMN for every table/column
-- Tables designed for single-tenant databases (no tenant_id column needed — each tenant has its own database)
+- Tables designed for schema-per-tenant isolation (no tenant_id column needed — each tenant has its own schema `t_{8hex}` inside the shared app-database)
 - created_at, updated_at TIMESTAMPTZ columns
 - Soft delete (deleted_at) and optimistic locking (version) where appropriate
 - `[traces-to: <service-name>]` traceability annotation
@@ -54,7 +54,7 @@ For EVERY table, produce complete SQL with:
 Per table: PKs, FK indexes, composite indexes, partial indexes, GIN for JSONB, trigram for search. Include EXPLAIN expectations.
 
 ### 3. Schema-Per-Tenant Isolation
-Tenant-aware connection routing design: application middleware extracts tenant from JWT, selects the correct tenant-specific database connection from a connection pool map. Document the connection routing logic and tenant database provisioning strategy.
+Tenant-scoped schema routing: application middleware extracts tenant from JWT, acquires a connection from the shared pool via `AcquireForTenant()` which sets `search_path` to the tenant's schema (`t_{8hex}`). Document the connection routing logic and tenant schema provisioning strategy.
 
 ### 4. Migration Files
 golang-migrate compatible: numbered up/down pairs, zero-downtime strategies, ordering and dependencies.
@@ -69,10 +69,10 @@ Reference data (status types, priorities) and tenant onboarding templates.
 Audit log table with trigger functions for automatic logging.
 
 ### 8. Event Outbox Tables
-Per-service outbox table for reliable NATS event publishing (outbox pattern). Columns: id, aggregate_type, aggregate_id, event_type, payload JSONB, published_at, tenant_id. Design polling or CDC strategy for outbox consumption.
+Per-service outbox table for reliable NATS event publishing (outbox pattern). Columns: id, aggregate_type, aggregate_id, event_type, payload JSONB, published_at, created_at, created_by, updated_at, updated_by, is_deleted, deleted_at, version. No tenant_id column — schema IS the tenant. Design polling or CDC strategy for outbox consumption.
 
 ### 9. Event Sourcing Tables (where applicable)
-Event store tables for aggregates that benefit from event sourcing. Columns: event_id, aggregate_id, aggregate_type, event_type, event_data JSONB, version, tenant_id, created_at.
+Event store tables for aggregates that benefit from event sourcing. Columns: event_id, aggregate_id, aggregate_type, event_type, event_data JSONB, version, created_at, created_by. No tenant_id column — schema IS the tenant.
 
 ## Output Files
 - `docs/detailed-design/data-models/detailed-schemas/<service-name>.sql` — Per-service complete SQL
@@ -124,8 +124,12 @@ If you encounter an error that prevents completion:
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/multi-tenancy-patterns` — Schema-per-tenant isolation, tenant-aware connection routing, tenant context at DB level
-- `/postgresql-schema-design` — Table template, data types, indexing, naming conventions
-- `/postgresql-rls-migration` — Schema-per-tenant provisioning, golang-migrate files, zero-downtime migrations
+- `/pg-schema-conventions` — Naming rules, forbidden types (no FK, no VARCHAR, no SERIAL), mandatory columns
+- `/pg-table-template` — Standard DDL template, indexing strategy, CONCURRENTLY rules
+- `/pg-migrations` — :schema placeholder, CONCURRENTLY outside transactions, migration runner
+- `/pg-tenant-provisioning` — Schema provisioning, _mgmt registry, schemaForTenant()
+- `/pg-querybuilder-dsl` — QueryStruct DSL for complex query designs
+- `/pg-result-encoding` — MsgPack columnar encoding for query results
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
 
 ## Learned Patterns

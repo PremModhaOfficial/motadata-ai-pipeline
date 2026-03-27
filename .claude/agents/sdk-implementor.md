@@ -55,10 +55,14 @@ Implement packages in this strict order. Each package must compile before procee
 
 1. **`src/pkg/errors/`** — No dependencies
 2. **`src/pkg/tenant/`** — Depends on: errors
-3. **`src/pkg/observability/`** — Depends on: errors, tenant
-4. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
-5. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
-6. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
+3. **`src/pkg/database/`** — Depends on: errors, tenant. PoolManager (shared pool), AcquireForTenant, WithTransaction
+4. **`src/pkg/querybuilder/`** — Depends on: errors. QueryStruct DSL types, Compile(), EnforcePagination(), scanToMaps()
+5. **`src/pkg/msgpack/`** — Depends on: errors. ColumnarResult, EncodeColumnar(), DecodeColumnar(), PaginationMeta
+6. **`src/pkg/crossjoin/`** — Depends on: errors. EntityResolver interface, ResolveCrossJoins() bounded worker pool
+7. **`src/pkg/observability/`** — Depends on: errors, tenant
+8. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
+9. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
+10. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
 
 ### Per Package Deliverables
 For EACH package, produce:
@@ -89,6 +93,10 @@ Fix any compilation or test failures before proceeding to the next package.
 ## Output Files
 - `src/pkg/errors/` — Error handling package
 - `src/pkg/tenant/` — Tenant context package
+- `src/pkg/database/` — Connection pool management package (PoolManager, AcquireForTenant, WithTransaction)
+- `src/pkg/querybuilder/` — QueryStruct DSL compiler package (Compile, EnforcePagination, scanToMaps)
+- `src/pkg/msgpack/` — Columnar MsgPack encoding package (EncodeColumnar, DecodeColumnar, PaginationMeta)
+- `src/pkg/crossjoin/` — Cross-entity resolution package (EntityResolver, ResolveCrossJoins, bounded worker pool)
 - `src/pkg/observability/` — Observability package
 - `src/pkg/auth/` — Auth middleware package
 - `src/pkg/middleware/` — Common middleware package
@@ -156,6 +164,11 @@ If you encounter an error that prevents completion:
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
+- `/pg-repository-crud` — AcquireForTenant, shared pool, scanToMaps, WithTransaction
+- `/pg-querybuilder-dsl` — QueryStruct types, Compile(), EnforcePagination()
+- `/pg-result-encoding` — ColumnarResult, EncodeColumnar(), DecodeColumnar()
+- `/pg-crossjoin-worker` — EntityResolver, ResolveCrossJoins(), bounded worker pool
+- `/pg-analytics-duckdb` — Analytics session setup, force_duckdb_execution
 - `/go-module-paths` — Import path derivation from go.mod, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, OTel
 - `/otel-instrumentation` — OTel SDK: TracerProvider, MeterProvider, slog trace correlation, NATS trace propagation

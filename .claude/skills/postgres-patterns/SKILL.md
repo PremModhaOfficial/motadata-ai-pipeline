@@ -15,6 +15,10 @@ description: >
 
 # PostgreSQL Patterns
 
+> **DEPRECATED** — This skill is superseded by the `pg-*` skill family:
+> `pg-repository-crud`, `pg-querybuilder-dsl`, `pg-result-encoding`, `pg-crossjoin-worker`.
+> Do NOT use this skill for new work. It describes outdated patterns (TenantRouter, per-tenant pools).
+
 Standardizes PostgreSQL data access: pgxpool repositories, schema-per-tenant
 isolation with tenant-aware connection routing, transactions, pagination,
 and migrations.

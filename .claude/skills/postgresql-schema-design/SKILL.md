@@ -15,6 +15,9 @@ description: >
   schema-per-tenant, multi-tenant, soft delete, optimistic lock.
 ---
 
+> **DEPRECATED** — Superseded by `pg-schema-conventions` and `pg-table-template`.
+> Those skills define the authoritative naming, type, and constraint rules for PostgreSQL 18.
+
 ## When to Activate
 
 Activate when designing database schemas, writing migrations, choosing data

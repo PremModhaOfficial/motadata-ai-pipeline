@@ -35,7 +35,14 @@ Read ALL files in:
 6. **Integration Test Reliability**: Are integration tests isolated (no shared state between tests)? Do they use test containers or proper setup/teardown? Any signs of flakiness (sleep-based waits, order-dependent tests)?
 7. **Test Naming Conventions**: Do test names follow `Test<Function>_<Scenario>_<Expected>` pattern? Are subtests named descriptively?
 8. **Benchmark Existence**: Do hot paths (request handlers, serialization, database queries) have benchmarks? Are benchmarks realistic (proper input sizes, b.ResetTimer usage)?
-9. **Multi-Tenant Test Coverage**: Are tenant isolation scenarios tested? Cross-tenant data access blocked? TenantID propagation verified?
+9. **Multi-Tenant & Data Layer Test Coverage**: Are tenant isolation scenarios tested? Cross-tenant data access blocked? TenantID propagation verified? Do tests verify:
+    - List() returns MsgPack bytes (decoded via `DecodeColumnar`)
+    - QueryStruct DSL produces correct parameterized SQL
+    - Cross-join worker resolves entity references correctly
+    - Analytics queries route through DuckDB (`force_duckdb_execution`)
+    - `AcquireForTenant` sets correct `search_path`
+    - Optimistic lock conflicts return proper errors
+    - Soft-delete filters exclude deleted rows in all queries
 10. **Test Helpers and Fixtures**: Are test helpers well-organized? Test fixtures realistic? `testdata/` directory used appropriately?
 
 ## Review Methodology

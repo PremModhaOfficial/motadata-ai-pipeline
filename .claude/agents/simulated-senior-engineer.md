@@ -39,6 +39,15 @@ Read ALL files in:
 8. **Naming Conventions**: Go naming conventions followed? Exported names have godoc? Acronyms properly cased (HTTP, URL, ID)?
 9. **Test Companion Readiness**: Is the code structured for easy unit testing? Are dependencies injectable?
 10. **Estimated Bug Density**: Based on code quality signals, estimate bugs per KLOC (target: <5 for Go)
+11. **Data Access Layer Conformance**: Does the repository layer follow the platform data pipeline?
+    - List()/Analytics() return `([]byte, error)` — MsgPack columnar, NOT typed struct slices
+    - All list queries use `querybuilder.QueryStruct` DSL — no raw SQL with hardcoded LIMIT/OFFSET
+    - Cross-entity data uses `crossjoin.ResolveCrossJoins()` — no SQL JOINs across entities
+    - Analytics uses acquired connection + `SET force_duckdb_execution = true` — not inline in SQL string
+    - All queries use `AcquireForTenant()` — no `pool.Query()` or `pool.Exec()` directly
+    - `scanToMaps()` used for row→map conversion before MsgPack encoding
+    - Optimistic locking: every UPDATE checks `version` + `RowsAffected()`
+    - Soft delete only: no `DELETE FROM` in any repository
 
 ## Review Methodology
 1. Start with `go.mod` to understand module structure and dependencies
@@ -137,6 +146,10 @@ If you encounter an error that prevents completion:
 - `/go-error-handling-patterns` — AppError hierarchy, wrapping, sentinel errors
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, inter-service contract verification
+- `/pg-repository-crud` — Repository CRUD patterns, AcquireForTenant, optimistic lock, soft delete
+- `/pg-querybuilder-dsl` — QueryStruct DSL usage verification
+- `/pg-result-encoding` — MsgPack columnar encoding verification
+- `/pg-crossjoin-worker` — Cross-join worker pattern verification
 
 ## Learned Patterns
 

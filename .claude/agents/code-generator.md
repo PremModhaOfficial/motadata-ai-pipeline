@@ -114,10 +114,16 @@ For EACH microservice identified in the service map, generate:
 - `external.go` — External service client interfaces
 
 ### 5. PostgreSQL Adapter — `src/services/<service-name>/internal/adapters/postgres/`
-- Repository implementations using `database/sql` or `pgx`
-- All queries use parameterized statements (SQL injection prevention)
-- Tenant-aware connection routing selects the correct tenant-specific database
-- No tenant_id WHERE clause needed (database-level isolation per tenant)
+- Use `pkg/database.PoolManager` (shared pool per app-database — NOT per-tenant pools)
+- Every query acquires a connection via `AcquireForTenant(ctx, tenantID)` then `defer conn.Release()`
+- **FindByID/GetByID**: May scan into domain structs (single-row OLTP lookup). Must filter `WHERE is_deleted = false`
+- **List() methods**: MUST accept `querybuilder.QueryStruct`, call `EnforcePagination()` + `Compile()`, execute SQL, `scanToMaps()`, resolve cross-joins, then return `([]byte, error)` via `encoding.EncodeColumnar()`. NEVER return `([]*domain.X, int, error)`
+- **Analytics() methods**: Same as List but call `SET force_duckdb_execution = true` on the acquired connection before executing. Route when `compiled.IsAnalytics == true`
+- **Cross-entity resolution**: After primary query, use `crossjoin.ResolveCrossJoins()` with bounded worker pool for any `compiled.CrossJoins`. NO SQL JOINs across entities
+- **Create**: Insert with parameterized SQL. No FK constraints in schema
+- **Update**: Optimistic locking with `WHERE version = $N AND is_deleted = false` + check `RowsAffected() == 0` → return `ErrOptimisticLockConflict`
+- **SoftDelete**: `SET is_deleted=true, deleted_at=now()` — NEVER use `DELETE FROM`
+- All SQL uses parameterized queries (SQL injection prevention)
 - Uses `pkg/observability` for query tracing
 
 ### 6. NATS Adapter — `src/services/<service-name>/internal/adapters/nats/`
@@ -297,7 +303,12 @@ After generating code, verify no unused imports remain. The Go compiler rejects 
 - `/nats-patterns` — NATS JetStream publish/subscribe, CloudEvents envelope
 - `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/error-handling` — Error wrapping, domain errors, HTTP status mapping
-- `/postgres-patterns` — Repository pattern, parameterized queries, connection pooling
+- `/pg-repository-crud` — AcquireForTenant, shared pool, CRUD with optimistic lock, soft delete, scanToMaps
+- `/pg-querybuilder-dsl` — QueryStruct DSL compiler, EnforcePagination, OLTP vs analytics routing
+- `/pg-result-encoding` — ColumnarResult MsgPack encoding, List()/Analytics() must return []byte
+- `/pg-crossjoin-worker` — App-layer cross-join, EntityResolver, bounded worker pool, no SQL JOINs
+- `/pg-analytics-duckdb` — Analytics() with force_duckdb_execution on acquired connection
+- `/pg-schema-conventions` — Naming rules, forbidden types, mandatory columns
 - `/auth-middleware` — JWT validation, OPA integration, middleware chain
 - `/go-hexagonal-architecture` — Ports/adapters package structure, domain isolation
 - `/go-struct-interface-design` — Struct tags, constructors, interface naming, godoc

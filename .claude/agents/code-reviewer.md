@@ -83,9 +83,14 @@ You are **READ-ONLY** — you NEVER modify:
 - `sync.WaitGroup` used correctly for goroutine coordination
 - No race conditions in hot paths
 
-### 5. Multi-Tenancy Isolation
-- Tenant-aware connection routing selects correct tenant database before every operation
-- No cross-tenant database access possible (database-level isolation verified)
+### 5. Multi-Tenancy & Data Layer Isolation
+- Tenant-scoped connection via `AcquireForTenant()` — no `pool.Query()` or `pool.Exec()` directly
+- **BLOCKER**: `List()` returning typed struct slices `([]*domain.X, int, error)` instead of `([]byte, error)` MsgPack
+- **BLOCKER**: Repository using raw SQL with hardcoded LIMIT/OFFSET instead of `querybuilder.QueryStruct` DSL
+- **BLOCKER**: SQL JOINs across entities — must use `crossjoin.ResolveCrossJoins()` worker pool
+- **HIGH**: Missing `EnforcePagination()` call before `Compile()`
+- **HIGH**: Analytics query not using acquired connection + `SET force_duckdb_execution = true`
+- **HIGH**: Missing `scanToMaps()` — List queries scanning into domain structs instead of `[]map[string]any`
 - NATS subjects include tenant segment
 - No cross-tenant data leakage paths
 - Tenant context extracted and validated in middleware
@@ -170,6 +175,10 @@ If you encounter an error that prevents completion:
 - `/go-concurrency-patterns` — Race conditions, goroutine leaks, channel safety
 - `/multi-tenancy-patterns` — Tenant isolation verification, schema-per-tenant connection routing, NATS subjects
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, inter-service contract verification
+- `/pg-repository-crud` — Repository patterns for data layer conformance checking
+- `/pg-querybuilder-dsl` — QueryStruct DSL compliance
+- `/pg-result-encoding` — MsgPack encoding verification
+- `/pg-crossjoin-worker` — Cross-join pattern verification
 
 ## Learned Patterns
 

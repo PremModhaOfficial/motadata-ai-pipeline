@@ -5,6 +5,10 @@ description: Provides tenant database provisioning and migration patterns for mu
 
 # Tenant Database Provisioning & Migration Patterns
 
+> **DEPRECATED** — Superseded by `pg-migrations` and `pg-tenant-provisioning`.
+> This skill incorrectly describes database-per-tenant. The platform uses schema-per-tenant
+> (`t_{8hex}` schemas inside a shared app-database). See `pg-tenant-provisioning` for correct patterns.
+
 Standardizes how all microservices implement tenant data isolation via schema-per-tenant and manage schema changes through versioned migrations applied across all tenant databases.
 
 ## When to Activate

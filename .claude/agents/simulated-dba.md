@@ -37,6 +37,14 @@ Flag any inter-service HTTP or gRPC as a CRITICAL finding. Verify event outbox t
 8. **Partitioning**: Should any tables be partitioned?
 9. **Vacuum/Maintenance**: Tables that will bloat without autovacuum tuning?
 10. **Backup/Restore**: Individual tenant data restorable?
+11. **pg-* Skill Compliance**: Do schemas follow the pg-schema-conventions skill?
+    - Named constraints (`pk_`, `chk_`, `uq_`, `idx_`) on all objects
+    - No FOREIGN KEY, VARCHAR, SERIAL, TIMESTAMP, ENUM types
+    - `:schema` placeholder in all migration DDL
+    - COMMENT ON every table and reference column
+    - CREATE INDEX CONCURRENTLY outside transaction blocks
+    - All indexes include `WHERE is_deleted = false` partial filter
+    - Mandatory columns: id, created_at, updated_at, created_by, updated_by, is_deleted, deleted_at, version
 
 ## Output
 Write to `docs/detailed-design/reviews/dba-review.md`:
@@ -70,8 +78,12 @@ If you encounter an error that prevents completion:
 ## Skills (invoke when relevant)
 - `/decision-logging` — Decision & lifecycle log format, entry limits
 - `/lifecycle-events` — Startup, completion, failure protocols
-- `/postgresql-schema-design` — Table template, data types, indexing, naming
-- `/postgresql-rls-migration` — Schema-per-tenant provisioning, migration files, zero-downtime
+- `/pg-schema-conventions` — Naming rules, forbidden types, mandatory columns for PostgreSQL 18
+- `/pg-table-template` — Standard DDL template, indexing strategy, CONCURRENTLY rules
+- `/pg-migrations` — :schema placeholder, CONCURRENTLY outside transactions, worker pool runner
+- `/pg-tenant-provisioning` — Schema provisioning, _mgmt registry, schema lifecycle
+- `/pg-analytics-duckdb` — DuckDB analytics routing, force_duckdb_execution verification
+- `/pg-querybuilder-dsl` — QueryStruct DSL compliance verification
 - `/code-design-review-criteria` — DBA review criteria, query performance, N+1 detection
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
 
