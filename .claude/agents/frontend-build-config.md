@@ -276,7 +276,7 @@ Full-stack compose for E2E testing with real backend (Option A):
 ```yaml
 services:
   postgres:
-    image: postgres:16-alpine
+    image: duckdb/duckdb:latest
     environment:
       POSTGRES_USER: motadata
       POSTGRES_PASSWORD: motadata_test

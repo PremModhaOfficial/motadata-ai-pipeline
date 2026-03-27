@@ -284,6 +284,21 @@ Frontend agents in this phase use the same tech stack constraints as defined in 
 - React Hook Form + Zod
 - react-i18next (English + Hindi)
 
+### Backend PostgreSQL Constraints (Non-Negotiable — ALL design agents MUST enforce)
+
+These constraints from CLAUDE.md apply to every data model, migration, repository, and query design:
+
+| Constraint | Rule | Skill Reference |
+|---|---|---|
+| **No FK constraints** | App enforces referential integrity at runtime. No FOREIGN KEY in any DDL or migration | `pg-schema-conventions`, `pg-table-template` |
+| **No SQL JOINs across entities** | Cross-entity data resolved at app layer via bounded worker pool | `pg-crossjoin-worker` |
+| **QueryStruct JSON DSL** | All dynamic list/aggregate queries go through the QueryStruct compiler — no raw SQL from callers | `pg-querybuilder-dsl` |
+| **Column-oriented MsgPack encoding** | All query results (OLTP and analytics) use `EncodeColumnar()` — row-based JSON for result sets is forbidden | `pg-result-encoding` |
+| **pg_duckdb analytics routing** | All GROUP BY / aggregation queries routed to DuckDB engine via `SET force_duckdb_execution = true` | `pg-analytics-duckdb` |
+| **Optimistic locking** | Every UPDATE checks `version` column — `WHERE id = $1 AND version = $2` | `pg-table-template` |
+| **Soft delete only** | Never hard DELETE — set `is_deleted = true, deleted_at = NOW()` | `pg-repository-crud` |
+| **Dual-layer isolation** | **Physical**: separate databases per application (one `pgxpool.Pool` per app-database). **Logical**: schema-per-tenant `t_{8hex}` within each app DB, `SET search_path` per connection. No `tenant_id` columns. Cross-database data resolved at app layer | `pg-tenant-provisioning`, `pg-schema-conventions`, `pg-crossjoin-worker` |
+
 ### Data Layer Discipline (Non-Negotiable — frontend agents MUST enforce in designs)
 
 | Data Type | Storage Layer | Rule |

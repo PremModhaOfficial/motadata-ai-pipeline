@@ -158,7 +158,9 @@ CREATE EXTENSION IF NOT EXISTS pg_duckdb;
 version: "3.9"
 services:
   postgres:
-    image: postgres:18
+    image: duckdb/duckdb:latest
+    # duckdb/duckdb:latest includes PostgreSQL 18 with pg_duckdb extension pre-installed.
+    # NEVER use postgres:18 — pg_duckdb is NOT available on the standard image.
     environment:
       POSTGRES_DB:       app_itsm_db
       POSTGRES_USER:     app_user
@@ -168,13 +170,6 @@ services:
       - ./docker/init:/docker-entrypoint-initdb.d
     ports:
       - "5432:5432"
-
-  duckdb-sidecar:
-    image: duckdb/duckdb:v1.8
-    # DuckDB 18-compatible release.
-    # In production: pg_duckdb extension handles DuckDB natively inside PG 18.
-    # This sidecar is for local development / standalone DuckDB queries only.
-    command: ["sleep", "infinity"]
 
 volumes:
   pg_data:

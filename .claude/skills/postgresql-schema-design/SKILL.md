@@ -398,9 +398,9 @@ SELECT * FROM ordering.orders WHERE status = 'pending';
    SHARE lock on the table, blocking all writes for the duration. Use
    `CREATE INDEX CONCURRENTLY` outside the transaction block.
 
-4. **Using a shared database pool for tenant data.** In the schema-per-tenant
-   model, every query must run against the correct tenant database via
-   TenantRouter. Using a shared pool defeats tenant isolation entirely.
+4. **Creating per-tenant connection pools.** Use one shared `pgxpool.Pool` per
+   app-database. Tenant isolation is via `SET search_path` on each acquired
+   connection (`AcquireForTenant()`), not separate pools per tenant.
 
 5. **Using SERIAL for primary keys.** SERIAL creates a sequence that is
    a single point of contention in high-write scenarios and exposes

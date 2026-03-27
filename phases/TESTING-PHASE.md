@@ -62,6 +62,15 @@ All rules from CLAUDE.md (#1–#16) apply equally to testing agents, with these 
 
 13. **Accessibility Testing (Frontend)**: WCAG 2.1 AA compliance verified with axe-core. Keyboard navigation tested. Focus management tested. Screen reader announcements tested.
 
+14. **PostgreSQL Data Constraints Testing**: Tests MUST verify these platform constraints:
+    - **No FK constraints**: Integration tests verify app-layer referential integrity (orphan detection, cascade behavior)
+    - **Optimistic locking**: Tests verify concurrent update conflict detection (`version` mismatch → 409 Conflict)
+    - **Soft delete**: Tests verify `is_deleted` filtering, no hard DELETEs in SQL
+    - **Schema-per-tenant isolation**: Cross-tenant isolation tests verify one tenant cannot access another's data
+    - **QueryStruct DSL**: Tests verify parameterized SQL generation, no SQL injection via DSL
+    - **MsgPack columnar encoding**: Tests verify `EncodeColumnar()` / `DecodeColumnar()` round-trip fidelity
+    - **pg_duckdb analytics**: Tests verify GROUP BY queries route to DuckDB engine
+
 ### Testing Ownership Matrix
 
 **NOTE**: test-planner runs in Implementation Phase Wave 0, NOT in this phase. Its outputs are read from `docs/implementation/test-plan/`.

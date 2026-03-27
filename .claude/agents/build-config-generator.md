@@ -108,7 +108,7 @@ Jobs (sequential):
 Matrix strategy for Go version: `[1.26.x]`
 
 Services:
-- `postgres:16` with health checks
+- `duckdb/duckdb:latest` (PG18 + pg_duckdb) with health checks
 - `nats:latest` with JetStream enabled (`-js`)
 
 ### 5. Pre-commit Configuration — `.pre-commit-config.yaml`

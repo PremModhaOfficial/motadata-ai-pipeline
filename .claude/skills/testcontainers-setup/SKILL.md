@@ -29,7 +29,7 @@ patterns for reproducible, isolated integration tests.
 func setupPostgres(t *testing.T) *pgxpool.Pool {
     t.Helper()
     ctx := context.Background()
-    container, err := postgres.Run(ctx, "postgres:16-alpine",
+    container, err := postgres.Run(ctx, "duckdb/duckdb:latest",
         postgres.WithDatabase("testdb"),
         postgres.WithUsername("test"), postgres.WithPassword("test"),
         testcontainers.WithWaitStrategy(
@@ -103,7 +103,7 @@ var testPool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
     ctx := context.Background()
-    container, err := postgres.Run(ctx, "postgres:16-alpine",
+    container, err := postgres.Run(ctx, "duckdb/duckdb:latest",
         postgres.WithDatabase("testdb"),
         postgres.WithUsername("test"), postgres.WithPassword("test"),
         testcontainers.WithWaitStrategy(

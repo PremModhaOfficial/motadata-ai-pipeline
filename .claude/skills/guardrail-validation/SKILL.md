@@ -782,7 +782,7 @@ Why it is wrong: Only 5 of 13 checks were run. All 13 guardrail checks are manda
 
 5. **Treating an empty .down.sql as a PASS for GR-009** -- A down migration file that exists but contains no SQL statements is functionally equivalent to a missing file. Both are FAIL conditions.
 
-6. **Missing the database isolation check in GR-004** -- Verifying that repositories use tenant-routed connections (via TenantRouter) rather than a single shared pool is critical. Without this check, tenant data could be written to the wrong database.
+6. **Missing the schema isolation check in GR-004** -- Verifying that repositories use `AcquireForTenant()` with `SET search_path` on each acquired connection from the shared app-database pool. Without this check, tenant data could be written to the wrong schema.
 
 7. **Allowing core NATS API usage (GR-012)** -- Any `nc.Publish`, `nc.Subscribe`, `nc.Request`, or `msg.Respond` call bypasses JetStream persistence, acknowledgment, and deduplication. These are always BLOCKERS because messages can be silently lost when no subscriber is listening, and request-reply creates ephemeral inbox subjects outside JetStream.
 

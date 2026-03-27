@@ -57,7 +57,7 @@ func TestCalculateDiscount(t *testing.T) {
 func setupPostgres(t *testing.T) *pgxpool.Pool {
     t.Helper()
     ctx := context.Background()
-    container, err := postgres.Run(ctx, "postgres:16-alpine",
+    container, err := postgres.Run(ctx, "duckdb/duckdb:latest",
         postgres.WithDatabase("testdb"),
         postgres.WithUsername("test"), postgres.WithPassword("test"),
         testcontainers.WithWaitStrategy(

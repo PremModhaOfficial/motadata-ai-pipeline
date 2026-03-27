@@ -8,7 +8,7 @@ Multi-tenant SaaS platform built on:
 - **Architecture**: Fully event-driven — ALL inter-service communication via NATS JetStream
 - **Orchestration**: AWS EKS with Kubernetes NetworkPolicy + cert-manager
 - **Messaging**: NATS (hybrid model) — Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. KV Store and Object Store available as optional utilities but NOT for inter-service communication
-- **Database**: PostgreSQL 18 with schema-per-tenant isolation (tenant schemas `t_{8hex}` inside shared app-database)
+- **Database**: PostgreSQL 18 via `duckdb/duckdb:latest` image (PG18 + pg_duckdb pre-installed). Separate databases per application (physical isolation), schema-per-tenant `t_{8hex}` within each app database (logical isolation). One `pgxpool.Pool` per app-database, NOT per tenant
 - **Auth**: AWS Cognito (OIDC, SSO, passwordless) + OPA for RBAC/ABAC policy enforcement
 - **Observability**: OpenTelemetry → Prometheus + Jaeger + Loki + Grafana
 - **CI/CD**: GitHub Actions + ArgoCD (GitOps)
@@ -316,14 +316,14 @@ The api-gateway contains a **generic HTTP→NATS proxy** that is configuration-d
 | Q7 | GDPR Article 30 | Audit trail required — all state changes tracked in audit events via NATS |
 | Q8 | Incident response | Documented incident response plan required, SOC2 compliance mandated |
 | C8 | Support Portal | Descoped from Platform Foundation, deferred to module delivery phase |
-| MT | Multi-tenancy strategy | Schema-per-tenant (`t_{8hex}` schemas inside shared app-database, `_mgmt` management schema). NOT database-per-tenant, NOT row-level security |
+| MT | Multi-tenancy strategy | Dual-layer isolation: (1) **Physical** — separate databases per application/service (e.g., `motadata_control`, `motadata_tenant_dev`), one `pgxpool.Pool` per app-database; (2) **Logical** — schema-per-tenant (`t_{8hex}` schemas) within each app database, `_mgmt` management schema. Cross-database JOINs handled at app layer. NOT row-level security |
 | SM | Service mesh | Kubernetes NetworkPolicy + cert-manager (NOT Istio). Simpler operational model |
 | NS | NATS communication model | Hybrid — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` FORBIDDEN. Per-service event streams with auto-creation on startup |
 | SN | Subject naming | `tenant.{tenant_id}.{service}.{entity}.{request\|event}.{action}` — tenant first, service-scoped. Request subjects use core NATS, event subjects go through JetStream |
 | ST | Stream topology | One event stream per service (e.g., `IDENTITY` with subjects `["tenant.*.identity.*.event.>"]`). WorkQueue retention. Request-reply uses core NATS (no stream needed) |
 | GV | Go version | Go 1.26 pinned — go.mod, Dockerfile GO_VERSION, CI GO_VERSION, all skills and agent references. No older versions permitted. |
 | GP | API Gateway proxy | Generic HTTP→NATS proxy in api-gateway. Configuration-driven via route table (routes.go). No per-endpoint handlers. Protected files: proxy.go, router.go. Route table is add-only. |
-| PG | PostgreSQL version | PostgreSQL 18 with pg_duckdb extension for analytics. Docker image: postgres:18 |
+| PG | PostgreSQL version | PostgreSQL 18 with pg_duckdb extension for analytics. Docker image: `duckdb/duckdb:latest` (includes PG18 + pg_duckdb pre-installed). NEVER use `postgres:18` — pg_duckdb extension is not available on the standard image |
 | FK | Foreign key policy | No FOREIGN KEY constraints anywhere — app enforces referential integrity at runtime |
 | QS | Query layer | QueryStruct JSON DSL compiles to parameterized SQL. No raw SQL from service callers |
 | RE | Result encoding | Column-oriented MsgPack via EncodeColumnar(). Row-based JSON for result sets is forbidden |

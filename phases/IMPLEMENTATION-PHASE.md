@@ -398,6 +398,22 @@ Wave 6 (Resolution — UNBOUNDED iterations per CLAUDE.md Rule #14):
         - Both stacks have passing tests covering the story's AC
 ```
 
+### Backend PostgreSQL Data Access Patterns (Non-Negotiable — ALL implementation agents MUST enforce)
+
+These constraints from CLAUDE.md apply to every repository, migration, and query implementation:
+
+| Constraint | Rule | Skill Reference |
+|---|---|---|
+| **No FK constraints** | App enforces referential integrity at runtime. No FOREIGN KEY in any DDL or migration | `pg-schema-conventions` |
+| **No SQL JOINs across entities** | Cross-entity data resolved at app layer via bounded worker pool (`ResolveCrossJoins()`) | `pg-crossjoin-worker` |
+| **QueryStruct JSON DSL** | All dynamic queries go through `Compile()` — no raw SQL from service callers | `pg-querybuilder-dsl` |
+| **Column-oriented MsgPack encoding** | All query results use `EncodeColumnar()` — row-based JSON for result sets is forbidden | `pg-result-encoding` |
+| **pg_duckdb analytics routing** | GROUP BY queries use `SET force_duckdb_execution = true` on acquired connection | `pg-analytics-duckdb` |
+| **Optimistic locking** | Every UPDATE: `WHERE id = $1 AND version = $2`, increment version on success | `pg-table-template` |
+| **Soft delete only** | Never hard DELETE — `SET is_deleted = true, deleted_at = NOW()` | `pg-repository-crud` |
+| **Dual-layer isolation** | **Physical**: separate databases per application (one `pgxpool.Pool` per app-database, NOT per tenant). **Logical**: schema-per-tenant `t_{8hex}`, `AcquireForTenant()` sets `search_path` per connection. Cross-database data resolved at app layer | `pg-repository-crud`, `pg-crossjoin-worker` |
+| **Migration `:schema` placeholder** | All SQL migrations use `:schema.table_name` — runner substitutes tenant schema | `pg-migrations` |
+
 ### Frontend Event-Driven Data Architecture (LOCKED)
 
 The frontend follows an event-driven architecture aligned with the backend's NATS JetStream messaging. Data flows through four distinct layers, each with a clear responsibility. **All frontend agents MUST follow this architecture.**

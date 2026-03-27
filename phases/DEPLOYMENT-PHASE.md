@@ -145,11 +145,11 @@ When observability is enabled, set `OTLP_ENDPOINT=otel-collector:4317` in servic
 ```
 docker-compose.yml
 ├── Infrastructure (always running, rarely rebuilt)
-│   ├── postgres:16-alpine
+│   ├── duckdb/duckdb:latest (PG18 + pg_duckdb)
 │   ├── nats:2.10-alpine
 │   └── mailhog
 ├── Init containers (run once)
-│   ├── migrate (postgres:16-alpine + golang-migrate)
+│   ├── migrate (duckdb/duckdb:latest + golang-migrate)
 │   └── nats-seed (natsio/nats-box)
 ├── API Gateway (infrastructure — rarely rebuilt)
 │   └── api-gateway (ONLY HTTP service, generic HTTP→NATS proxy)

@@ -188,7 +188,7 @@ DROP TABLE IF EXISTS orders;
 
 ## Connection Pool Configuration
 
-Each tenant gets its own connection pool, managed by the TenantRouter:
+One shared `pgxpool.Pool` per app-database (NOT per tenant). Tenant isolation is via `SET search_path` on each acquired connection, not separate pools:
 
 ```go
 func NewPool(ctx context.Context, connString string) (*pgxpool.Pool, error) {
@@ -203,8 +203,9 @@ func NewPool(ctx context.Context, connString string) (*pgxpool.Pool, error) {
 
 ## Common Mistakes
 
-1. **Using a shared database pool for tenant data** -- Every query for tenant-scoped data must run against the tenant's dedicated database pool via TenantRouter. Using a shared pool defeats schema-per-tenant isolation.
+1. **Creating per-tenant connection pools** -- Use one shared `pgxpool.Pool` per app-database. Tenant isolation is via `SET search_path` on each acquired connection (`AcquireForTenant()`), not separate pools. Per-tenant pools do not scale.
 2. **Not checking RowsAffected** -- UPDATE/DELETE may silently affect zero rows.
 3. **Sharing transactions across goroutines** -- `pgx.Tx` is not goroutine-safe.
 4. **Offset pagination on large tables** -- Prefer cursor-based for scalability.
-5. **Adding tenant_id columns to per-tenant database tables** -- In the schema-per-tenant model, each database is single-tenant. Tenant isolation is enforced by connection routing, not by column filtering.
+5. **Adding tenant_id columns** -- In the schema-per-tenant model, isolation is enforced by `SET search_path` to the tenant schema. No `tenant_id` columns needed.
+6. **Cross-database JOINs** -- Separate app-databases provide physical isolation. Cross-database data resolution MUST be handled at the app layer, never via SQL JOINs.
