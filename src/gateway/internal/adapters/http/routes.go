@@ -183,7 +183,7 @@ var Routes = []Route{
 	{Method: "DELETE", Path: "/v1/custom-fields/{fieldId}/behavior", SubjectTemplate: "tenant.{tenant_id}.incident-config.custom-field.request.clear-behavior", TargetService: "incident-config-service", Timeout: DefaultTimeout, SuccessStatus: 204},
 
 	// Custom field form rendering
-	{Method: "GET", Path: "/v1/custom-fields/form/{context}", SubjectTemplate: "tenant.{tenant_id}.incident-config.custom-field.request.form-fields", TargetService: "incident-config-service", Timeout: DefaultTimeout, SuccessStatus: 200},
+	{Method: "GET", Path: "/v1/custom-fields-form/{context}", SubjectTemplate: "tenant.{tenant_id}.incident-config.custom-field.request.form-fields", TargetService: "incident-config-service", Timeout: DefaultTimeout, SuccessStatus: 200},
 
 	// =========================================================================
 	// Incident endpoints (incident-service)
