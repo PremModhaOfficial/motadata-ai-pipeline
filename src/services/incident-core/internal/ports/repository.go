@@ -1,55 +1,51 @@
-// Package ports defines the inbound and outbound port interfaces for incident-core-service.
-// [traces-to: scaffold]
+// Package ports defines the interfaces (ports) for incident-core adapters.
+// [traces-to: US-INC-01.1.01]
 package ports
 
 import (
 	"context"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/motadata/platform/services/incident-core/internal/domain"
 )
 
-// IncidentStorer defines the repository interface for Incident persistence.
-type IncidentStorer interface {
-	// Create inserts a new incident within a tenant-scoped transaction.
-	Create(ctx context.Context, tx pgx.Tx, inc *domain.Incident) error
-	// GetByID retrieves a single incident by ID (non-deleted only).
-	GetByID(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*domain.Incident, error)
-	// Update applies changes to an existing incident with optimistic locking.
-	Update(ctx context.Context, tx pgx.Tx, inc *domain.Incident) error
-	// SoftDelete marks an incident as deleted.
-	SoftDelete(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) error
-	// List returns incidents matching query parameters as encoded bytes.
-	List(ctx context.Context, tx pgx.Tx, queryJSON []byte) ([]byte, error)
-	// NextIncidentNumber generates the next sequential incident number.
-	NextIncidentNumber(ctx context.Context, tx pgx.Tx) (int64, error)
+// IncidentRepository defines data access operations for incidents.
+type IncidentRepository interface {
+	Create(ctx context.Context, incident *domain.Incident) error
+	GetByID(ctx context.Context, id string) (*domain.Incident, error)
+	Update(ctx context.Context, incident *domain.Incident) error
+	Delete(ctx context.Context, id string) error
+	List(ctx context.Context, filters ListFilters) ([]*domain.Incident, int64, error)
 }
 
-// AuditStorer defines the repository interface for AuditEntry persistence.
-type AuditStorer interface {
-	// Create inserts a new audit entry within a tenant-scoped transaction.
-	Create(ctx context.Context, tx pgx.Tx, entry *domain.AuditEntry) error
-	// ListByIncident returns audit entries for an incident as encoded bytes.
-	ListByIncident(ctx context.Context, tx pgx.Tx, incidentID uuid.UUID, queryJSON []byte) ([]byte, error)
+// AuditRepository defines data access operations for audit entries.
+type AuditRepository interface {
+	Create(ctx context.Context, entry *domain.AuditEntry) error
+	ListByIncident(ctx context.Context, incidentID string, limit, offset int) ([]*domain.AuditEntry, int64, error)
 }
 
-// LinkStorer defines the repository interface for IncidentLink persistence.
-type LinkStorer interface {
-	// Create inserts a new incident link.
-	Create(ctx context.Context, tx pgx.Tx, link *domain.IncidentLink) error
-	// SoftDelete marks a link as deleted.
-	SoftDelete(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) error
-	// ListByIncident returns links for an incident as encoded bytes.
-	ListByIncident(ctx context.Context, tx pgx.Tx, incidentID uuid.UUID, queryJSON []byte) ([]byte, error)
+// LinkRepository defines data access operations for incident links.
+type LinkRepository interface {
+	Create(ctx context.Context, link *domain.Link) error
+	Delete(ctx context.Context, id string) error
+	ListByIncident(ctx context.Context, incidentID string) ([]*domain.Link, error)
 }
 
-// FilterPresetStorer defines the repository interface for SavedFilterPreset persistence.
-type FilterPresetStorer interface {
-	// Create inserts a new filter preset.
-	Create(ctx context.Context, tx pgx.Tx, preset *domain.SavedFilterPreset) error
-	// SoftDelete marks a preset as deleted.
-	SoftDelete(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) error
-	// ListByOwner returns presets for an owner as encoded bytes.
-	ListByOwner(ctx context.Context, tx pgx.Tx, ownerID uuid.UUID, queryJSON []byte) ([]byte, error)
+// PresetRepository defines data access operations for saved filter presets.
+type PresetRepository interface {
+	Create(ctx context.Context, preset *domain.Preset) error
+	Delete(ctx context.Context, id string) error
+	ListByOwner(ctx context.Context, ownerID string) ([]*domain.Preset, error)
+}
+
+// ListFilters holds filter criteria for listing incidents.
+type ListFilters struct {
+	Status    string `json:"status,omitempty"`
+	Priority  string `json:"priority,omitempty"`
+	Assignee  string `json:"assignee,omitempty"`
+	Category  string `json:"category,omitempty"`
+	Search    string `json:"search,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
+	Offset    int    `json:"offset,omitempty"`
+	SortField string `json:"sort_field,omitempty"`
+	SortDesc  bool   `json:"sort_desc,omitempty"`
 }

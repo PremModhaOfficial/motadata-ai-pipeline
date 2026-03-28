@@ -1,206 +1,134 @@
-// Package domain contains the core business entities and rules for the incident-core-service.
-// [traces-to: scaffold]
+// Package domain contains the core domain models for incident-core.
+// [traces-to: US-INC-01.1.01]
 package domain
 
 import (
-	"encoding/json"
 	"time"
-
-	"github.com/google/uuid"
 )
 
-// Status constants for incident lifecycle.
+// IncidentStatus represents the lifecycle state of an incident.
+type IncidentStatus string
+
 const (
-	StatusNew        = "new"
-	StatusInProgress = "in_progress"
-	StatusPending    = "pending"
-	StatusResolved   = "resolved"
-	StatusClosed     = "closed"
+	StatusOpen       IncidentStatus = "open"
+	StatusInProgress IncidentStatus = "in_progress"
+	StatusPending    IncidentStatus = "pending"
+	StatusResolved   IncidentStatus = "resolved"
+	StatusClosed     IncidentStatus = "closed"
 )
 
-// Priority constants.
+// IncidentPriority represents the urgency level.
+type IncidentPriority string
+
 const (
-	PriorityP1 = "p1"
-	PriorityP2 = "p2"
-	PriorityP3 = "p3"
-	PriorityP4 = "p4"
+	PriorityLow      IncidentPriority = "low"
+	PriorityMedium   IncidentPriority = "medium"
+	PriorityHigh     IncidentPriority = "high"
+	PriorityCritical IncidentPriority = "critical"
 )
 
-// SLA status constants.
-const (
-	SLAStatusNotStarted = "not_started"
-	SLAStatusRunning    = "running"
-	SLAStatusPaused     = "paused"
-	SLAStatusMet        = "met"
-	SLAStatusBreached   = "breached"
-)
-
-// Source constants.
-const (
-	SourceAgent  = "agent"
-	SourcePortal = "portal"
-	SourceAPI    = "api"
-)
-
-// ValidTransitions defines the allowed status transitions for incidents.
-var ValidTransitions = map[string][]string{
-	StatusNew:        {StatusInProgress},
-	StatusInProgress: {StatusPending, StatusResolved},
-	StatusPending:    {StatusInProgress},
-	StatusResolved:   {StatusClosed, StatusInProgress},
-	StatusClosed:     {StatusInProgress},
-}
-
-// Incident is the central aggregate root for the incident management domain.
+// Incident is the core domain entity.
 type Incident struct {
-	ID                  uuid.UUID       `json:"id" db:"id"`
-	CreatedAt           time.Time       `json:"created_at" db:"created_at"`
-	UpdatedAt           time.Time       `json:"updated_at" db:"updated_at"`
-	CreatedBy           uuid.UUID       `json:"created_by" db:"created_by"`
-	UpdatedBy           uuid.UUID       `json:"updated_by" db:"updated_by"`
-	IsDeleted           bool            `json:"is_deleted" db:"is_deleted"`
-	DeletedAt           *time.Time      `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version             int             `json:"version" db:"version"`
-	IncidentNumber      int64           `json:"incident_number" db:"incident_number"`
-	Title               string          `json:"title" db:"title"`
-	Description         string          `json:"description" db:"description"`
-	Status              string          `json:"status" db:"status"`
-	Priority            string          `json:"priority" db:"priority"`
-	CategoryID          *uuid.UUID      `json:"category_id,omitempty" db:"category_id"`
-	AssigneeID          *uuid.UUID      `json:"assignee_id,omitempty" db:"assignee_id"`
-	GroupID             *uuid.UUID      `json:"group_id,omitempty" db:"group_id"`
-	RequesterID         *uuid.UUID      `json:"requester_id,omitempty" db:"requester_id"`
-	SLAResponseDueAt    *time.Time      `json:"sla_response_due_at,omitempty" db:"sla_response_due_at"`
-	SLAResolutionDueAt  *time.Time      `json:"sla_resolution_due_at,omitempty" db:"sla_resolution_due_at"`
-	SLAResponseStatus   string          `json:"sla_response_status" db:"sla_response_status"`
-	SLAResolutionStatus string          `json:"sla_resolution_status" db:"sla_resolution_status"`
-	CustomFieldValues   json.RawMessage `json:"custom_field_values" db:"custom_field_values"`
-	Source              string          `json:"source" db:"source"`
-	Tags                []string        `json:"tags" db:"tags"`
+	ID               string                 `json:"id" msgpack:"id"`
+	TenantID         string                 `json:"tenant_id" msgpack:"tenant_id"`
+	Title            string                 `json:"title" msgpack:"title"`
+	Description      string                 `json:"description" msgpack:"description"`
+	Status           IncidentStatus         `json:"status" msgpack:"status"`
+	Priority         IncidentPriority       `json:"priority" msgpack:"priority"`
+	CategoryID       string                 `json:"category_id,omitempty" msgpack:"category_id"`
+	AssigneeID       string                 `json:"assignee_id,omitempty" msgpack:"assignee_id"`
+	ReporterID       string                 `json:"reporter_id" msgpack:"reporter_id"`
+	CustomFields     map[string]interface{} `json:"custom_fields,omitempty" msgpack:"custom_fields"`
+	Tags             []string               `json:"tags,omitempty" msgpack:"tags"`
+	DueDate          *time.Time             `json:"due_date,omitempty" msgpack:"due_date"`
+	ResolvedAt       *time.Time             `json:"resolved_at,omitempty" msgpack:"resolved_at"`
+	ClosedAt         *time.Time             `json:"closed_at,omitempty" msgpack:"closed_at"`
+	Version          int                    `json:"version" msgpack:"version"`
+	CreatedAt        time.Time              `json:"created_at" msgpack:"created_at"`
+	UpdatedAt        time.Time              `json:"updated_at" msgpack:"updated_at"`
+	DeletedAt        *time.Time             `json:"deleted_at,omitempty" msgpack:"deleted_at"`
 }
 
-// NewIncident creates a new Incident with sensible defaults.
-func NewIncident(title string, createdBy uuid.UUID) *Incident {
-	now := time.Now().UTC()
-	return &Incident{
-		ID:                  uuid.New(),
-		CreatedAt:           now,
-		UpdatedAt:           now,
-		CreatedBy:           createdBy,
-		UpdatedBy:           createdBy,
-		Version:             1,
-		Title:               title,
-		Status:              StatusNew,
-		Priority:            PriorityP3,
-		SLAResponseStatus:   SLAStatusNotStarted,
-		SLAResolutionStatus: SLAStatusNotStarted,
-		CustomFieldValues:   json.RawMessage("{}"),
-		Source:              SourceAgent,
-		Tags:                []string{},
-	}
-}
-
-// AuditEntry is an immutable audit log entry for an incident.
+// AuditEntry records a change to an incident.
+// [traces-to: US-INC-01.4.01]
 type AuditEntry struct {
-	ID         uuid.UUID       `json:"id" db:"id"`
-	CreatedAt  time.Time       `json:"created_at" db:"created_at"`
-	CreatedBy  uuid.UUID       `json:"created_by" db:"created_by"`
-	UpdatedAt  time.Time       `json:"updated_at" db:"updated_at"`
-	UpdatedBy  uuid.UUID       `json:"updated_by" db:"updated_by"`
-	IsDeleted  bool            `json:"is_deleted" db:"is_deleted"`
-	DeletedAt  *time.Time      `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version    int             `json:"version" db:"version"`
-	IncidentID uuid.UUID       `json:"incident_id" db:"incident_id"`
-	EventType  string          `json:"event_type" db:"event_type"`
-	ActorID    uuid.UUID       `json:"actor_id" db:"actor_id"`
-	ActorType  string          `json:"actor_type" db:"actor_type"`
-	FieldName  *string         `json:"field_name,omitempty" db:"field_name"`
-	OldValue   *string         `json:"old_value,omitempty" db:"old_value"`
-	NewValue   *string         `json:"new_value,omitempty" db:"new_value"`
-	Metadata   json.RawMessage `json:"metadata" db:"metadata"`
+	ID         string                 `json:"id" msgpack:"id"`
+	TenantID   string                 `json:"tenant_id" msgpack:"tenant_id"`
+	IncidentID string                 `json:"incident_id" msgpack:"incident_id"`
+	ActorID    string                 `json:"actor_id" msgpack:"actor_id"`
+	Action     string                 `json:"action" msgpack:"action"`
+	Changes    map[string]interface{} `json:"changes,omitempty" msgpack:"changes"`
+	CreatedAt  time.Time              `json:"created_at" msgpack:"created_at"`
 }
 
-// NewAuditEntry creates a new AuditEntry.
-func NewAuditEntry(incidentID, actorID uuid.UUID, eventType string) *AuditEntry {
-	now := time.Now().UTC()
-	return &AuditEntry{
-		ID:         uuid.New(),
-		CreatedAt:  now,
-		CreatedBy:  actorID,
-		UpdatedAt:  now,
-		UpdatedBy:  actorID,
-		Version:    1,
-		IncidentID: incidentID,
-		EventType:  eventType,
-		ActorID:    actorID,
-		ActorType:  "user",
-		Metadata:   json.RawMessage("{}"),
+// Link represents a relationship between two incidents.
+// [traces-to: US-INC-01.5.01]
+type Link struct {
+	ID              string    `json:"id" msgpack:"id"`
+	TenantID        string    `json:"tenant_id" msgpack:"tenant_id"`
+	SourceIncidentID string   `json:"source_incident_id" msgpack:"source_incident_id"`
+	TargetIncidentID string   `json:"target_incident_id" msgpack:"target_incident_id"`
+	LinkType        string    `json:"link_type" msgpack:"link_type"`
+	CreatedBy       string    `json:"created_by" msgpack:"created_by"`
+	CreatedAt       time.Time `json:"created_at" msgpack:"created_at"`
+}
+
+// Preset represents a saved filter configuration.
+// [traces-to: US-INC-01.3.08]
+type Preset struct {
+	ID        string                 `json:"id" msgpack:"id"`
+	TenantID  string                 `json:"tenant_id" msgpack:"tenant_id"`
+	Name      string                 `json:"name" msgpack:"name"`
+	Filters   map[string]interface{} `json:"filters" msgpack:"filters"`
+	OwnerID   string                 `json:"owner_id" msgpack:"owner_id"`
+	IsDefault bool                   `json:"is_default" msgpack:"is_default"`
+	CreatedAt time.Time              `json:"created_at" msgpack:"created_at"`
+	UpdatedAt time.Time              `json:"updated_at" msgpack:"updated_at"`
+}
+
+// ValidStatusTransitions defines allowed state machine transitions.
+var ValidStatusTransitions = map[IncidentStatus][]IncidentStatus{
+	StatusOpen:       {StatusInProgress, StatusPending, StatusResolved, StatusClosed},
+	StatusInProgress: {StatusPending, StatusResolved, StatusClosed},
+	StatusPending:    {StatusInProgress, StatusResolved, StatusClosed},
+	StatusResolved:   {StatusClosed, StatusOpen},
+	StatusClosed:     {StatusOpen},
+}
+
+// CanTransitionTo checks if a status transition is valid.
+func (s IncidentStatus) CanTransitionTo(target IncidentStatus) bool {
+	allowed, ok := ValidStatusTransitions[s]
+	if !ok {
+		return false
 	}
-}
-
-// IncidentLink represents a relationship between incidents or between an incident and an asset.
-type IncidentLink struct {
-	ID         uuid.UUID  `json:"id" db:"id"`
-	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
-	CreatedBy  uuid.UUID  `json:"created_by" db:"created_by"`
-	UpdatedBy  uuid.UUID  `json:"updated_by" db:"updated_by"`
-	IsDeleted  bool       `json:"is_deleted" db:"is_deleted"`
-	DeletedAt  *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version    int        `json:"version" db:"version"`
-	SourceID   uuid.UUID  `json:"source_id" db:"source_id"`
-	TargetID   uuid.UUID  `json:"target_id" db:"target_id"`
-	TargetType string     `json:"target_type" db:"target_type"`
-	LinkType   string     `json:"link_type" db:"link_type"`
-}
-
-// NewIncidentLink creates a new IncidentLink.
-func NewIncidentLink(sourceID, targetID, createdBy uuid.UUID, linkType, targetType string) *IncidentLink {
-	now := time.Now().UTC()
-	return &IncidentLink{
-		ID:         uuid.New(),
-		CreatedAt:  now,
-		UpdatedAt:  now,
-		CreatedBy:  createdBy,
-		UpdatedBy:  createdBy,
-		Version:    1,
-		SourceID:   sourceID,
-		TargetID:   targetID,
-		TargetType: targetType,
-		LinkType:   linkType,
+	for _, a := range allowed {
+		if a == target {
+			return true
+		}
 	}
+	return false
 }
 
-// SavedFilterPreset stores personal filter configurations per agent.
-type SavedFilterPreset struct {
-	ID           uuid.UUID       `json:"id" db:"id"`
-	CreatedAt    time.Time       `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at" db:"updated_at"`
-	CreatedBy    uuid.UUID       `json:"created_by" db:"created_by"`
-	UpdatedBy    uuid.UUID       `json:"updated_by" db:"updated_by"`
-	IsDeleted    bool            `json:"is_deleted" db:"is_deleted"`
-	DeletedAt    *time.Time      `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version      int             `json:"version" db:"version"`
-	OwnerID      uuid.UUID       `json:"owner_id" db:"owner_id"`
-	Name         string          `json:"name" db:"name"`
-	FilterConfig json.RawMessage `json:"filter_config" db:"filter_config"`
-	IsDefault    bool            `json:"is_default" db:"is_default"`
-	ViewType     string          `json:"view_type" db:"view_type"`
-}
-
-// NewSavedFilterPreset creates a new SavedFilterPreset.
-func NewSavedFilterPreset(ownerID uuid.UUID, name string, filterConfig json.RawMessage) *SavedFilterPreset {
-	now := time.Now().UTC()
-	return &SavedFilterPreset{
-		ID:           uuid.New(),
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		CreatedBy:    ownerID,
-		UpdatedBy:    ownerID,
-		Version:      1,
-		OwnerID:      ownerID,
-		Name:         name,
-		FilterConfig: filterConfig,
-		ViewType:     "list",
+// Validate checks that an incident has required fields.
+func (i *Incident) Validate() error {
+	if i.Title == "" {
+		return &ValidationError{Field: "title", Reason: "is required"}
 	}
+	if i.TenantID == "" {
+		return &ValidationError{Field: "tenant_id", Reason: "is required"}
+	}
+	if i.ReporterID == "" {
+		return &ValidationError{Field: "reporter_id", Reason: "is required"}
+	}
+	return nil
+}
+
+// ValidationError represents a domain validation failure.
+type ValidationError struct {
+	Field  string
+	Reason string
+}
+
+func (e *ValidationError) Error() string {
+	return "validation: " + e.Field + " " + e.Reason
 }

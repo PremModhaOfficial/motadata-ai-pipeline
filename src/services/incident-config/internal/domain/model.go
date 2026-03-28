@@ -1,293 +1,278 @@
-// Package domain contains the core business entities for the incident-config-service.
-// [traces-to: scaffold]
-// [traces-to: US-INC-02.1.01]
-// [traces-to: US-INC-02.1.02]
-// [traces-to: US-INC-02.1.03]
-// [traces-to: US-INC-02.1.04]
-// [traces-to: US-INC-02.1.05]
-// [traces-to: US-INC-02.1.06]
-// [traces-to: US-INC-02.2.01]
-// [traces-to: US-INC-02.2.02]
-// [traces-to: US-INC-02.2.03]
-// [traces-to: US-INC-02.2.04]
-// [traces-to: US-INC-02.2.05]
-// [traces-to: US-INC-03.1.01]
-// [traces-to: US-INC-03.1.02]
-// [traces-to: US-INC-03.1.03]
-// [traces-to: US-INC-03.1.04]
-// [traces-to: US-INC-03.1.05]
-// [traces-to: US-INC-03.1.06]
-// [traces-to: US-INC-03.2.01]
-// [traces-to: US-INC-03.2.02]
-// [traces-to: US-INC-03.2.03]
-// [traces-to: US-INC-03.2.04]
-// [traces-to: US-INC-03.2.05]
-// [traces-to: US-INC-03.2.06]
-// [traces-to: US-INC-03.2.07]
-// [traces-to: US-INC-03.3.01]
-// [traces-to: US-INC-03.3.02]
-// [traces-to: US-INC-03.3.03]
-// [traces-to: US-INC-03.3.04]
-// [traces-to: US-INC-03.3.05]
+// Package domain contains the core domain models for incident-config.
+// [traces-to: US-INC-02.1.01, US-INC-03.1.01]
 package domain
 
 import (
-	"encoding/json"
+	"context"
+	"fmt"
 	"time"
-
-	"github.com/google/uuid"
 )
 
-// FieldType constants for custom field definitions.
-const (
-	FieldTypeText     = "text"
-	FieldTypeNumber   = "number"
-	FieldTypeDropdown = "dropdown"
-	FieldTypeDate     = "date"
-	FieldTypeCheckbox = "checkbox"
-	FieldTypeTextarea = "textarea"
-)
-
-// Visibility constants.
-const (
-	VisibilityAgent   = "agent"
-	VisibilityEndUser = "end_user"
-	VisibilityBoth    = "both"
-)
-
-// CategoryRequirement constants.
-const (
-	CategoryReqOptional            = "optional"
-	CategoryReqRequiredOnCreate    = "required_on_create"
-	CategoryReqRequiredBeforeClose = "required_before_close"
-)
-
-// FormContext constants for form-based field retrieval.
-const (
-	FormContextCreate = "create"
-	FormContextDetail = "detail"
-)
-
-// Category represents a hierarchical category node using materialized path.
-type Category struct {
-	ID           uuid.UUID  `json:"id" db:"id"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
-	CreatedBy    uuid.UUID  `json:"created_by" db:"created_by"`
-	UpdatedBy    uuid.UUID  `json:"updated_by" db:"updated_by"`
-	IsDeleted    bool       `json:"is_deleted" db:"is_deleted"`
-	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version      int        `json:"version" db:"version"`
-	Name         string     `json:"name" db:"name"`
-	Description  string     `json:"description" db:"description"`
-	ParentID     *uuid.UUID `json:"parent_id,omitempty" db:"parent_id"`
-	Path         string     `json:"path" db:"path"`
-	Depth        int        `json:"depth" db:"depth"`
-	IsSelectable bool       `json:"is_selectable" db:"is_selectable"`
-	IsArchived   bool       `json:"is_archived" db:"is_archived"`
-	ArchivedAt   *time.Time `json:"archived_at,omitempty" db:"archived_at"`
-	SortOrder    int        `json:"sort_order" db:"sort_order"`
+// CategoryNode represents a hierarchical incident category.
+// [traces-to: US-INC-02.1.01, US-INC-02.1.02, US-INC-02.1.03, US-INC-02.1.04, US-INC-02.1.05, US-INC-02.1.06]
+type CategoryNode struct {
+	ID           string     `json:"id" msgpack:"id"`
+	TenantID     string     `json:"tenant_id" msgpack:"tenant_id"`
+	Name         string     `json:"name" msgpack:"name"`
+	ParentID     string     `json:"parent_id,omitempty" msgpack:"parent_id"`
+	IsParentOnly bool       `json:"is_parent_only" msgpack:"is_parent_only"`
+	SortOrder    int        `json:"sort_order" msgpack:"sort_order"`
+	IsArchived   bool       `json:"is_archived" msgpack:"is_archived"`
+	Version      int        `json:"version" msgpack:"version"`
+	CreatedAt    time.Time  `json:"created_at" msgpack:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at" msgpack:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at,omitempty" msgpack:"deleted_at"`
 }
 
-// NewCategory creates a new root Category.
-func NewCategory(name string, createdBy uuid.UUID) *Category {
-	id := uuid.New()
-	now := time.Now().UTC()
-	return &Category{
-		ID:           id,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		CreatedBy:    createdBy,
-		UpdatedBy:    createdBy,
-		Version:      1,
-		Name:         name,
-		Path:         "/" + id.String(),
-		Depth:        0,
-		IsSelectable: true,
+// Validate checks that a category node has required fields.
+func (c *CategoryNode) Validate() error {
+	if c.Name == "" {
+		return &ValidationError{Field: "name", Reason: "is required"}
 	}
-}
-
-// NewChildCategory creates a new Category under a parent.
-// parentPath is the materialized path of the parent node.
-// parentDepth is the depth of the parent node.
-func NewChildCategory(name string, parentID uuid.UUID, parentPath string, parentDepth int, createdBy uuid.UUID) *Category {
-	id := uuid.New()
-	now := time.Now().UTC()
-	return &Category{
-		ID:           id,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		CreatedBy:    createdBy,
-		UpdatedBy:    createdBy,
-		Version:      1,
-		Name:         name,
-		ParentID:     &parentID,
-		Path:         parentPath + "/" + id.String(),
-		Depth:        parentDepth + 1,
-		IsSelectable: true,
+	if c.TenantID == "" {
+		return &ValidationError{Field: "tenant_id", Reason: "is required"}
 	}
+	return nil
 }
 
-// CategoryTreeNode represents a category node with children for tree display.
+// CategoryTreeNode represents a node in the category tree with children.
+// [traces-to: US-INC-02.1.05]
 type CategoryTreeNode struct {
-	ID           uuid.UUID          `json:"id"`
-	Name         string             `json:"name"`
-	Description  string             `json:"description"`
-	ParentID     *uuid.UUID         `json:"parent_id,omitempty"`
-	Path         string             `json:"path"`
-	Depth        int                `json:"depth"`
-	IsSelectable bool               `json:"is_selectable"`
-	IsArchived   bool               `json:"is_archived"`
-	SortOrder    int                `json:"sort_order"`
-	Children     []*CategoryTreeNode `json:"children"`
+	CategoryNode
+	Children []CategoryTreeNode `json:"children,omitempty"`
 }
 
-// CustomField represents a custom field definition.
-type CustomField struct {
-	ID                 uuid.UUID        `json:"id" db:"id"`
-	CreatedAt          time.Time        `json:"created_at" db:"created_at"`
-	UpdatedAt          time.Time        `json:"updated_at" db:"updated_at"`
-	CreatedBy          uuid.UUID        `json:"created_by" db:"created_by"`
-	UpdatedBy          uuid.UUID        `json:"updated_by" db:"updated_by"`
-	IsDeleted          bool             `json:"is_deleted" db:"is_deleted"`
-	DeletedAt          *time.Time       `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version            int              `json:"version" db:"version"`
-	FieldKey           string           `json:"field_key" db:"field_key"`
-	Label              string           `json:"label" db:"label"`
-	FieldType          string           `json:"field_type" db:"field_type"`
-	HintText           string           `json:"hint_text" db:"hint_text"`
-	DefaultValue       *string          `json:"default_value,omitempty" db:"default_value"`
-	Placeholder        *string          `json:"placeholder,omitempty" db:"placeholder"`
-	SortOrder          int              `json:"sort_order" db:"sort_order"`
-	IsRequired         bool             `json:"is_required" db:"is_required"`
-	RequiredOnStatus   []string         `json:"required_on_status,omitempty" db:"required_on_status"`
-	RequiredOnPriority []string         `json:"required_on_priority,omitempty" db:"required_on_priority"`
-	MinValue           *float64         `json:"min_value,omitempty" db:"min_value"`
-	MaxValue           *float64         `json:"max_value,omitempty" db:"max_value"`
-	MaxLength          *int             `json:"max_length,omitempty" db:"max_length"`
-	Visibility         string           `json:"visibility" db:"visibility"`
-	VisibleOnCreate    bool             `json:"visible_on_create" db:"visible_on_create"`
-	VisibleOnDetail    bool             `json:"visible_on_detail" db:"visible_on_detail"`
-	VisibleOnList      bool             `json:"visible_on_list" db:"visible_on_list"`
-	MandatoryOnCreate  bool             `json:"mandatory_on_create" db:"mandatory_on_create"`
-	MandatoryBeforeClose bool           `json:"mandatory_before_close" db:"mandatory_before_close"`
-	ValidationRules    json.RawMessage  `json:"validation_rules,omitempty" db:"validation_rules"`
+// CategoryPathSegment represents a segment in the path from root to a category.
+type CategoryPathSegment struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
-// NewCustomField creates a new CustomField.
-func NewCustomField(fieldKey, label, fieldType string, createdBy uuid.UUID) *CustomField {
-	now := time.Now().UTC()
-	return &CustomField{
-		ID:              uuid.New(),
-		CreatedAt:       now,
-		UpdatedAt:       now,
-		CreatedBy:       createdBy,
-		UpdatedBy:       createdBy,
-		Version:         1,
-		FieldKey:        fieldKey,
-		Label:           label,
-		FieldType:       fieldType,
-		Visibility:      VisibilityBoth,
-		VisibleOnCreate: true,
-		VisibleOnDetail: true,
-		VisibleOnList:   false,
-	}
-}
-
-// ValidationRulesData holds the parsed validation rules.
-type ValidationRulesData struct {
-	MinLength    *int    `json:"min_length,omitempty"`
-	MaxLength    *int    `json:"max_length,omitempty"`
-	RegexPattern *string `json:"regex_pattern,omitempty"`
-}
-
-// FieldFormConfig represents a field's configuration for a specific form context.
-type FieldFormConfig struct {
-	ID              uuid.UUID       `json:"id"`
-	FieldKey        string          `json:"field_key"`
-	Label           string          `json:"label"`
-	FieldType       string          `json:"field_type"`
-	HintText        string          `json:"hint_text"`
-	DefaultValue    *string         `json:"default_value,omitempty"`
-	Placeholder     *string         `json:"placeholder,omitempty"`
-	SortOrder       int             `json:"sort_order"`
-	IsMandatory     bool            `json:"is_mandatory"`
-	Visibility      string          `json:"visibility"`
-	ValidationRules json.RawMessage `json:"validation_rules,omitempty"`
-}
-
-// FieldValueValidation represents the result of validating a single field value.
-type FieldValueValidation struct {
-	FieldKey string `json:"field_key"`
-	Valid    bool   `json:"valid"`
-	Error    string `json:"error,omitempty"`
-}
-
-// DropdownOption represents an option for a dropdown-type custom field.
-type DropdownOption struct {
-	ID           uuid.UUID  `json:"id" db:"id"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
-	CreatedBy    uuid.UUID  `json:"created_by" db:"created_by"`
-	UpdatedBy    uuid.UUID  `json:"updated_by" db:"updated_by"`
-	IsDeleted    bool       `json:"is_deleted" db:"is_deleted"`
-	DeletedAt    *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version      int        `json:"version" db:"version"`
-	FieldID      uuid.UUID  `json:"field_id" db:"field_id"`
-	Value        string     `json:"value" db:"value"`
-	Label        string     `json:"label" db:"label"`
-	SortOrder    int        `json:"sort_order" db:"sort_order"`
-	IsDefault    bool       `json:"is_default" db:"is_default"`
-}
-
-// NewDropdownOption creates a new DropdownOption.
-func NewDropdownOption(fieldID uuid.UUID, value, label string, createdBy uuid.UUID) *DropdownOption {
-	now := time.Now().UTC()
-	return &DropdownOption{
-		ID:        uuid.New(),
-		CreatedAt: now,
-		UpdatedAt: now,
-		CreatedBy: createdBy,
-		UpdatedBy: createdBy,
-		Version:   1,
-		FieldID:   fieldID,
-		Value:     value,
-		Label:     label,
-	}
-}
-
-// CategorySetting represents the singleton category requirement configuration per tenant.
+// CategorySetting holds a key-value configuration for categories.
+// [traces-to: US-INC-02.2.04]
 type CategorySetting struct {
-	ID               uuid.UUID  `json:"id" db:"id"`
-	CreatedAt        time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at" db:"updated_at"`
-	CreatedBy        uuid.UUID  `json:"created_by" db:"created_by"`
-	UpdatedBy        uuid.UUID  `json:"updated_by" db:"updated_by"`
-	IsDeleted        bool       `json:"is_deleted" db:"is_deleted"`
-	DeletedAt        *time.Time `json:"deleted_at,omitempty" db:"deleted_at"`
-	Version          int        `json:"version" db:"version"`
-	CategoryRequired string     `json:"category_required" db:"category_required"`
-	RequireLeafOnly  bool       `json:"require_leaf_only" db:"require_leaf_only"`
+	ID        string    `json:"id" msgpack:"id"`
+	TenantID  string    `json:"tenant_id" msgpack:"tenant_id"`
+	Key       string    `json:"key" msgpack:"key"`
+	Value     string    `json:"value" msgpack:"value"`
+	UpdatedAt time.Time `json:"updated_at" msgpack:"updated_at"`
+	UpdatedBy string    `json:"updated_by" msgpack:"updated_by"`
 }
 
-// NewCategorySetting creates a default CategorySetting.
-func NewCategorySetting(createdBy uuid.UUID) *CategorySetting {
-	now := time.Now().UTC()
-	return &CategorySetting{
-		ID:               uuid.New(),
-		CreatedAt:        now,
-		UpdatedAt:        now,
-		CreatedBy:        createdBy,
-		UpdatedBy:        createdBy,
-		Version:          1,
-		CategoryRequired: CategoryReqOptional,
-		RequireLeafOnly:  true,
+// CustomFieldDefinition defines a custom field for incidents.
+// [traces-to: US-INC-03.1.01, US-INC-03.1.02, US-INC-03.1.03, US-INC-03.1.04, US-INC-03.1.05, US-INC-03.1.06]
+type CustomFieldDefinition struct {
+	ID                 string                 `json:"id" msgpack:"id"`
+	TenantID           string                 `json:"tenant_id" msgpack:"tenant_id"`
+	Name               string                 `json:"name" msgpack:"name"`
+	FieldType          FieldType              `json:"field_type" msgpack:"field_type"`
+	HintText           string                 `json:"hint_text,omitempty" msgpack:"hint_text"`
+	DefaultValue       string                 `json:"default_value,omitempty" msgpack:"default_value"`
+	MinValue           *float64               `json:"min_value,omitempty" msgpack:"min_value"`
+	MaxValue           *float64               `json:"max_value,omitempty" msgpack:"max_value"`
+	Visibility         FieldVisibility        `json:"visibility" msgpack:"visibility"`
+	MandatoryRule      MandatoryRule          `json:"mandatory_rule" msgpack:"mandatory_rule"`
+	MandatoryCondition map[string]interface{} `json:"mandatory_condition,omitempty" msgpack:"mandatory_condition"`
+	SortOrder          int                    `json:"sort_order" msgpack:"sort_order"`
+	IsActive           bool                   `json:"is_active" msgpack:"is_active"`
+	Version            int                    `json:"version" msgpack:"version"`
+	CreatedAt          time.Time              `json:"created_at" msgpack:"created_at"`
+	UpdatedAt          time.Time              `json:"updated_at" msgpack:"updated_at"`
+	DeletedAt          *time.Time             `json:"deleted_at,omitempty" msgpack:"deleted_at"`
+}
+
+// Validate checks that a custom field definition has required fields.
+func (d *CustomFieldDefinition) Validate() error {
+	if d.Name == "" {
+		return &ValidationError{Field: "name", Reason: "is required"}
 	}
+	if d.TenantID == "" {
+		return &ValidationError{Field: "tenant_id", Reason: "is required"}
+	}
+	if !d.FieldType.IsValid() {
+		return &ValidationError{Field: "field_type", Reason: fmt.Sprintf("invalid field type: %s", d.FieldType)}
+	}
+	if d.MinValue != nil && d.MaxValue != nil && *d.MinValue > *d.MaxValue {
+		return &ValidationError{Field: "min_value", Reason: "must be less than or equal to max_value"}
+	}
+	return nil
 }
 
-// CategoryUsageStats holds category usage statistics.
-type CategoryUsageStats struct {
-	CategoryID    uuid.UUID `json:"category_id"`
-	CategoryName  string    `json:"category_name"`
-	IncidentCount int       `json:"incident_count"`
+// FieldType enumerates supported custom field types.
+type FieldType string
+
+const (
+	FieldText     FieldType = "Text"
+	FieldNumber   FieldType = "Number"
+	FieldDropdown FieldType = "Dropdown"
+	FieldDate     FieldType = "Date"
+	FieldCheckbox FieldType = "Checkbox"
+	FieldTextarea FieldType = "Textarea"
+)
+
+// IsValid checks if a FieldType is recognized.
+func (ft FieldType) IsValid() bool {
+	switch ft {
+	case FieldText, FieldNumber, FieldDropdown, FieldDate, FieldCheckbox, FieldTextarea:
+		return true
+	}
+	return false
+}
+
+// FieldVisibility controls who can see a field.
+type FieldVisibility string
+
+const (
+	VisibilityEndUserOnly FieldVisibility = "EndUserOnly"
+	VisibilityAgentOnly   FieldVisibility = "AgentOnly"
+	VisibilityBoth        FieldVisibility = "Both"
+)
+
+// MandatoryRule controls when a field is mandatory.
+// [traces-to: US-INC-03.2.05, US-INC-03.2.06, US-INC-03.2.07]
+type MandatoryRule string
+
+const (
+	MandatoryNever                 MandatoryRule = "Never"
+	MandatoryAlways                MandatoryRule = "Always"
+	MandatoryConditionalOnStatus   MandatoryRule = "ConditionalOnStatus"
+	MandatoryConditionalOnPriority MandatoryRule = "ConditionalOnPriority"
+)
+
+// DropdownOption is a selectable value for a Dropdown custom field.
+// [traces-to: US-INC-03.1.04]
+type DropdownOption struct {
+	ID        string `json:"id" msgpack:"id"`
+	FieldID   string `json:"field_id" msgpack:"field_id"`
+	Label     string `json:"label" msgpack:"label"`
+	Value     string `json:"value" msgpack:"value"`
+	SortOrder int    `json:"sort_order" msgpack:"sort_order"`
+	IsActive  bool   `json:"is_active" msgpack:"is_active"`
+}
+
+// ReorderItem defines a position update for category or field reordering.
+type ReorderItem struct {
+	ID        string `json:"id"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// CategoryFilter holds filter criteria for listing categories.
+type CategoryFilter struct {
+	ParentID   string `json:"parent_id,omitempty"`
+	IsArchived *bool  `json:"is_archived,omitempty"`
+	Search     string `json:"search,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+	Offset     int    `json:"offset,omitempty"`
+}
+
+// CategoryService provides domain-level validation and tree operations.
+type CategoryService struct{}
+
+// ValidateCreate validates category creation rules.
+func (s *CategoryService) ValidateCreate(_ context.Context, node *CategoryNode) error {
+	return node.Validate()
+}
+
+// ValidateArchive checks if a category can be archived.
+// [traces-to: US-INC-02.1.04]
+func (s *CategoryService) ValidateArchive(_ context.Context, _ *CategoryNode, hasChildren bool) error {
+	if hasChildren {
+		return &ValidationError{Field: "id", Reason: "cannot archive a category with children"}
+	}
+	return nil
+}
+
+// BuildTree transforms a flat list of categories into a tree structure.
+// [traces-to: US-INC-02.1.05]
+func (s *CategoryService) BuildTree(_ context.Context, nodes []CategoryNode, rootID string) []CategoryTreeNode {
+	childMap := make(map[string][]CategoryNode)
+	for _, n := range nodes {
+		childMap[n.ParentID] = append(childMap[n.ParentID], n)
+	}
+
+	var build func(parentID string) []CategoryTreeNode
+	build = func(parentID string) []CategoryTreeNode {
+		children, ok := childMap[parentID]
+		if !ok {
+			return nil
+		}
+		result := make([]CategoryTreeNode, 0, len(children))
+		for _, c := range children {
+			treeNode := CategoryTreeNode{
+				CategoryNode: c,
+				Children:     build(c.ID),
+			}
+			result = append(result, treeNode)
+		}
+		return result
+	}
+
+	return build(rootID)
+}
+
+// CustomFieldService provides domain-level validation for custom fields.
+type CustomFieldService struct{}
+
+// ValidateCreate validates custom field creation rules.
+func (s *CustomFieldService) ValidateCreate(_ context.Context, def *CustomFieldDefinition) error {
+	return def.Validate()
+}
+
+// ValidateFieldValues validates field values against definitions.
+// [traces-to: US-INC-03.3.02, US-INC-03.3.03]
+func (s *CustomFieldService) ValidateFieldValues(_ context.Context, defs []CustomFieldDefinition, values map[string]interface{}, status, priority string) error {
+	defMap := make(map[string]*CustomFieldDefinition)
+	for i := range defs {
+		defMap[defs[i].ID] = &defs[i]
+	}
+
+	for id, def := range defMap {
+		if !def.IsActive {
+			continue
+		}
+		val, exists := values[id]
+
+		isMandatory := false
+		switch def.MandatoryRule {
+		case MandatoryAlways:
+			isMandatory = true
+		case MandatoryConditionalOnStatus:
+			if cond, ok := def.MandatoryCondition["statuses"]; ok {
+				if statuses, ok := cond.([]interface{}); ok {
+					for _, s := range statuses {
+						if s == status {
+							isMandatory = true
+							break
+						}
+					}
+				}
+			}
+		case MandatoryConditionalOnPriority:
+			if cond, ok := def.MandatoryCondition["priorities"]; ok {
+				if priorities, ok := cond.([]interface{}); ok {
+					for _, p := range priorities {
+						if p == priority {
+							isMandatory = true
+							break
+						}
+					}
+				}
+			}
+		}
+
+		if isMandatory && (!exists || val == nil || val == "") {
+			return &ValidationError{Field: def.Name, Reason: "is required"}
+		}
+	}
+	return nil
+}
+
+// ValidationError represents a domain validation failure.
+type ValidationError struct {
+	Field  string
+	Reason string
+}
+
+func (e *ValidationError) Error() string {
+	return "validation: " + e.Field + " " + e.Reason
 }

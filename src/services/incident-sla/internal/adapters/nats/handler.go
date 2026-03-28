@@ -1,94 +1,170 @@
-// Package nats implements NATS request handlers for incident-sla-service.
-// [traces-to: US-INC-05.0.01]
-// [traces-to: US-INC-05.0.02]
-// [traces-to: US-INC-05.0.03]
-// [traces-to: US-INC-05.0.04]
-// [traces-to: US-INC-05.0.05]
-// [traces-to: US-INC-05.0.06]
-// [traces-to: US-INC-05.1.05]
-// [traces-to: US-INC-05.3.01]
-// [traces-to: US-INC-05.3.09]
+// Package nats implements NATS request handlers for incident-sla.
+// [traces-to: US-INC-05.0.01, US-INC-05.1.01, US-INC-05.2.01, US-INC-05.3.01]
 package nats
 
 import (
-	"errors"
-	"log/slog"
+	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/nats-io/nats.go"
 
-	sdknats "github.com/motadata/platform/pkg/sdk/nats"
+	"github.com/motadata/platform/pkg/middleware"
+	"github.com/motadata/platform/pkg/response"
 	"github.com/motadata/platform/services/incident-sla/internal/application"
+	"github.com/motadata/platform/services/incident-sla/internal/domain"
 )
 
-var errMissingTenant = errors.New("missing tenant context")
-
-// Handler holds all NATS RPC handlers for incident-sla-service.
+// Handler registers NATS request handlers for incident-sla.
 type Handler struct {
-	client     *sdknats.NATSClient
-	bh         *application.BusinessHoursAppService
-	targets    *application.SLATargetAppService
-	timers     *application.SLATimerAppService
-	escalation *application.EscalationRuleAppService
+	bhSvc     *application.BusinessHoursService
+	targetSvc *application.SLATargetService
+	timerSvc  *application.SLATimerService
+	escSvc    *application.EscalationService
 }
 
-// NewHandler creates a new NATS Handler.
-func NewHandler(
-	client *sdknats.NATSClient,
-	bh *application.BusinessHoursAppService,
-	targets *application.SLATargetAppService,
-	timers *application.SLATimerAppService,
-	escalation *application.EscalationRuleAppService,
-) *Handler {
-	return &Handler{client: client, bh: bh, targets: targets, timers: timers, escalation: escalation}
+// NewHandler creates a new NATS handler.
+func NewHandler(bhSvc *application.BusinessHoursService, targetSvc *application.SLATargetService, timerSvc *application.SLATimerService, escSvc *application.EscalationService) *Handler {
+	return &Handler{bhSvc: bhSvc, targetSvc: targetSvc, timerSvc: timerSvc, escSvc: escSvc}
 }
 
-// RegisterAll registers all NATS queue subscriptions for RPC handlers.
-func (h *Handler) RegisterAll() error {
-	subs := []struct {
-		subject string
-		queue   string
-		handler nats.MsgHandler
-	}{
-		{"tenant.*.incident-sla.business-hours.request.create", "sla-bh-create", h.handleCreateBH},
-		{"tenant.*.incident-sla.business-hours.request.get", "sla-bh-get", h.handleGetBH},
-		{"tenant.*.incident-sla.business-hours.request.update", "sla-bh-update", h.handleUpdateBH},
-		{"tenant.*.incident-sla.business-hours.request.delete", "sla-bh-delete", h.handleDeleteBH},
-		{"tenant.*.incident-sla.business-hours.request.list", "sla-bh-list", h.handleListBH},
-		{"tenant.*.incident-sla.holiday.request.create", "sla-holiday-create", h.handleCreateHoliday},
-		{"tenant.*.incident-sla.holiday.request.delete", "sla-holiday-delete", h.handleDeleteHoliday},
-		{"tenant.*.incident-sla.holiday.request.list", "sla-holiday-list", h.handleListHolidays},
-		{"tenant.*.incident-sla.sla-target.request.create", "sla-target-create", h.handleCreateTarget},
-		{"tenant.*.incident-sla.sla-target.request.get", "sla-target-get", h.handleGetTarget},
-		{"tenant.*.incident-sla.sla-target.request.update", "sla-target-update", h.handleUpdateTarget},
-		{"tenant.*.incident-sla.sla-target.request.list", "sla-target-list", h.handleListTargets},
-		{"tenant.*.incident-sla.sla-timer.request.get", "sla-timer-get", h.handleGetTimer},
-		{"tenant.*.incident-sla.escalation-rule.request.create", "sla-esc-create", h.handleCreateEscRule},
-		{"tenant.*.incident-sla.escalation-rule.request.get", "sla-esc-get", h.handleGetEscRule},
-		{"tenant.*.incident-sla.escalation-rule.request.update", "sla-esc-update", h.handleUpdateEscRule},
-		{"tenant.*.incident-sla.escalation-rule.request.delete", "sla-esc-delete", h.handleDeleteEscRule},
-		{"tenant.*.incident-sla.escalation-rule.request.list", "sla-esc-list", h.handleListEscRules},
+// RegisterSubscriptions registers all NATS queue subscriptions.
+func (h *Handler) RegisterSubscriptions(nc *nats.Conn) error {
+	handlers := map[string]middleware.HandlerFunc{
+		"tenant.*.incident-sla.schedule.request.create": h.handleScheduleCreate,
+		"tenant.*.incident-sla.schedule.request.list":   h.handleScheduleList,
+		"tenant.*.incident-sla.target.request.create":   h.handleTargetCreate,
+		"tenant.*.incident-sla.target.request.update":   h.handleTargetUpdate,
+		"tenant.*.incident-sla.target.request.list":     h.handleTargetList,
+		"tenant.*.incident-sla.timer.request.status":    h.handleTimerStatus,
+		"tenant.*.incident-sla.rule.request.create":     h.handleRuleCreate,
+		"tenant.*.incident-sla.rule.request.update":     h.handleRuleUpdate,
+		"tenant.*.incident-sla.rule.request.list":       h.handleRuleList,
 	}
-
-	for _, s := range subs {
-		if _, err := h.client.QueueSubscribeRequest(s.subject, s.queue, s.handler); err != nil {
-			return err
+	for subject, handler := range handlers {
+		wrapped := middleware.Chain(handler, middleware.OTel("incident-sla"), middleware.Tenant(), middleware.Auth())
+		if _, err := nc.QueueSubscribe(subject, "incident-sla-"+subject, wrapped); err != nil {
+			return fmt.Errorf("subscribe %s: %w", subject, err)
 		}
 	}
 	return nil
 }
 
-// respond sends a response back to the requester, logging any error.
-func respond(msg *nats.Msg, data []byte) {
-	if err := msg.Respond(data); err != nil {
-		slog.Error("failed to respond", "error", err)
+// RegisterEventSubscriptions registers JetStream event subscribers.
+func (h *Handler) RegisterEventSubscriptions(nc *nats.Conn, js nats.JetStreamContext) error {
+	// Listen for incident-core events to create/manage timers
+	eventHandlers := map[string]middleware.HandlerFunc{
+		"tenant.*.incident-core.incident.event.created":        h.handleIncidentCreated,
+		"tenant.*.incident-core.incident.event.status-changed": h.handleIncidentStatusChanged,
+		"tenant.*.incident-core.incident.event.assigned":       h.handleIncidentAssigned,
 	}
+	for subject, handler := range eventHandlers {
+		wrapped := middleware.Chain(handler, middleware.OTel("incident-sla"), middleware.Tenant())
+		if _, err := js.QueueSubscribe(subject, "incident-sla-events", wrapped, nats.DeliverNew()); err != nil {
+			return fmt.Errorf("subscribe event %s: %w", subject, err)
+		}
+	}
+	return nil
 }
 
-// extractContext extracts tenant context from NATS message headers.
-func extractContext(msg *nats.Msg) (tenantID, schemaName, userID string) {
-	tc, err := sdknats.ExtractHeaders(msg)
-	if err != nil {
-		return "", "", ""
+func (h *Handler) handleScheduleCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var sched domain.BusinessHoursSchedule
+	if err := json.Unmarshal(req.Body, &sched); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.bhSvc.Create(ctx, &sched)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleScheduleList(ctx context.Context, msg *nats.Msg) error {
+	items, err := h.bhSvc.List(ctx)
+	if err != nil { return err }
+	return response.Reply(msg, items)
+}
+
+func (h *Handler) handleTargetCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var target domain.SLATarget
+	if err := json.Unmarshal(req.Body, &target); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.targetSvc.Create(ctx, &target)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleTargetUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var target domain.SLATarget
+	if err := json.Unmarshal(req.Body, &target); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.targetSvc.Update(ctx, req.PathParams["targetId"], &target)
+	if err != nil { return err }
+	return response.Reply(msg, result)
+}
+
+func (h *Handler) handleTargetList(ctx context.Context, msg *nats.Msg) error {
+	items, err := h.targetSvc.List(ctx)
+	if err != nil { return err }
+	return response.Reply(msg, items)
+}
+
+func (h *Handler) handleTimerStatus(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	statuses, err := h.timerSvc.GetTimerStatus(ctx, req.PathParams["incidentId"])
+	if err != nil { return err }
+	return response.Reply(msg, statuses)
+}
+
+func (h *Handler) handleRuleCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var rule domain.EscalationRule
+	if err := json.Unmarshal(req.Body, &rule); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.escSvc.CreateRule(ctx, &rule)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleRuleUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var updates map[string]interface{}
+	if err := json.Unmarshal(req.Body, &updates); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.escSvc.UpdateRule(ctx, req.PathParams["ruleId"], updates)
+	if err != nil { return err }
+	return response.Reply(msg, result)
+}
+
+func (h *Handler) handleRuleList(ctx context.Context, msg *nats.Msg) error {
+	rules, err := h.escSvc.ListRules(ctx)
+	if err != nil { return err }
+	return response.Reply(msg, rules)
+}
+
+func (h *Handler) handleIncidentCreated(ctx context.Context, msg *nats.Msg) error {
+	var event struct{ Priority string `json:"priority"` ; ID string `json:"id"` }
+	if err := json.Unmarshal(msg.Data, &event); err != nil { return fmt.Errorf("unmarshal event: %w", err) }
+	return h.timerSvc.CreateTimers(ctx, event.ID, domain.Priority(event.Priority))
+}
+
+func (h *Handler) handleIncidentStatusChanged(ctx context.Context, msg *nats.Msg) error {
+	var event struct { Incident struct{ ID string `json:"id"` } `json:"incident"`; NewStatus string `json:"new_status"` }
+	if err := json.Unmarshal(msg.Data, &event); err != nil { return fmt.Errorf("unmarshal event: %w", err) }
+	switch event.NewStatus {
+	case "pending":
+		return h.timerSvc.PauseTimers(ctx, event.Incident.ID)
+	case "in_progress":
+		return h.timerSvc.ResumeTimers(ctx, event.Incident.ID)
+	case "resolved":
+		return h.timerSvc.MarkMet(ctx, event.Incident.ID, domain.TimerResolution)
 	}
-	return tc.TenantID, tc.SchemaName, tc.UserID
+	return nil
+}
+
+func (h *Handler) handleIncidentAssigned(ctx context.Context, msg *nats.Msg) error {
+	var event struct { Incident struct{ ID string `json:"id"` } `json:"incident"` }
+	if err := json.Unmarshal(msg.Data, &event); err != nil { return fmt.Errorf("unmarshal event: %w", err) }
+	return h.timerSvc.MarkMet(ctx, event.Incident.ID, domain.TimerResponse)
 }

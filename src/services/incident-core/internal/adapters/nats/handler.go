@@ -1,527 +1,228 @@
-// Package nats implements NATS request handlers for incident-core-service.
+// Package nats implements NATS request handlers for incident-core.
 // [traces-to: US-INC-01.1.01]
-// [traces-to: US-INC-01.1.02]
-// [traces-to: US-INC-01.1.03]
-// [traces-to: US-INC-01.1.04]
-// [traces-to: US-INC-01.1.05]
-// [traces-to: US-INC-01.1.06]
-// [traces-to: US-INC-01.2.01]
-// [traces-to: US-INC-01.2.02]
-// [traces-to: US-INC-01.2.03]
-// [traces-to: US-INC-01.2.05]
-// [traces-to: US-INC-01.3.01]
-// [traces-to: US-INC-01.3.08]
-// [traces-to: US-INC-01.4.01]
-// [traces-to: US-INC-01.5.01]
-// [traces-to: US-INC-01.5.02]
-// [traces-to: US-INC-01.5.03]
 package nats
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
-	"strings"
 
-	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 
-	sdknats "github.com/motadata/platform/pkg/sdk/nats"
-	"github.com/motadata/platform/pkg/sdk/response"
+	"github.com/motadata/platform/pkg/middleware"
+	"github.com/motadata/platform/pkg/response"
+	"github.com/motadata/platform/pkg/tenant"
 	"github.com/motadata/platform/services/incident-core/internal/application"
+	"github.com/motadata/platform/services/incident-core/internal/domain"
+	"github.com/motadata/platform/services/incident-core/internal/ports"
 )
 
-// Handler holds all NATS RPC handlers for incident-core-service.
+// Handler registers NATS request handlers for incident operations.
 type Handler struct {
-	client    *sdknats.NATSClient
-	incidents *application.IncidentAppService
-	audits    *application.AuditAppService
-	links     *application.LinkAppService
-	presets   *application.FilterPresetAppService
+	svc *application.IncidentService
 }
 
-// NewHandler creates a new NATS Handler with all application services.
-func NewHandler(
-	client *sdknats.NATSClient,
-	incidents *application.IncidentAppService,
-	audits *application.AuditAppService,
-	links *application.LinkAppService,
-	presets *application.FilterPresetAppService,
-) *Handler {
-	return &Handler{
-		client:    client,
-		incidents: incidents,
-		audits:    audits,
-		links:     links,
-		presets:   presets,
-	}
+// NewHandler creates a new NATS handler.
+func NewHandler(svc *application.IncidentService) *Handler {
+	return &Handler{svc: svc}
 }
 
-// RegisterAll registers all NATS queue subscriptions for RPC handlers.
-func (h *Handler) RegisterAll() error {
-	subs := []struct {
-		subject string
-		queue   string
-		handler nats.MsgHandler
-	}{
-		{"tenant.*.incident-core.incident.request.create", "incident-core-incident-create", h.handleCreateIncident},
-		{"tenant.*.incident-core.incident.request.get", "incident-core-incident-get", h.handleGetIncident},
-		{"tenant.*.incident-core.incident.request.update", "incident-core-incident-update", h.handleUpdateIncident},
-		{"tenant.*.incident-core.incident.request.list", "incident-core-incident-list", h.handleListIncidents},
-		{"tenant.*.incident-core.incident.request.delete", "incident-core-incident-delete", h.handleDeleteIncident},
-		{"tenant.*.incident-core.incident.request.transition", "incident-core-incident-transition", h.handleTransitionStatus},
-		{"tenant.*.incident-core.incident.request.assign", "incident-core-incident-assign", h.handleAssignIncident},
-		{"tenant.*.incident-core.incident.request.unassign", "incident-core-incident-unassign", h.handleUnassignIncident},
-		{"tenant.*.incident-core.audit.request.list", "incident-core-audit-list", h.handleListAudits},
-		{"tenant.*.incident-core.link.request.create", "incident-core-link-create", h.handleCreateLink},
-		{"tenant.*.incident-core.link.request.delete", "incident-core-link-delete", h.handleDeleteLink},
-		{"tenant.*.incident-core.link.request.list", "incident-core-link-list", h.handleListLinks},
-		{"tenant.*.incident-core.preset.request.create", "incident-core-preset-create", h.handleCreatePreset},
-		{"tenant.*.incident-core.preset.request.list", "incident-core-preset-list", h.handleListPresets},
-		{"tenant.*.incident-core.preset.request.delete", "incident-core-preset-delete", h.handleDeletePreset},
+// RegisterSubscriptions registers all NATS queue subscriptions for incident-core.
+// Uses QueueSubscribe for load balancing across replicas.
+func (h *Handler) RegisterSubscriptions(nc *nats.Conn) error {
+	handlers := map[string]middleware.HandlerFunc{
+		"tenant.*.incident-core.incident.request.create":        h.handleCreate,
+		"tenant.*.incident-core.incident.request.get":           h.handleGet,
+		"tenant.*.incident-core.incident.request.update":        h.handleUpdate,
+		"tenant.*.incident-core.incident.request.delete":        h.handleDelete,
+		"tenant.*.incident-core.incident.request.list":          h.handleList,
+		"tenant.*.incident-core.incident.request.change_status": h.handleChangeStatus,
+		"tenant.*.incident-core.incident.request.assign":        h.handleAssign,
+		// Also handle legacy subjects from routes.go
+		"tenant.*.incident.incident.request.create":        h.handleCreate,
+		"tenant.*.incident.incident.request.get":           h.handleGet,
+		"tenant.*.incident.incident.request.update":        h.handleUpdate,
+		"tenant.*.incident.incident.request.delete":        h.handleDelete,
+		"tenant.*.incident.incident.request.list":          h.handleList,
+		"tenant.*.incident.incident.request.change_status": h.handleChangeStatus,
+		"tenant.*.incident.incident.request.assign":        h.handleAssign,
 	}
 
-	for _, s := range subs {
-		if _, err := h.client.QueueSubscribeRequest(s.subject, s.queue, s.handler); err != nil {
-			return err
+	for subject, handler := range handlers {
+		queueGroup := "incident-core-" + subject
+		wrapped := middleware.Chain(handler,
+			middleware.OTel("incident-core"),
+			middleware.Tenant(),
+			middleware.Auth(),
+		)
+		_, err := nc.QueueSubscribe(subject, queueGroup, wrapped)
+		if err != nil {
+			return fmt.Errorf("subscribe %s: %w", subject, err)
 		}
 	}
+
 	return nil
 }
 
-// extractTenantID parses the tenant ID from a NATS subject.
-func extractTenantID(subject string) string {
-	parts := strings.Split(subject, ".")
-	if len(parts) >= 2 {
-		return parts[1]
+// handleCreate handles incident creation requests.
+func (h *Handler) handleCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body json.RawMessage `json:"body"`
 	}
-	return ""
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal create request: %w", err)
+	}
+
+	var incident domain.Incident
+	if err := json.Unmarshal(req.Body, &incident); err != nil {
+		return fmt.Errorf("unmarshal incident body: %w", err)
+	}
+
+	incident.ReporterID = tenant.UserIDFromContext(ctx)
+
+	if err := h.svc.CreateIncident(ctx, &incident); err != nil {
+		return err
+	}
+
+	return response.Reply(msg, incident)
 }
 
-// schemaFromTenantID derives the tenant schema name from a tenant ID.
-func schemaFromTenantID(tenantID string) string {
-	if tenantID == "" {
-		return "_mgmt"
+// handleGet handles incident retrieval requests.
+func (h *Handler) handleGet(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		PathParams map[string]string `json:"path_params"`
 	}
-	clean := strings.ReplaceAll(tenantID, "-", "")
-	if len(clean) >= 8 {
-		return "t_" + clean[:8]
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal get request: %w", err)
 	}
-	return "t_" + clean
-}
 
-// respondError sends a standard error response via NATS.
-func respondError(msg *nats.Msg, err error) {
-	if respErr := msg.Respond(response.FailFromError(err)); respErr != nil {
-		slog.Error("failed to respond with error", "error", respErr)
-	}
-}
-
-// respondOK sends a success response with data via NATS.
-func respondOK(msg *nats.Msg, data any) {
-	if err := msg.Respond(response.OK(data)); err != nil {
-		slog.Error("failed to respond with success", "error", err)
-	}
-}
-
-// respondOKRaw sends a success response wrapping pre-serialized JSON bytes.
-func respondOKRaw(msg *nats.Msg, raw json.RawMessage) {
-	if err := msg.Respond(response.OK(raw)); err != nil {
-		slog.Error("failed to respond with success", "error", err)
-	}
-}
-
-// handleCreateIncident processes an incident creation request.
-// [traces-to: US-INC-01.1.01]
-func (h *Handler) handleCreateIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	result, err := h.incidents.CreateIncident(ctx, schemaName, tenantID, msg.Data)
+	id := req.PathParams["incidentId"]
+	incident, err := h.svc.GetIncident(ctx, id)
 	if err != nil {
-		slog.Error("create incident failed", "error", err, "tenant_id", tenantID)
-		respondError(msg, err)
-		return
+		return err
 	}
-	respondOKRaw(msg, result)
+
+	return response.Reply(msg, incident)
 }
 
-// handleGetIncident processes a get-incident-by-ID request.
-// [traces-to: US-INC-01.1.02]
-func (h *Handler) handleGetIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
+// handleUpdate handles incident update requests.
+func (h *Handler) handleUpdate(ctx context.Context, msg *nats.Msg) error {
 	var req struct {
-		ID uuid.UUID `json:"id"`
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
 	}
 	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal get request: %w", err))
-		return
+		return fmt.Errorf("unmarshal update request: %w", err)
 	}
 
-	inc, err := h.incidents.GetIncident(ctx, schemaName, req.ID)
+	var updates map[string]interface{}
+	if err := json.Unmarshal(req.Body, &updates); err != nil {
+		return fmt.Errorf("unmarshal update body: %w", err)
+	}
+
+	id := req.PathParams["incidentId"]
+	incident, err := h.svc.UpdateIncident(ctx, id, updates)
 	if err != nil {
-		slog.Error("get incident failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
+		return err
 	}
-	respondOK(msg, inc)
+
+	return response.Reply(msg, incident)
 }
 
-// handleUpdateIncident processes an incident update request.
-// [traces-to: US-INC-01.1.03]
-func (h *Handler) handleUpdateIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
+// handleDelete handles incident deletion requests.
+func (h *Handler) handleDelete(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		PathParams map[string]string `json:"path_params"`
 	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var envelope struct {
-		ID uuid.UUID `json:"id"`
-	}
-	if err := json.Unmarshal(msg.Data, &envelope); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal update envelope: %w", err))
-		return
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal delete request: %w", err)
 	}
 
-	result, err := h.incidents.UpdateIncident(ctx, schemaName, tenantID, envelope.ID, msg.Data)
+	id := req.PathParams["incidentId"]
+	if err := h.svc.DeleteIncident(ctx, id); err != nil {
+		return err
+	}
+
+	return response.ReplyNoContent(msg)
+}
+
+// handleList handles incident listing requests.
+func (h *Handler) handleList(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		QueryParams map[string]string `json:"query_params"`
+	}
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal list request: %w", err)
+	}
+
+	filters := ports.ListFilters{
+		Status:   req.QueryParams["status"],
+		Priority: req.QueryParams["priority"],
+		Assignee: req.QueryParams["assignee"],
+		Category: req.QueryParams["category"],
+		Search:   req.QueryParams["search"],
+		Limit:    20,
+	}
+
+	incidents, total, err := h.svc.ListIncidents(ctx, filters)
 	if err != nil {
-		slog.Error("update incident failed", "error", err, "id", envelope.ID)
-		respondError(msg, err)
-		return
+		return err
 	}
-	respondOKRaw(msg, result)
+
+	return response.Reply(msg, map[string]interface{}{
+		"items": incidents,
+		"total": total,
+	})
 }
 
-// handleListIncidents processes an incident list request.
-// [traces-to: US-INC-01.3.01]
-func (h *Handler) handleListIncidents(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
+// handleChangeStatus handles incident status change requests.
+func (h *Handler) handleChangeStatus(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
 	}
-	schemaName := schemaFromTenantID(tenantID)
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal status change request: %w", err)
+	}
 
-	result, err := h.incidents.ListIncidents(ctx, schemaName, msg.Data)
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return fmt.Errorf("unmarshal status body: %w", err)
+	}
+
+	id := req.PathParams["incidentId"]
+	incident, err := h.svc.ChangeStatus(ctx, id, domain.IncidentStatus(body.Status))
 	if err != nil {
-		slog.Error("list incidents failed", "error", err)
-		respondError(msg, err)
-		return
+		return err
 	}
-	respondOKRaw(msg, result)
+
+	return response.Reply(msg, incident)
 }
 
-// handleDeleteIncident processes an incident deletion request.
-func (h *Handler) handleDeleteIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
+// handleAssign handles incident assignment requests.
+func (h *Handler) handleAssign(ctx context.Context, msg *nats.Msg) error {
 	var req struct {
-		ID      uuid.UUID `json:"id"`
-		Version int       `json:"version"`
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
 	}
 	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal delete request: %w", err))
-		return
+		return fmt.Errorf("unmarshal assign request: %w", err)
 	}
 
-	if err := h.incidents.DeleteIncident(ctx, schemaName, tenantID, req.ID, req.Version); err != nil {
-		slog.Error("delete incident failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
+	var body struct {
+		AssigneeID string `json:"assignee_id"`
 	}
-	respondOK(msg, map[string]bool{"deleted": true})
-}
-
-// handleTransitionStatus processes a status transition request.
-// [traces-to: US-INC-01.1.04]
-// [traces-to: US-INC-01.1.05]
-// [traces-to: US-INC-01.1.06]
-func (h *Handler) handleTransitionStatus(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		ID        uuid.UUID `json:"id"`
-		NewStatus string    `json:"new_status"`
-		UserID    uuid.UUID `json:"user_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal transition request: %w", err))
-		return
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return fmt.Errorf("unmarshal assign body: %w", err)
 	}
 
-	if err := h.incidents.TransitionStatus(ctx, schemaName, tenantID, req.ID, req.NewStatus, req.UserID); err != nil {
-		slog.Error("transition status failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, map[string]string{"status": req.NewStatus})
-}
-
-// handleAssignIncident processes an assignment request.
-// [traces-to: US-INC-01.2.01]
-// [traces-to: US-INC-01.2.02]
-// [traces-to: US-INC-01.2.03]
-func (h *Handler) handleAssignIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		ID         uuid.UUID  `json:"id"`
-		AssigneeID *uuid.UUID `json:"assignee_id,omitempty"`
-		GroupID    *uuid.UUID `json:"group_id,omitempty"`
-		UserID     uuid.UUID  `json:"user_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal assign request: %w", err))
-		return
-	}
-
-	if err := h.incidents.AssignIncident(ctx, schemaName, tenantID, req.ID, req.AssigneeID, req.GroupID, req.UserID); err != nil {
-		slog.Error("assign incident failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, map[string]bool{"assigned": true})
-}
-
-// handleUnassignIncident processes an unassignment request.
-// [traces-to: US-INC-01.2.05]
-func (h *Handler) handleUnassignIncident(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		ID     uuid.UUID `json:"id"`
-		UserID uuid.UUID `json:"user_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal unassign request: %w", err))
-		return
-	}
-
-	if err := h.incidents.UnassignIncident(ctx, schemaName, tenantID, req.ID, req.UserID); err != nil {
-		slog.Error("unassign incident failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, map[string]bool{"unassigned": true})
-}
-
-// handleListAudits processes a list-audit-entries request.
-// [traces-to: US-INC-01.4.01]
-func (h *Handler) handleListAudits(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		IncidentID uuid.UUID `json:"incident_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal audit list request: %w", err))
-		return
-	}
-
-	result, err := h.audits.ListByIncident(ctx, schemaName, req.IncidentID, msg.Data)
+	id := req.PathParams["incidentId"]
+	incident, err := h.svc.AssignIncident(ctx, id, body.AssigneeID)
 	if err != nil {
-		slog.Error("list audits failed", "error", err)
-		respondError(msg, err)
-		return
-	}
-	respondOKRaw(msg, result)
-}
-
-// handleCreateLink processes a link creation request.
-// [traces-to: US-INC-01.5.01]
-func (h *Handler) handleCreateLink(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	result, err := h.links.CreateLink(ctx, schemaName, tenantID, msg.Data)
-	if err != nil {
-		slog.Error("create link failed", "error", err)
-		respondError(msg, err)
-		return
-	}
-	respondOKRaw(msg, result)
-}
-
-// handleDeleteLink processes a link deletion request.
-// [traces-to: US-INC-01.5.03]
-func (h *Handler) handleDeleteLink(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		ID      uuid.UUID `json:"id"`
-		Version int       `json:"version"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal delete link request: %w", err))
-		return
+		return err
 	}
 
-	if err := h.links.DeleteLink(ctx, schemaName, req.ID, req.Version); err != nil {
-		slog.Error("delete link failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, map[string]bool{"deleted": true})
-}
-
-// handleListLinks processes a list-links request.
-// [traces-to: US-INC-01.5.02]
-func (h *Handler) handleListLinks(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		IncidentID uuid.UUID `json:"incident_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal list links request: %w", err))
-		return
-	}
-
-	result, err := h.links.ListByIncident(ctx, schemaName, req.IncidentID, msg.Data)
-	if err != nil {
-		slog.Error("list links failed", "error", err)
-		respondError(msg, err)
-		return
-	}
-	respondOKRaw(msg, result)
-}
-
-// handleCreatePreset processes a preset creation request.
-// [traces-to: US-INC-01.3.08]
-func (h *Handler) handleCreatePreset(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	result, err := h.presets.CreatePreset(ctx, schemaName, msg.Data)
-	if err != nil {
-		slog.Error("create preset failed", "error", err)
-		respondError(msg, err)
-		return
-	}
-	respondOKRaw(msg, result)
-}
-
-// handleListPresets processes a list-presets request.
-// [traces-to: US-INC-01.3.08]
-func (h *Handler) handleListPresets(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		OwnerID uuid.UUID `json:"owner_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal list presets request: %w", err))
-		return
-	}
-
-	result, err := h.presets.ListByOwner(ctx, schemaName, req.OwnerID, msg.Data)
-	if err != nil {
-		slog.Error("list presets failed", "error", err)
-		respondError(msg, err)
-		return
-	}
-	respondOKRaw(msg, result)
-}
-
-// handleDeletePreset processes a preset deletion request.
-// [traces-to: US-INC-01.3.08]
-func (h *Handler) handleDeletePreset(msg *nats.Msg) {
-	ctx := context.Background()
-	tenantID := extractTenantID(msg.Subject)
-	if tenantID == "" {
-		respondError(msg, fmt.Errorf("tenant ID missing from subject"))
-		return
-	}
-	schemaName := schemaFromTenantID(tenantID)
-
-	var req struct {
-		ID      uuid.UUID `json:"id"`
-		Version int       `json:"version"`
-	}
-	if err := json.Unmarshal(msg.Data, &req); err != nil {
-		respondError(msg, fmt.Errorf("unmarshal delete preset request: %w", err))
-		return
-	}
-
-	if err := h.presets.DeletePreset(ctx, schemaName, req.ID, req.Version); err != nil {
-		slog.Error("delete preset failed", "error", err, "id", req.ID)
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, map[string]bool{"deleted": true})
+	return response.Reply(msg, incident)
 }

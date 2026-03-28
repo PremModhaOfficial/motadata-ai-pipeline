@@ -1,16 +1,19 @@
-// Package ports defines the event publisher interface for incident-sla-service.
-// [traces-to: scaffold]
+// Package ports defines event publishing interfaces for incident-sla.
+// [traces-to: US-INC-05.2.01]
 package ports
 
 import (
 	"context"
 
-	"github.com/google/uuid"
+	"github.com/motadata/platform/services/incident-sla/internal/domain"
 )
 
-// EventPublisher defines the interface for publishing SLA domain events.
-type EventPublisher interface {
-	PublishSLABreached(ctx context.Context, tenantID string, incidentID uuid.UUID, slaType string) error
-	PublishThresholdWarning(ctx context.Context, tenantID string, incidentID uuid.UUID, slaType string, percentElapsed int) error
-	PublishEscalationExecuted(ctx context.Context, tenantID string, incidentID, ruleID uuid.UUID, level int) error
+// SLAPublisher publishes SLA domain events via NATS JetStream.
+type SLAPublisher interface {
+	PublishTimerCreated(ctx context.Context, timer *domain.SLATimer) error
+	PublishTimerPaused(ctx context.Context, timer *domain.SLATimer) error
+	PublishTimerResumed(ctx context.Context, timer *domain.SLATimer) error
+	PublishTimerBreached(ctx context.Context, timer *domain.SLATimer) error
+	PublishTimerMet(ctx context.Context, timer *domain.SLATimer) error
+	PublishEscalationTriggered(ctx context.Context, ruleID, levelID, incidentID, tenantID string) error
 }

@@ -1,107 +1,138 @@
-// Package nats provides the hybrid NATS client used by all services.
-// Core nc.Request() for synchronous RPC, JetStream js.PublishMsg() for domain events.
-// STUB — sdk-implementor will provide the full implementation.
-// [traces-to: all-services]
+// Package nats provides NATS connection helpers, subject builders, and context extraction.
+// [traces-to: SDK]
 package nats
 
 import (
 	"context"
-	"log/slog"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
+
+	apperrors "github.com/motadata/platform/pkg/errors"
 )
 
-// Option configures the Client.
-type Option func(*clientConfig)
+// Header keys for NATS message metadata.
+const (
+	HeaderTenantID  = "X-Tenant-ID"
+	HeaderUserID    = "X-User-ID"
+	HeaderRequestID = "X-Request-ID"
+	HeaderRoles     = "X-Roles"
+)
 
-type clientConfig struct {
-	url    string
-	name   string
-	logger *slog.Logger
-	tracer trace.Tracer
-	meter  metric.Meter
+// RequestContext holds metadata extracted from NATS message headers.
+type RequestContext struct {
+	TenantID  string
+	UserID    string
+	RequestID string
+	Roles     []string
 }
 
-// WithURL sets the NATS server URL.
-func WithURL(url string) Option {
-	return func(c *clientConfig) { c.url = url }
-}
-
-// WithName sets the client name for connection identification.
-func WithName(name string) Option {
-	return func(c *clientConfig) { c.name = name }
-}
-
-// WithLogger sets the structured logger.
-func WithLogger(logger *slog.Logger) Option {
-	return func(c *clientConfig) { c.logger = logger }
-}
-
-// WithTracer sets the OpenTelemetry tracer.
-func WithTracer(tracer trace.Tracer) Option {
-	return func(c *clientConfig) { c.tracer = tracer }
-}
-
-// WithMeter sets the OpenTelemetry meter.
-func WithMeter(meter metric.Meter) Option {
-	return func(c *clientConfig) { c.meter = meter }
-}
-
-// Client wraps nats.Conn and JetStream for hybrid communication.
-type Client struct {
-	nc     *nats.Conn
-	js     jetstream.JetStream
-	logger *slog.Logger
-}
-
-// NewClient connects to NATS and initializes JetStream context.
-func NewClient(ctx context.Context, opts ...Option) (*Client, error) {
-	cfg := &clientConfig{url: nats.DefaultURL}
-	for _, o := range opts {
-		o(cfg)
+// Connect establishes a NATS connection and returns both the connection
+// and the JetStream context for event publishing/subscribing.
+func Connect(ctx context.Context, url string, opts ...nats.Option) (*nats.Conn, nats.JetStreamContext, error) {
+	defaultOpts := []nats.Option{
+		nats.Name("motadata-service"),
+		nats.MaxReconnects(-1),
+		nats.ReconnectWait(2 * time.Second),
+		nats.PingInterval(20 * time.Second),
+		nats.MaxPingsOutstanding(5),
 	}
+	allOpts := append(defaultOpts, opts...)
 
-	nc, err := nats.Connect(cfg.url, nats.Name(cfg.name))
+	nc, err := nats.Connect(url, allOpts...)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("nats connect: %w", err)
 	}
 
-	js, err := jetstream.New(nc)
+	js, err := nc.JetStream()
 	if err != nil {
 		nc.Close()
-		return nil, err
+		return nil, nil, fmt.Errorf("nats jetstream: %w", err)
 	}
 
-	return &Client{nc: nc, js: js, logger: cfg.logger}, nil
-}
-
-// Request sends a synchronous request via core NATS nc.Request().
-func (c *Client) Request(_ context.Context, subject string, data []byte, timeout time.Duration) (*nats.Msg, error) {
-	return c.nc.Request(subject, data, timeout)
+	return nc, js, nil
 }
 
 // EnsureStream creates or updates a JetStream stream (idempotent).
-func (c *Client) EnsureStream(cfg jetstream.StreamConfig) error {
-	ctx := context.Background()
-	_, err := c.js.CreateOrUpdateStream(ctx, cfg)
-	return err
+// Each service calls this on startup to ensure its event stream exists.
+func EnsureStream(js nats.JetStreamContext, cfg *nats.StreamConfig) error {
+	if cfg == nil {
+		return fmt.Errorf("stream config is nil")
+	}
+	_, err := js.StreamInfo(cfg.Name)
+	if err != nil {
+		// Stream doesn't exist, create it.
+		_, err = js.AddStream(cfg)
+		if err != nil {
+			return fmt.Errorf("add stream %s: %w", cfg.Name, err)
+		}
+		return nil
+	}
+	// Stream exists, update it.
+	_, err = js.UpdateStream(cfg)
+	if err != nil {
+		return fmt.Errorf("update stream %s: %w", cfg.Name, err)
+	}
+	return nil
 }
 
-// Close drains and closes the NATS connection.
-func (c *Client) Close(_ context.Context) error {
-	return c.nc.Drain()
+// Subject builds a tenant-scoped NATS subject.
+// Format: tenant.{tenantID}.{service}.{entity}.{reqType}.{action}
+func Subject(tenantID, service, entity, reqType, action string) string {
+	return fmt.Sprintf("tenant.%s.%s.%s.%s.%s", tenantID, service, entity, reqType, action)
 }
 
-// DefaultStreamConfig returns a WorkQueue stream config for a service.
-func DefaultStreamConfig(serviceName string) jetstream.StreamConfig {
-	return jetstream.StreamConfig{
-		Name:      serviceName,
-		Retention: jetstream.WorkQueuePolicy,
-		MaxAge:    7 * 24 * time.Hour,
-		Replicas:  1,
+// ExtractContext extracts standard metadata from NATS message headers.
+func ExtractContext(msg *nats.Msg) (*RequestContext, error) {
+	if msg == nil {
+		return nil, apperrors.WrapInternal(nil, "message is nil")
+	}
+	if msg.Header == nil {
+		return nil, &apperrors.AppError{
+			Code:    apperrors.ErrValidation.Code,
+			Message: "message has no headers",
+		}
+	}
+
+	tenantID := msg.Header.Get(HeaderTenantID)
+	if tenantID == "" {
+		return nil, &apperrors.AppError{
+			Code:    apperrors.ErrUnauthorized.Code,
+			Message: "X-Tenant-ID header is missing",
+		}
+	}
+
+	rc := &RequestContext{
+		TenantID:  tenantID,
+		UserID:    msg.Header.Get(HeaderUserID),
+		RequestID: msg.Header.Get(HeaderRequestID),
+	}
+
+	rolesStr := msg.Header.Get(HeaderRoles)
+	if rolesStr != "" {
+		rc.Roles = strings.Split(rolesStr, ",")
+	}
+
+	return rc, nil
+}
+
+// SetHeaders sets standard metadata headers on a NATS message.
+func SetHeaders(msg *nats.Msg, rc *RequestContext) {
+	if msg.Header == nil {
+		msg.Header = nats.Header{}
+	}
+	if rc.TenantID != "" {
+		msg.Header.Set(HeaderTenantID, rc.TenantID)
+	}
+	if rc.UserID != "" {
+		msg.Header.Set(HeaderUserID, rc.UserID)
+	}
+	if rc.RequestID != "" {
+		msg.Header.Set(HeaderRequestID, rc.RequestID)
+	}
+	if len(rc.Roles) > 0 {
+		msg.Header.Set(HeaderRoles, strings.Join(rc.Roles, ","))
 	}
 }

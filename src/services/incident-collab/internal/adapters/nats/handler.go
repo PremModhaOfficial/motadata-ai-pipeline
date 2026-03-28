@@ -1,116 +1,199 @@
-// Package nats implements NATS request handlers for incident-collab-service.
-// [traces-to: US-INC-04.1.01]
-// [traces-to: US-INC-04.2.01]
-// [traces-to: US-INC-04.3.01]
-// [traces-to: US-INC-04.4.01]
+// Package nats implements NATS request handlers for incident-collab.
+// [traces-to: US-INC-04.1.01, US-INC-04.2.01, US-INC-04.3.01, US-INC-04.4.01]
 package nats
 
 import (
-	"log/slog"
-	"strings"
+	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/nats-io/nats.go"
 
-	sdknats "github.com/motadata/platform/pkg/sdk/nats"
-	"github.com/motadata/platform/pkg/sdk/response"
+	"github.com/motadata/platform/pkg/middleware"
+	"github.com/motadata/platform/pkg/response"
 	"github.com/motadata/platform/services/incident-collab/internal/application"
+	"github.com/motadata/platform/services/incident-collab/internal/domain"
 )
 
-// Handler holds all NATS RPC handlers for incident-collab-service.
+// Handler registers NATS request handlers for incident-collab.
 type Handler struct {
-	client        *sdknats.NATSClient
-	conversations *application.ConversationAppService
-	worklogs      *application.WorklogAppService
-	watchlist     *application.WatchlistAppService
-	tasks         *application.TaskAppService
+	convSvc    *application.ConversationService
+	worklogSvc *application.WorklogService
+	watcherSvc *application.WatcherService
+	taskSvc    *application.TaskService
 }
 
-// NewHandler creates a new NATS Handler.
-func NewHandler(
-	client *sdknats.NATSClient,
-	conversations *application.ConversationAppService,
-	worklogs *application.WorklogAppService,
-	watchlist *application.WatchlistAppService,
-	tasks *application.TaskAppService,
-) *Handler {
-	return &Handler{
-		client:        client,
-		conversations: conversations,
-		worklogs:      worklogs,
-		watchlist:     watchlist,
-		tasks:         tasks,
-	}
+// NewHandler creates a new NATS handler.
+func NewHandler(convSvc *application.ConversationService, worklogSvc *application.WorklogService, watcherSvc *application.WatcherService, taskSvc *application.TaskService) *Handler {
+	return &Handler{convSvc: convSvc, worklogSvc: worklogSvc, watcherSvc: watcherSvc, taskSvc: taskSvc}
 }
 
-// RegisterAll registers all NATS queue subscriptions for RPC handlers.
-func (h *Handler) RegisterAll() error {
-	subs := []struct {
-		subject string
-		queue   string
-		handler nats.MsgHandler
-	}{
-		// Conversation
-		{"tenant.*.incident-collab.conversation.request.create", "collab-conv-create", h.handleCreateConversation},
-		{"tenant.*.incident-collab.conversation.request.list", "collab-conv-list", h.handleListConversations},
-		{"tenant.*.incident-collab.conversation.request.update", "collab-conv-update", h.handleUpdateConversation},
-		{"tenant.*.incident-collab.conversation.request.delete", "collab-conv-delete", h.handleDeleteConversation},
-		{"tenant.*.incident-collab.conversation.request.count", "collab-conv-count", h.handleCountConversations},
-		{"tenant.*.incident-collab.conversation.request.toggle-visibility", "collab-conv-toggle-vis", h.handleToggleVisibility},
-		// Worklog
-		{"tenant.*.incident-collab.worklog.request.create", "collab-wl-create", h.handleCreateWorklog},
-		{"tenant.*.incident-collab.worklog.request.list", "collab-wl-list", h.handleListWorklogs},
-		{"tenant.*.incident-collab.worklog.request.update", "collab-wl-update", h.handleUpdateWorklog},
-		{"tenant.*.incident-collab.worklog.request.delete", "collab-wl-delete", h.handleDeleteWorklog},
-		{"tenant.*.incident-collab.worklog.request.total-time", "collab-wl-total", h.handleTotalTimeSpent},
-		{"tenant.*.incident-collab.worklog.request.time-rollup", "collab-wl-rollup", h.handleTimeRollup},
-		// Watchlist
-		{"tenant.*.incident-collab.watchlist.request.add", "collab-watch-add", h.handleAddWatcher},
-		{"tenant.*.incident-collab.watchlist.request.remove", "collab-watch-remove", h.handleRemoveWatcher},
-		{"tenant.*.incident-collab.watchlist.request.list", "collab-watch-list", h.handleListWatchers},
-		{"tenant.*.incident-collab.watchlist.request.exists", "collab-watch-exists", h.handleExistsWatcher},
-		{"tenant.*.incident-collab.watchlist.request.bulk-add", "collab-watch-bulk", h.handleBulkAddWatchers},
-		{"tenant.*.incident-collab.watchlist.request.notify", "collab-watch-notify", h.handleNotifyWatchers},
-		// Task
-		{"tenant.*.incident-collab.task.request.create", "collab-task-create", h.handleCreateTask},
-		{"tenant.*.incident-collab.task.request.list", "collab-task-list", h.handleListTasks},
-		{"tenant.*.incident-collab.task.request.update", "collab-task-update", h.handleUpdateTask},
-		{"tenant.*.incident-collab.task.request.delete", "collab-task-delete", h.handleDeleteTask},
-		{"tenant.*.incident-collab.task.request.transition", "collab-task-transition", h.handleTransitionTask},
-		{"tenant.*.incident-collab.task.request.completion", "collab-task-completion", h.handleTaskCompletion},
+// RegisterSubscriptions registers all NATS queue subscriptions.
+func (h *Handler) RegisterSubscriptions(nc *nats.Conn) error {
+	handlers := map[string]middleware.HandlerFunc{
+		"tenant.*.incident-collab.conversation.request.add":    h.handleConvAdd,
+		"tenant.*.incident-collab.conversation.request.update": h.handleConvUpdate,
+		"tenant.*.incident-collab.conversation.request.delete": h.handleConvDelete,
+		"tenant.*.incident-collab.conversation.request.list":   h.handleConvList,
+		"tenant.*.incident-collab.worklog.request.add":         h.handleWorklogAdd,
+		"tenant.*.incident-collab.worklog.request.update":      h.handleWorklogUpdate,
+		"tenant.*.incident-collab.worklog.request.delete":      h.handleWorklogDelete,
+		"tenant.*.incident-collab.worklog.request.list":        h.handleWorklogList,
+		"tenant.*.incident-collab.watcher.request.add":         h.handleWatcherAdd,
+		"tenant.*.incident-collab.watcher.request.remove":      h.handleWatcherRemove,
+		"tenant.*.incident-collab.watcher.request.list":        h.handleWatcherList,
+		"tenant.*.incident-collab.task.request.create":         h.handleTaskCreate,
+		"tenant.*.incident-collab.task.request.update":         h.handleTaskUpdate,
+		"tenant.*.incident-collab.task.request.delete":         h.handleTaskDelete,
+		"tenant.*.incident-collab.task.request.transition":     h.handleTaskTransition,
+		"tenant.*.incident-collab.task.request.list":           h.handleTaskList,
 	}
-
-	for _, s := range subs {
-		if _, err := h.client.QueueSubscribeRequest(s.subject, s.queue, s.handler); err != nil {
-			return err
+	for subject, handler := range handlers {
+		wrapped := middleware.Chain(handler, middleware.OTel("incident-collab"), middleware.Tenant(), middleware.Auth())
+		if _, err := nc.QueueSubscribe(subject, "incident-collab-"+subject, wrapped); err != nil {
+			return fmt.Errorf("subscribe %s: %w", subject, err)
 		}
 	}
 	return nil
 }
 
-// extractTenantAndSchema extracts tenant_id from NATS headers and derives schema name.
-func extractTenantAndSchema(msg *nats.Msg) (tenantID, schemaName string, err error) {
-	tc, err := sdknats.ExtractHeaders(msg)
-	if err != nil {
-		return "", "", err
-	}
-	tenantID = tc.TenantID
-	schemaName = tc.SchemaName
-	if schemaName == "" {
-		parts := strings.SplitN(msg.Subject, ".", 3)
-		if len(parts) >= 2 {
-			schemaName = "t_" + parts[1]
-		}
-	}
-	return tenantID, schemaName, nil
+func (h *Handler) handleConvAdd(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var entry domain.ConversationEntry
+	if err := json.Unmarshal(req.Body, &entry); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.convSvc.Add(ctx, &entry)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
 }
 
-func respond(msg *nats.Msg, data []byte) {
-	if err := msg.Respond(data); err != nil {
-		slog.Error("failed to respond", "error", err)
-	}
+func (h *Handler) handleConvUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var body struct{ Content string `json:"content"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.convSvc.Update(ctx, req.PathParams["entryId"], body.Content)
+	if err != nil { return err }
+	return response.Reply(msg, result)
 }
 
-// respondFail is a helper that wraps error into the response envelope.
-func respondFail(msg *nats.Msg, err error) {
-	respond(msg, response.FailFromError(err))
+func (h *Handler) handleConvDelete(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	return h.convSvc.Delete(ctx, req.PathParams["entryId"])
+}
+
+func (h *Handler) handleConvList(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	entries, err := h.convSvc.List(ctx, req.PathParams["incidentId"])
+	if err != nil { return err }
+	return response.Reply(msg, entries)
+}
+
+func (h *Handler) handleWorklogAdd(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var entry domain.WorklogEntry
+	if err := json.Unmarshal(req.Body, &entry); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.worklogSvc.Add(ctx, &entry)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleWorklogUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var body struct { Hours int `json:"hours"`; Minutes int `json:"minutes"`; Description string `json:"description"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.worklogSvc.Update(ctx, req.PathParams["entryId"], body.Hours, body.Minutes, body.Description)
+	if err != nil { return err }
+	return response.Reply(msg, result)
+}
+
+func (h *Handler) handleWorklogDelete(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	return h.worklogSvc.Delete(ctx, req.PathParams["entryId"])
+}
+
+func (h *Handler) handleWorklogList(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	entries, totalH, totalM, err := h.worklogSvc.List(ctx, req.PathParams["incidentId"])
+	if err != nil { return err }
+	return response.Reply(msg, map[string]interface{}{"entries": entries, "total_hours": totalH, "total_minutes": totalM})
+}
+
+func (h *Handler) handleWatcherAdd(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var body struct{ UserID string `json:"user_id"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.watcherSvc.Add(ctx, req.PathParams["incidentId"], body.UserID)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleWatcherRemove(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	return h.watcherSvc.Remove(ctx, req.PathParams["incidentId"], req.PathParams["userId"])
+}
+
+func (h *Handler) handleWatcherList(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	watchers, err := h.watcherSvc.List(ctx, req.PathParams["incidentId"])
+	if err != nil { return err }
+	return response.Reply(msg, watchers)
+}
+
+func (h *Handler) handleTaskCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var task domain.Task
+	if err := json.Unmarshal(req.Body, &task); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.taskSvc.Create(ctx, &task)
+	if err != nil { return err }
+	return response.ReplyCreated(msg, result)
+}
+
+func (h *Handler) handleTaskUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var updates map[string]interface{}
+	if err := json.Unmarshal(req.Body, &updates); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.taskSvc.Update(ctx, req.PathParams["taskId"], updates)
+	if err != nil { return err }
+	return response.Reply(msg, result)
+}
+
+func (h *Handler) handleTaskDelete(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	return h.taskSvc.Delete(ctx, req.PathParams["taskId"])
+}
+
+func (h *Handler) handleTaskTransition(ctx context.Context, msg *nats.Msg) error {
+	var req struct { Body json.RawMessage `json:"body"`; PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var body struct{ Status string `json:"status"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil { return fmt.Errorf("unmarshal body: %w", err) }
+	result, err := h.taskSvc.Transition(ctx, req.PathParams["taskId"], domain.TaskStatus(body.Status))
+	if err != nil { return err }
+	return response.Reply(msg, result)
+}
+
+func (h *Handler) handleTaskList(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"`; QueryParams map[string]string `json:"query_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil { return fmt.Errorf("unmarshal: %w", err) }
+	var statusFilter *domain.TaskStatus
+	if s := req.QueryParams["status"]; s != "" {
+		st := domain.TaskStatus(s)
+		statusFilter = &st
+	}
+	tasks, err := h.taskSvc.List(ctx, req.PathParams["incidentId"], statusFilter)
+	if err != nil { return err }
+	return response.Reply(msg, tasks)
 }

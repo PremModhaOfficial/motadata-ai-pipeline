@@ -1,58 +1,104 @@
-// Package auth provides JWT validation using AWS Cognito JWKS.
-// STUB — sdk-implementor will provide the full implementation.
-// [traces-to: all-services]
+// Package auth provides OPA-based authorization and JWT validation for services.
+// [traces-to: SDK]
 package auth
 
-import "context"
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
 
-// Claims holds the validated JWT claim fields.
-type Claims struct {
-	UserID   string
-	Email    string
-	TenantID string
-	Roles    []string
+	apperrors "github.com/motadata/platform/pkg/errors"
+	natspkg "github.com/motadata/platform/pkg/nats"
+)
+
+// Authorizer evaluates OPA policies for authorization decisions.
+type Authorizer struct {
+	opaURL string
+	client *http.Client
 }
 
-// Option configures the JWTValidator.
-type Option func(*JWTValidator)
-
-// JWTValidator validates JWTs against a JWKS endpoint.
-type JWTValidator struct {
-	jwksURL string
-	issuer  string
-	devMode bool
-}
-
-// WithJWKSURL sets the JWKS URL for token validation.
-func WithJWKSURL(url string) Option {
-	return func(v *JWTValidator) { v.jwksURL = url }
-}
-
-// WithIssuer sets the expected token issuer.
-func WithIssuer(issuer string) Option {
-	return func(v *JWTValidator) { v.issuer = issuer }
-}
-
-// WithDevMode enables dev-mode bypass (accepts unsigned dev tokens).
-func WithDevMode(enabled bool) Option {
-	return func(v *JWTValidator) { v.devMode = enabled }
-}
-
-// NewJWTValidator constructs a configured JWTValidator.
-func NewJWTValidator(_ context.Context, opts ...Option) (*JWTValidator, error) {
-	v := &JWTValidator{}
-	for _, o := range opts {
-		o(v)
+// NewAuthorizer creates an authorizer that connects to the given OPA endpoint.
+func NewAuthorizer(opaURL string) *Authorizer {
+	return &Authorizer{
+		opaURL: opaURL,
+		client: &http.Client{
+			Timeout: 5 * time.Second,
+		},
 	}
-	return v, nil
 }
 
-// Validate validates a JWT token string and returns claims.
-func (v *JWTValidator) Validate(_ context.Context, _ string) (*Claims, error) {
-	// STUB: full implementation provided by sdk-implementor
-	return &Claims{
-		UserID:   "00000000-0000-0000-0000-000000000001",
-		Email:    "dev@motadata.com",
-		TenantID: "00000000-0000-0000-0000-000000000099",
-	}, nil
+// opaInput is the payload sent to OPA for policy evaluation.
+type opaInput struct {
+	Input struct {
+		TenantID string   `json:"tenant_id"`
+		UserID   string   `json:"user_id"`
+		Roles    []string `json:"roles"`
+		Resource string   `json:"resource"`
+		Action   string   `json:"action"`
+	} `json:"input"`
+}
+
+// opaResult is the response from OPA.
+type opaResult struct {
+	Result struct {
+		Allow bool `json:"allow"`
+	} `json:"result"`
+}
+
+// Authorize checks if the action is allowed for the given request context.
+func (a *Authorizer) Authorize(ctx context.Context, rc *natspkg.RequestContext, resource, action string) error {
+	if rc == nil {
+		return &apperrors.AppError{
+			Code:    apperrors.ErrUnauthorized.Code,
+			Message: "request context is nil",
+		}
+	}
+
+	input := opaInput{}
+	input.Input.TenantID = rc.TenantID
+	input.Input.UserID = rc.UserID
+	input.Input.Roles = rc.Roles
+	input.Input.Resource = resource
+	input.Input.Action = action
+
+	body, err := json.Marshal(input)
+	if err != nil {
+		return apperrors.WrapInternal(err, "marshal opa input")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.opaURL+"/v1/data/authz/allow", bytes.NewReader(body))
+	if err != nil {
+		return apperrors.WrapInternal(err, "create opa request")
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return apperrors.WrapInternal(err, "opa request failed")
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return apperrors.WrapInternal(
+			fmt.Errorf("opa returned status %d", resp.StatusCode),
+			"opa request failed",
+		)
+	}
+
+	var result opaResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return apperrors.WrapInternal(err, "decode opa response")
+	}
+
+	if !result.Result.Allow {
+		return &apperrors.AppError{
+			Code:    apperrors.ErrForbidden.Code,
+			Message: fmt.Sprintf("access denied: %s %s", action, resource),
+		}
+	}
+
+	return nil
 }

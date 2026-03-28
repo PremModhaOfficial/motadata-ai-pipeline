@@ -1,5 +1,5 @@
-// Package ports defines the event publisher interface for incident-config-service.
-// [traces-to: scaffold]
+// Package ports defines event publishing interfaces for incident-config.
+// [traces-to: US-INC-02.1.01, US-INC-03.1.01]
 package ports
 
 import (
@@ -8,10 +8,13 @@ import (
 	"github.com/motadata/platform/services/incident-config/internal/domain"
 )
 
-// EventPublisher defines the interface for publishing domain events.
-type EventPublisher interface {
-	PublishCategoryCreated(ctx context.Context, tenantID string, cat *domain.Category) error
-	PublishCategoryUpdated(ctx context.Context, tenantID string, cat *domain.Category) error
-	PublishCustomFieldCreated(ctx context.Context, tenantID string, field *domain.CustomField) error
-	PublishCustomFieldUpdated(ctx context.Context, tenantID string, field *domain.CustomField) error
+// ConfigPublisher publishes domain events via NATS JetStream.
+type ConfigPublisher interface {
+	PublishCategoryCreated(ctx context.Context, node *domain.CategoryNode) error
+	PublishCategoryUpdated(ctx context.Context, node *domain.CategoryNode) error
+	PublishCategoryArchived(ctx context.Context, id, tenantID string) error
+	PublishFieldCreated(ctx context.Context, def *domain.CustomFieldDefinition) error
+	PublishFieldUpdated(ctx context.Context, def *domain.CustomFieldDefinition) error
+	PublishFieldDeactivated(ctx context.Context, id, tenantID string) error
+	PublishSettingChanged(ctx context.Context, key, value, tenantID string) error
 }

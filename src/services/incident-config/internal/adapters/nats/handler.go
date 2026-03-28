@@ -1,687 +1,256 @@
-// Package nats implements NATS request handlers for incident-config-service.
-// [traces-to: scaffold]
-// [traces-to: US-INC-02.1.01]
-// [traces-to: US-INC-02.1.02]
-// [traces-to: US-INC-02.1.03]
-// [traces-to: US-INC-02.1.04]
-// [traces-to: US-INC-02.1.05]
-// [traces-to: US-INC-02.1.06]
-// [traces-to: US-INC-02.2.04]
-// [traces-to: US-INC-03.1.01]
-// [traces-to: US-INC-03.1.02]
-// [traces-to: US-INC-03.1.03]
-// [traces-to: US-INC-03.1.04]
-// [traces-to: US-INC-03.1.05]
-// [traces-to: US-INC-03.1.06]
-// [traces-to: US-INC-03.2.01]
-// [traces-to: US-INC-03.2.07]
-// [traces-to: US-INC-03.3.01]
-// [traces-to: US-INC-03.3.02]
+// Package nats implements NATS request handlers for incident-config.
+// [traces-to: US-INC-02.1.01, US-INC-03.1.01]
 package nats
 
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
-	"strings"
+	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 
-	sdkerrors "github.com/motadata/platform/pkg/sdk/errors"
-	sdknats "github.com/motadata/platform/pkg/sdk/nats"
-	"github.com/motadata/platform/pkg/sdk/response"
+	"github.com/motadata/platform/pkg/middleware"
+	"github.com/motadata/platform/pkg/response"
 	"github.com/motadata/platform/services/incident-config/internal/application"
+	"github.com/motadata/platform/services/incident-config/internal/domain"
 )
 
-// Handler holds all NATS RPC handlers for incident-config-service.
+// Handler registers NATS request handlers for incident-config operations.
 type Handler struct {
-	client     *sdknats.NATSClient
-	categories *application.CategoryAppService
-	fields     *application.CustomFieldAppService
-	settings   *application.CategorySettingAppService
+	categorySvc    *application.CategoryService
+	customFieldSvc *application.CustomFieldService
 }
 
-// NewHandler creates a new NATS Handler.
-func NewHandler(
-	client *sdknats.NATSClient,
-	categories *application.CategoryAppService,
-	fields *application.CustomFieldAppService,
-	settings *application.CategorySettingAppService,
-) *Handler {
-	return &Handler{client: client, categories: categories, fields: fields, settings: settings}
+// NewHandler creates a new NATS handler.
+func NewHandler(categorySvc *application.CategoryService, customFieldSvc *application.CustomFieldService) *Handler {
+	return &Handler{categorySvc: categorySvc, customFieldSvc: customFieldSvc}
 }
 
-// RegisterAll registers all NATS queue subscriptions for RPC handlers.
-func (h *Handler) RegisterAll() error {
-	subs := []struct {
-		subject string
-		queue   string
-		handler nats.MsgHandler
-	}{
-		// Category handlers
-		{"tenant.*.incident-config.category.request.create", "config-cat-create", h.handleCreateCategory},
-		{"tenant.*.incident-config.category.request.get", "config-cat-get", h.handleGetCategory},
-		{"tenant.*.incident-config.category.request.update", "config-cat-update", h.handleUpdateCategory},
-		{"tenant.*.incident-config.category.request.delete", "config-cat-delete", h.handleDeleteCategory},
-		{"tenant.*.incident-config.category.request.list", "config-cat-list", h.handleListCategories},
-		{"tenant.*.incident-config.category.request.list-tree", "config-cat-tree", h.handleListCategoryTree},
-		{"tenant.*.incident-config.category.request.move", "config-cat-move", h.handleMoveCategory},
-		{"tenant.*.incident-config.category.request.deactivate", "config-cat-deactivate", h.handleDeactivateCategory},
-		{"tenant.*.incident-config.category.request.reactivate", "config-cat-reactivate", h.handleReactivateCategory},
-		// Custom field handlers
-		{"tenant.*.incident-config.custom-field.request.create", "config-cf-create", h.handleCreateField},
-		{"tenant.*.incident-config.custom-field.request.get", "config-cf-get", h.handleGetField},
-		{"tenant.*.incident-config.custom-field.request.update", "config-cf-update", h.handleUpdateField},
-		{"tenant.*.incident-config.custom-field.request.delete", "config-cf-delete", h.handleDeleteField},
-		{"tenant.*.incident-config.custom-field.request.list", "config-cf-list", h.handleListFields},
-		{"tenant.*.incident-config.custom-field.request.reorder", "config-cf-reorder", h.handleReorderFields},
-		{"tenant.*.incident-config.custom-field.request.reactivate", "config-cf-reactivate", h.handleReactivateField},
-		{"tenant.*.incident-config.custom-field.request.clear-settings", "config-cf-clear", h.handleClearFieldSettings},
-		{"tenant.*.incident-config.custom-field.request.form-fields", "config-cf-form", h.handleGetFormFields},
-		{"tenant.*.incident-config.custom-field.request.validate", "config-cf-validate", h.handleValidateFieldValues},
-		// Dropdown option handlers
-		{"tenant.*.incident-config.dropdown-option.request.create", "config-do-create", h.handleCreateOption},
-		{"tenant.*.incident-config.dropdown-option.request.list", "config-do-list", h.handleListOptions},
-		{"tenant.*.incident-config.dropdown-option.request.update", "config-do-update", h.handleUpdateOption},
-		{"tenant.*.incident-config.dropdown-option.request.delete", "config-do-delete", h.handleDeleteOption},
-		// Category setting handlers
-		{"tenant.*.incident-config.category-setting.request.get", "config-cs-get", h.handleGetSetting},
-		{"tenant.*.incident-config.category-setting.request.update", "config-cs-update", h.handleUpdateSetting},
+// RegisterSubscriptions registers all NATS queue subscriptions.
+func (h *Handler) RegisterSubscriptions(nc *nats.Conn) error {
+	handlers := map[string]middleware.HandlerFunc{
+		// Category operations
+		"tenant.*.incident-config.category.request.create":  h.handleCategoryCreate,
+		"tenant.*.incident-config.category.request.update":  h.handleCategoryUpdate,
+		"tenant.*.incident-config.category.request.archive": h.handleCategoryArchive,
+		"tenant.*.incident-config.category.request.tree":    h.handleCategoryTree,
+		"tenant.*.incident-config.category.request.list":    h.handleCategoryList,
+		"tenant.*.incident-config.category.request.reorder": h.handleCategoryReorder,
+		// Custom field operations
+		"tenant.*.incident-config.custom-field.request.create":     h.handleFieldCreate,
+		"tenant.*.incident-config.custom-field.request.update":     h.handleFieldUpdate,
+		"tenant.*.incident-config.custom-field.request.deactivate": h.handleFieldDeactivate,
+		"tenant.*.incident-config.custom-field.request.list":       h.handleFieldList,
+		"tenant.*.incident-config.custom-field.request.reorder":    h.handleFieldReorder,
+		"tenant.*.incident-config.custom-field.request.dropdown":   h.handleFieldDropdown,
+		// Setting operations
+		"tenant.*.incident-config.setting.request.get":    h.handleSettingGet,
+		"tenant.*.incident-config.setting.request.update": h.handleSettingUpdate,
 	}
 
-	for _, s := range subs {
-		if _, err := h.client.QueueSubscribeRequest(s.subject, s.queue, s.handler); err != nil {
-			return err
+	for subject, handler := range handlers {
+		queueGroup := "incident-config-" + subject
+		wrapped := middleware.Chain(handler, middleware.OTel("incident-config"), middleware.Tenant(), middleware.Auth())
+		if _, err := nc.QueueSubscribe(subject, queueGroup, wrapped); err != nil {
+			return fmt.Errorf("subscribe %s: %w", subject, err)
 		}
 	}
 	return nil
 }
 
-// extractTenantAndSchema extracts tenant ID from the NATS subject and builds a schema name.
-func extractTenantAndSchema(msg *nats.Msg) (tenantID, schemaName string, err error) {
-	tc, tcErr := sdknats.ExtractHeaders(msg)
-	if tcErr != nil {
-		parts := strings.Split(msg.Subject, ".")
-		if len(parts) >= 2 {
-			tenantID = parts[1]
-		}
-	} else {
-		tenantID = tc.TenantID
-		schemaName = tc.SchemaName
+func (h *Handler) handleCategoryCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
-
-	if tenantID == "" {
-		return "", "", sdkerrors.New("MISSING_TENANT", "tenant ID is required", 400)
+	var node domain.CategoryNode
+	if err := json.Unmarshal(req.Body, &node); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
 	}
-
-	if schemaName == "" {
-		clean := strings.ReplaceAll(tenantID, "-", "")
-		if len(clean) < 8 {
-			return "", "", sdkerrors.New("INVALID_TENANT", "tenant ID too short for schema derivation", 400)
-		}
-		schemaName = "t_" + clean[:8]
+	result, err := h.categorySvc.Create(ctx, &node)
+	if err != nil {
+		return err
 	}
-
-	return tenantID, schemaName, nil
+	return response.ReplyCreated(msg, result)
 }
 
-func idFromBody(data []byte) (uuid.UUID, error) {
-	var body struct {
-		ID string `json:"id"`
+func (h *Handler) handleCategoryUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
 	}
-	if err := json.Unmarshal(data, &body); err != nil {
-		return uuid.Nil, err
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
-	return uuid.Parse(body.ID)
+	var body struct{ Name string `json:"name"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
+	}
+	result, err := h.categorySvc.Update(ctx, req.PathParams["categoryId"], body.Name)
+	if err != nil {
+		return err
+	}
+	return response.Reply(msg, result)
 }
 
-type versionedIDBody struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
+func (h *Handler) handleCategoryArchive(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
+	}
+	if err := h.categorySvc.Archive(ctx, req.PathParams["categoryId"]); err != nil {
+		return err
+	}
+	return response.ReplyNoContent(msg)
 }
 
-func idVersionFromBody(data []byte) (uuid.UUID, int, error) {
-	var body versionedIDBody
-	if err := json.Unmarshal(data, &body); err != nil {
-		return uuid.Nil, 0, err
-	}
-	id, err := uuid.Parse(body.ID)
+func (h *Handler) handleCategoryTree(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ QueryParams map[string]string `json:"query_params"` }
+	_ = json.Unmarshal(msg.Data, &req)
+	tree, err := h.categorySvc.GetTree(ctx, req.QueryParams["root_id"])
 	if err != nil {
-		return uuid.Nil, 0, err
+		return err
 	}
-	return id, body.Version, nil
+	return response.Reply(msg, tree)
 }
 
-func respondError(msg *nats.Msg, err error) {
-	if respondErr := msg.Respond(response.FailFromError(err)); respondErr != nil {
-		slog.Error("failed to respond with error", "error", respondErr)
+func (h *Handler) handleCategoryList(ctx context.Context, msg *nats.Msg) error {
+	result, err := h.categorySvc.List(ctx, nil)
+	if err != nil {
+		return err
 	}
+	return response.Reply(msg, result)
 }
 
-func respondOK(msg *nats.Msg, data any) {
-	if err := msg.Respond(response.OK(data)); err != nil {
-		slog.Error("failed to respond with success", "error", err)
+func (h *Handler) handleCategoryReorder(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
+	var items []domain.ReorderItem
+	if err := json.Unmarshal(req.Body, &items); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
+	}
+	if err := h.categorySvc.Reorder(ctx, items); err != nil {
+		return err
+	}
+	return response.ReplyNoContent(msg)
 }
 
-func respondRaw(msg *nats.Msg, data json.RawMessage) {
-	env := struct {
-		Success bool            `json:"success"`
-		Data    json.RawMessage `json:"data"`
-	}{Success: true, Data: data}
-
-	b, err := json.Marshal(env)
+func (h *Handler) handleFieldCreate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
+	}
+	var def domain.CustomFieldDefinition
+	if err := json.Unmarshal(req.Body, &def); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
+	}
+	result, err := h.customFieldSvc.Create(ctx, &def)
 	if err != nil {
-		respondError(msg, err)
-		return
+		return err
 	}
-	if err := msg.Respond(b); err != nil {
-		slog.Error("failed to respond with raw data", "error", err)
-	}
+	return response.ReplyCreated(msg, result)
 }
 
-func respondBytes(msg *nats.Msg, data []byte) {
-	env := struct {
-		Success bool            `json:"success"`
-		Data    json.RawMessage `json:"data"`
-	}{Success: true, Data: json.RawMessage(data)}
-
-	b, err := json.Marshal(env)
+func (h *Handler) handleFieldUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
+	}
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
+	}
+	var updates map[string]interface{}
+	if err := json.Unmarshal(req.Body, &updates); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
+	}
+	result, err := h.customFieldSvc.Update(ctx, req.PathParams["fieldId"], updates)
 	if err != nil {
-		respondError(msg, err)
-		return
+		return err
 	}
-	if err := msg.Respond(b); err != nil {
-		slog.Error("failed to respond with bytes", "error", err)
-	}
+	return response.Reply(msg, result)
 }
 
-func respondSuccess(msg *nats.Msg) {
-	env := struct {
-		Success bool   `json:"success"`
-		Data    string `json:"data"`
-	}{Success: true, Data: "ok"}
-	b, _ := json.Marshal(env)
-	if err := msg.Respond(b); err != nil {
-		slog.Error("failed to respond success", "error", err)
+func (h *Handler) handleFieldDeactivate(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
+	if err := h.customFieldSvc.Deactivate(ctx, req.PathParams["fieldId"]); err != nil {
+		return err
+	}
+	return response.ReplyNoContent(msg)
 }
 
-// --- Category Handlers ---
-
-func (h *Handler) handleCreateCategory(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
+func (h *Handler) handleFieldList(ctx context.Context, msg *nats.Msg) error {
+	defs, err := h.customFieldSvc.List(ctx)
 	if err != nil {
-		respondError(msg, err)
-		return
+		return err
 	}
-	result, err := h.categories.Create(context.Background(), schema, tenantID, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
+	return response.Reply(msg, defs)
 }
 
-func (h *Handler) handleGetCategory(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
+func (h *Handler) handleFieldReorder(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ Body json.RawMessage `json:"body"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
+	var items []domain.ReorderItem
+	if err := json.Unmarshal(req.Body, &items); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
 	}
-	cat, err := h.categories.Get(context.Background(), schema, id)
-	if err != nil {
-		respondError(msg, err)
-		return
+	if err := h.customFieldSvc.Reorder(ctx, items); err != nil {
+		return err
 	}
-	respondOK(msg, cat)
+	return response.ReplyNoContent(msg)
 }
 
-// handleUpdateCategory handles rename and edit operations.
-// [traces-to: US-INC-02.1.02]
-func (h *Handler) handleUpdateCategory(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
+func (h *Handler) handleFieldDropdown(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
 	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
 	}
-	result, err := h.categories.Update(context.Background(), schema, tenantID, id, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
+	var opts []domain.DropdownOption
+	if err := json.Unmarshal(req.Body, &opts); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
 	}
-	respondRaw(msg, result)
+	if err := h.customFieldSvc.ManageDropdownOptions(ctx, req.PathParams["fieldId"], opts); err != nil {
+		return err
+	}
+	return response.ReplyNoContent(msg)
 }
 
-// handleDeleteCategory soft-deletes a category.
-func (h *Handler) handleDeleteCategory(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
+func (h *Handler) handleSettingGet(ctx context.Context, msg *nats.Msg) error {
+	var req struct{ PathParams map[string]string `json:"path_params"` }
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
+	}
+	setting, err := h.categorySvc.GetSetting(ctx, req.PathParams["key"])
 	if err != nil {
-		respondError(msg, err)
-		return
+		return err
 	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
-	}
-	if err := h.categories.Delete(context.Background(), schema, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
+	return response.Reply(msg, setting)
 }
 
-// handleListCategories returns paginated category list.
-func (h *Handler) handleListCategories(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
+func (h *Handler) handleSettingUpdate(ctx context.Context, msg *nats.Msg) error {
+	var req struct {
+		Body       json.RawMessage   `json:"body"`
+		PathParams map[string]string `json:"path_params"`
+	}
+	if err := json.Unmarshal(msg.Data, &req); err != nil {
+		return fmt.Errorf("unmarshal: %w", err)
+	}
+	var body struct{ Value string `json:"value"` }
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return fmt.Errorf("unmarshal body: %w", err)
+	}
+	setting, err := h.categorySvc.UpdateSetting(ctx, req.PathParams["key"], body.Value)
 	if err != nil {
-		respondError(msg, err)
-		return
+		return err
 	}
-	data, err := h.categories.List(context.Background(), schema, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondBytes(msg, data)
-}
-
-// handleListCategoryTree returns category tree.
-// [traces-to: US-INC-02.1.05]
-func (h *Handler) handleListCategoryTree(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	result, err := h.categories.ListTree(context.Background(), schema)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-// handleMoveCategory moves a category to a new parent.
-// [traces-to: US-INC-02.1.04]
-func (h *Handler) handleMoveCategory(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
-	}
-	if err := h.categories.Move(context.Background(), schema, tenantID, id, msg.Data); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// handleDeactivateCategory archives a category.
-// [traces-to: US-INC-02.1.03]
-func (h *Handler) handleDeactivateCategory(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
-	}
-	if err := h.categories.Deactivate(context.Background(), schema, tenantID, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// handleReactivateCategory un-archives a category.
-// [traces-to: US-INC-02.1.06]
-func (h *Handler) handleReactivateCategory(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid category id", 400))
-		return
-	}
-	if err := h.categories.Reactivate(context.Background(), schema, tenantID, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// --- Custom Field Handlers ---
-
-func (h *Handler) handleCreateField(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	result, err := h.fields.CreateField(context.Background(), schema, tenantID, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-func (h *Handler) handleGetField(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid custom field id", 400))
-		return
-	}
-	field, err := h.fields.GetField(context.Background(), schema, id)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, field)
-}
-
-// handleUpdateField handles custom field edit including behavior settings.
-// [traces-to: US-INC-03.1.02]
-// [traces-to: US-INC-03.2.01]
-func (h *Handler) handleUpdateField(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid custom field id", 400))
-		return
-	}
-	result, err := h.fields.UpdateField(context.Background(), schema, tenantID, id, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-// handleDeleteField soft-deletes a custom field.
-// [traces-to: US-INC-03.1.03]
-func (h *Handler) handleDeleteField(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid custom field id", 400))
-		return
-	}
-	if err := h.fields.DeleteField(context.Background(), schema, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// handleListFields returns paginated custom field list.
-// [traces-to: US-INC-03.1.05]
-func (h *Handler) handleListFields(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	data, err := h.fields.ListFields(context.Background(), schema, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondBytes(msg, data)
-}
-
-// handleReorderFields reorders custom fields.
-func (h *Handler) handleReorderFields(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	var body struct {
-		FieldIDs []string `json:"field_ids"`
-	}
-	if err := json.Unmarshal(msg.Data, &body); err != nil {
-		respondError(msg, sdkerrors.New("INVALID_BODY", "invalid reorder body", 400))
-		return
-	}
-	ids := make([]uuid.UUID, len(body.FieldIDs))
-	for i, s := range body.FieldIDs {
-		parsed, err := uuid.Parse(s)
-		if err != nil {
-			respondError(msg, sdkerrors.New("INVALID_ID", "invalid field id in list", 400))
-			return
-		}
-		ids[i] = parsed
-	}
-	if err := h.fields.ReorderFields(context.Background(), schema, ids); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// handleReactivateField restores a soft-deleted custom field.
-// [traces-to: US-INC-03.1.06]
-func (h *Handler) handleReactivateField(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid custom field id", 400))
-		return
-	}
-	if err := h.fields.ReactivateField(context.Background(), schema, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// handleClearFieldSettings resets a field's behavior settings.
-// [traces-to: US-INC-03.2.07]
-func (h *Handler) handleClearFieldSettings(msg *nats.Msg) {
-	tenantID, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid custom field id", 400))
-		return
-	}
-	result, err := h.fields.ClearFieldSettings(context.Background(), schema, tenantID, id, version)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-// handleGetFormFields returns fields configured for a form context.
-// [traces-to: US-INC-03.3.01]
-func (h *Handler) handleGetFormFields(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	var body struct {
-		FormContext string `json:"form_context"`
-	}
-	if err := json.Unmarshal(msg.Data, &body); err != nil {
-		respondError(msg, sdkerrors.New("INVALID_BODY", "invalid form fields body", 400))
-		return
-	}
-	result, err := h.fields.GetFieldsForFormContext(context.Background(), schema, body.FormContext)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-// handleValidateFieldValues validates field values.
-// [traces-to: US-INC-03.3.02]
-func (h *Handler) handleValidateFieldValues(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	result, err := h.fields.ValidateFieldValues(context.Background(), schema, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-// --- Dropdown Option Handlers ---
-
-func (h *Handler) handleCreateOption(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	result, err := h.fields.CreateOption(context.Background(), schema, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-func (h *Handler) handleListOptions(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	var body struct {
-		FieldID string `json:"field_id"`
-	}
-	if err := json.Unmarshal(msg.Data, &body); err != nil {
-		respondError(msg, sdkerrors.New("INVALID_BODY", "invalid list options body", 400))
-		return
-	}
-	fieldID, err := uuid.Parse(body.FieldID)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid field_id", 400))
-		return
-	}
-	data, err := h.fields.ListOptions(context.Background(), schema, fieldID, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondBytes(msg, data)
-}
-
-func (h *Handler) handleUpdateOption(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, err := idFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid dropdown option id", 400))
-		return
-	}
-	result, err := h.fields.UpdateOption(context.Background(), schema, id, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
-}
-
-func (h *Handler) handleDeleteOption(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	id, version, err := idVersionFromBody(msg.Data)
-	if err != nil {
-		respondError(msg, sdkerrors.New("INVALID_ID", "invalid dropdown option id", 400))
-		return
-	}
-	if err := h.fields.DeleteOption(context.Background(), schema, id, version); err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondSuccess(msg)
-}
-
-// --- Category Setting Handlers ---
-
-func (h *Handler) handleGetSetting(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	setting, err := h.settings.Get(context.Background(), schema)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondOK(msg, setting)
-}
-
-func (h *Handler) handleUpdateSetting(msg *nats.Msg) {
-	_, schema, err := extractTenantAndSchema(msg)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	result, err := h.settings.Update(context.Background(), schema, msg.Data)
-	if err != nil {
-		respondError(msg, err)
-		return
-	}
-	respondRaw(msg, result)
+	return response.Reply(msg, setting)
 }

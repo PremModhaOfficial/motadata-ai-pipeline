@@ -1,5 +1,5 @@
-// Package nats implements the NATS JetStream event publisher for incident-sla-service.
-// [traces-to: scaffold]
+// Package nats implements event publishing via NATS JetStream for incident-sla.
+// [traces-to: US-INC-05.2.01]
 package nats
 
 import (
@@ -7,48 +7,45 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/google/uuid"
-	sdknats "github.com/motadata/platform/pkg/sdk/nats"
+	goNats "github.com/nats-io/nats.go"
+
+	natspkg "github.com/motadata/platform/pkg/nats"
+	"github.com/motadata/platform/pkg/tenant"
+	"github.com/motadata/platform/services/incident-sla/internal/domain"
 )
 
-// Publisher implements ports.EventPublisher via JetStream.
-type Publisher struct {
-	client *sdknats.NATSClient
-}
+// Publisher publishes SLA domain events via JetStream.
+type Publisher struct{ js goNats.JetStreamContext }
 
-// NewPublisher creates a new NATS event publisher.
-func NewPublisher(client *sdknats.NATSClient) *Publisher {
-	return &Publisher{client: client}
-}
+// NewPublisher creates a new event publisher.
+func NewPublisher(js goNats.JetStreamContext) *Publisher { return &Publisher{js: js} }
 
-// PublishSLABreached publishes an sla.breached event.
-func (p *Publisher) PublishSLABreached(ctx context.Context, tenantID string, incidentID uuid.UUID, slaType string) error {
-	payload := map[string]string{"incident_id": incidentID.String(), "sla_type": slaType}
-	return p.publish(ctx, tenantID, "sla", "breached", incidentID.String()+"-"+slaType, payload)
-}
-
-// PublishThresholdWarning publishes an sla.threshold-warning event.
-func (p *Publisher) PublishThresholdWarning(ctx context.Context, tenantID string, incidentID uuid.UUID, slaType string, percentElapsed int) error {
-	payload := map[string]any{"incident_id": incidentID.String(), "sla_type": slaType, "percent_elapsed": percentElapsed}
-	return p.publish(ctx, tenantID, "sla", "threshold-warning", incidentID.String()+"-"+slaType, payload)
-}
-
-// PublishEscalationExecuted publishes an escalation.executed event.
-func (p *Publisher) PublishEscalationExecuted(ctx context.Context, tenantID string, incidentID, ruleID uuid.UUID, level int) error {
-	payload := map[string]any{"incident_id": incidentID.String(), "rule_id": ruleID.String(), "level": level}
-	return p.publish(ctx, tenantID, "escalation", "executed", incidentID.String()+"-"+ruleID.String(), payload)
-}
-
-func (p *Publisher) publish(ctx context.Context, tenantID, entity, action, dedup string, payload any) error {
-	subject := sdknats.BuildEventSubject(tenantID, "incident-sla", entity, action)
+func (p *Publisher) publish(ctx context.Context, subject string, payload interface{}) error {
 	data, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal event payload: %w", err)
-	}
-	msgID := fmt.Sprintf("%s-%s", dedup, action)
-	_, err = p.client.PublishEvent(ctx, subject, data, msgID)
-	if err != nil {
-		return fmt.Errorf("publish %s event: %w", action, err)
-	}
-	return nil
+	if err != nil { return fmt.Errorf("marshal event: %w", err) }
+	msg := &goNats.Msg{Subject: subject, Data: data, Header: goNats.Header{}}
+	tid, _ := tenant.FromContext(ctx)
+	msg.Header.Set(natspkg.HeaderTenantID, tid)
+	_, err = p.js.PublishMsg(msg)
+	return err
+}
+
+func (p *Publisher) PublishTimerCreated(ctx context.Context, t *domain.SLATimer) error {
+	return p.publish(ctx, natspkg.Subject(t.TenantID, "incident-sla", "timer", "event", "created"), t)
+}
+func (p *Publisher) PublishTimerPaused(ctx context.Context, t *domain.SLATimer) error {
+	return p.publish(ctx, natspkg.Subject(t.TenantID, "incident-sla", "timer", "event", "paused"), t)
+}
+func (p *Publisher) PublishTimerResumed(ctx context.Context, t *domain.SLATimer) error {
+	return p.publish(ctx, natspkg.Subject(t.TenantID, "incident-sla", "timer", "event", "resumed"), t)
+}
+func (p *Publisher) PublishTimerBreached(ctx context.Context, t *domain.SLATimer) error {
+	return p.publish(ctx, natspkg.Subject(t.TenantID, "incident-sla", "timer", "event", "breached"), t)
+}
+func (p *Publisher) PublishTimerMet(ctx context.Context, t *domain.SLATimer) error {
+	return p.publish(ctx, natspkg.Subject(t.TenantID, "incident-sla", "timer", "event", "met"), t)
+}
+func (p *Publisher) PublishEscalationTriggered(ctx context.Context, ruleID, levelID, incidentID, tenantID string) error {
+	return p.publish(ctx, natspkg.Subject(tenantID, "incident-sla", "escalation", "event", "triggered"),
+		map[string]string{"rule_id": ruleID, "level_id": levelID, "incident_id": incidentID})
 }

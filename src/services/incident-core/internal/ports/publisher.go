@@ -1,5 +1,5 @@
-// Package ports defines the event publisher interface for incident-core-service.
-// [traces-to: scaffold]
+// Package ports defines event publishing interfaces for incident-core.
+// [traces-to: US-INC-01.1.01]
 package ports
 
 import (
@@ -8,16 +8,11 @@ import (
 	"github.com/motadata/platform/services/incident-core/internal/domain"
 )
 
-// EventPublisher defines the interface for publishing domain events via NATS JetStream.
+// EventPublisher publishes domain events via NATS JetStream.
 type EventPublisher interface {
-	// PublishIncidentCreated publishes an incident.created event.
-	PublishIncidentCreated(ctx context.Context, tenantID string, inc *domain.Incident) error
-	// PublishIncidentUpdated publishes an incident.updated event.
-	PublishIncidentUpdated(ctx context.Context, tenantID string, inc *domain.Incident) error
-	// PublishIncidentStatusChanged publishes an incident.status-changed event.
-	PublishIncidentStatusChanged(ctx context.Context, tenantID string, inc *domain.Incident, oldStatus string) error
-	// PublishIncidentAssigned publishes an incident.assigned event.
-	PublishIncidentAssigned(ctx context.Context, tenantID string, inc *domain.Incident) error
-	// PublishIncidentDeleted publishes an incident.deleted event.
-	PublishIncidentDeleted(ctx context.Context, tenantID string, incidentID string) error
+	PublishIncidentCreated(ctx context.Context, incident *domain.Incident) error
+	PublishIncidentUpdated(ctx context.Context, incident *domain.Incident, changes map[string]interface{}) error
+	PublishIncidentStatusChanged(ctx context.Context, incident *domain.Incident, oldStatus, newStatus domain.IncidentStatus) error
+	PublishIncidentAssigned(ctx context.Context, incident *domain.Incident, assigneeID string) error
+	PublishIncidentDeleted(ctx context.Context, incidentID, tenantID string) error
 }
