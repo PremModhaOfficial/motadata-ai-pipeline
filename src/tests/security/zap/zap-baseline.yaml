@@ -1,0 +1,85 @@
+# OWASP ZAP Baseline Scan Configuration for Motadata Platform
+# Targets the API Gateway (the only HTTP-facing service)
+# All inter-service communication is NATS-based and not scannable by ZAP.
+#
+# Usage: zap-baseline.py -t http://localhost:8080 -c zap-baseline.yaml
+
+env:
+  contexts:
+    - name: "motadata-api-gateway"
+      urls:
+        - "http://localhost:8080"
+      includePaths:
+        - "http://localhost:8080/api/v1/.*"
+      excludePaths:
+        - "http://localhost:8080/health"
+        - "http://localhost:8080/ready"
+      authentication:
+        method: "header"
+        parameters:
+          headerName: "Authorization"
+          headerValue: "Bearer ${JWT_TOKEN}"
+      sessionManagement:
+        method: "headers"
+      technology:
+        include:
+          - "Language.Go"
+          - "OS.Linux"
+          - "WS"
+
+  parameters:
+    failOnError: true
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+
+  - type: spider
+    parameters:
+      context: "motadata-api-gateway"
+      maxDuration: 5
+      maxDepth: 3
+      maxChildren: 10
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 10
+
+  - type: activeScan
+    parameters:
+      context: "motadata-api-gateway"
+      maxRuleDurationInMins: 5
+      maxScanDurationInMins: 30
+      policy: "motadata-scan-policy"
+
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/reports"
+      reportFile: "zap-report"
+
+# Scan policy: OWASP Top 10 focused
+# Active scan rules enabled:
+#   40012 - Cross Site Scripting (Reflected)
+#   40014 - Cross Site Scripting (Persistent)
+#   40018 - SQL Injection
+#   40019 - SQL Injection (MySQL)
+#   40020 - SQL Injection (Hypersonic)
+#   40021 - SQL Injection (Oracle)
+#   40022 - SQL Injection (PostgreSQL)
+#   40024 - SQL Injection (SQLite)
+#   90019 - Server Side Code Injection
+#   90020 - Remote OS Command Injection
+#   90023 - XML External Entity Attack
+#   40003 - CRLF Injection
+#   40032 - .htaccess Information Leak
+#   10202 - Absence of Anti-CSRF Tokens
+#   40034 - Server Side Request Forgery
+#
+# Alert thresholds:
+#   HIGH: fail build
+#   MEDIUM: warn
+#   LOW: info only

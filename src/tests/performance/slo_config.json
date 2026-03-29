@@ -1,0 +1,148 @@
+{
+  "version": "1.0",
+  "run_id": "f6199858-d1c6-4fa6-a795-8e09393ab42c",
+  "description": "SLO thresholds for all API Gateway external endpoints. Used by k6 scripts for pass/fail determination.",
+  "categories": {
+    "authentication": {
+      "description": "Sign-in, sign-out, password reset",
+      "endpoints": [
+        "POST /v1/auth/sign-in",
+        "POST /v1/auth/sign-out",
+        "POST /v1/auth/password/reset-request",
+        "POST /v1/auth/password/reset-complete"
+      ],
+      "thresholds": {
+        "p50_ms": 100,
+        "p95_ms": 150,
+        "p99_ms": 200,
+        "error_rate_max": 0.001
+      }
+    },
+    "single_read": {
+      "description": "GET by ID for any entity",
+      "endpoints": [
+        "GET /v1/users/{userId}",
+        "GET /v1/users/me",
+        "GET /v1/roles/{roleId}",
+        "GET /v1/groups/{groupId}",
+        "GET /v1/incidents/{incidentId}",
+        "GET /v1/categories/{categoryId}",
+        "GET /v1/sla-targets/{slaTargetId}"
+      ],
+      "thresholds": {
+        "p50_ms": 50,
+        "p95_ms": 100,
+        "p99_ms": 200,
+        "error_rate_max": 0.001
+      }
+    },
+    "list_search": {
+      "description": "List and search operations (paginated)",
+      "endpoints": [
+        "GET /v1/users",
+        "POST /v1/users/search",
+        "GET /v1/roles",
+        "GET /v1/groups",
+        "GET /v1/incidents",
+        "GET /v1/permissions",
+        "GET /v1/categories",
+        "GET /v1/templates"
+      ],
+      "thresholds": {
+        "p50_ms": 100,
+        "p95_ms": 200,
+        "p99_ms": 500,
+        "error_rate_max": 0.001
+      }
+    },
+    "crud_write": {
+      "description": "Create, update, delete operations",
+      "endpoints": [
+        "POST /v1/users",
+        "PATCH /v1/users/{userId}",
+        "POST /v1/roles",
+        "PATCH /v1/roles/{roleId}",
+        "POST /v1/incidents",
+        "PATCH /v1/incidents/{incidentId}",
+        "DELETE /v1/incidents/{incidentId}"
+      ],
+      "thresholds": {
+        "p50_ms": 50,
+        "p95_ms": 100,
+        "p99_ms": 200,
+        "error_rate_max": 0.001
+      }
+    },
+    "permission_resolve": {
+      "description": "Permission resolution and RBAC evaluation — hot path",
+      "endpoints": [
+        "GET /v1/users/{userId}/permissions",
+        "GET /v1/roles/{roleId}/permissions",
+        "PUT /v1/roles/{roleId}/permissions"
+      ],
+      "thresholds": {
+        "p50_ms": 20,
+        "p95_ms": 35,
+        "p99_ms": 50,
+        "error_rate_max": 0.001
+      }
+    },
+    "bulk_operations": {
+      "description": "Bulk and transactional operations",
+      "endpoints": [
+        "POST /v1/platform/tenants",
+        "PATCH /v1/groups/{groupId}/roles"
+      ],
+      "thresholds": {
+        "p50_ms": 500,
+        "p95_ms": 1000,
+        "p99_ms": 2000,
+        "error_rate_max": 0.005
+      }
+    }
+  },
+  "load_profiles": {
+    "ramp_up": {
+      "start_vus": 0,
+      "target_vus": 50,
+      "ramp_duration_s": 60,
+      "steady_duration_s": 120,
+      "ramp_down_duration_s": 60
+    },
+    "crud_steady": {
+      "start_vus": 0,
+      "target_vus": 100,
+      "ramp_duration_s": 120,
+      "steady_duration_s": 300,
+      "ramp_down_duration_s": 60
+    },
+    "stress": {
+      "steps": [
+        {"vus": 50, "duration_s": 60},
+        {"vus": 200, "duration_s": 60},
+        {"vus": 500, "duration_s": 60},
+        {"vus": 1000, "duration_s": 60}
+      ],
+      "breaking_point_error_rate": 0.05
+    },
+    "spike": {
+      "baseline_vus": 20,
+      "spike_vus": 500,
+      "spike_duration_s": 30,
+      "recovery_target_seconds": 10
+    },
+    "tenant_isolation": {
+      "vus_per_tenant": 50,
+      "tenant_count": 2,
+      "duration_s": 180,
+      "max_p95_variance_pct": 20
+    }
+  },
+  "nats_performance": {
+    "publish_throughput_min_msg_per_sec": 10000,
+    "request_reply_p95_ms": 10,
+    "request_reply_p99_ms": 20,
+    "consumer_lag_max_messages": 1000,
+    "back_pressure_recovery_ms": 5000
+  }
+}
