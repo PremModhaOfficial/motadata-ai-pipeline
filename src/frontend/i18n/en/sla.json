@@ -1,0 +1,33 @@
+{
+  "title": "SLA Configuration",
+  "description": "Configure service level agreements",
+  "business_hours": "Business Hours",
+  "business_hours_desc": "Define working hours for SLA calculations",
+  "sla_targets": "SLA Targets",
+  "sla_targets_desc": "Set response and resolution time targets",
+  "escalation_rules": "Escalation Rules",
+  "escalation_rules_desc": "Configure automatic escalation policies",
+  "days": {
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday",
+    "sunday": "Sunday"
+  },
+  "start_time": "Start Time",
+  "end_time": "End Time",
+  "working_day": "Working Day",
+  "response_time": "Response Time",
+  "resolution_time": "Resolution Time",
+  "hours": "hours",
+  "minutes": "minutes",
+  "escalation_level": "Escalation Level",
+  "escalation_action": "Action",
+  "add_rule": "Add Rule",
+  "saved_successfully": "SLA settings saved successfully",
+  "errors": {
+    "save_failed": "Failed to save SLA settings"
+  }
+}

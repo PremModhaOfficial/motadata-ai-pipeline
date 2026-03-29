@@ -1,72 +1,127 @@
-// Package nats tests.
-// [traces-to: SDK]
+// [traces-to: ALL]
 package nats
 
 import (
 	"testing"
+	"time"
 
-	"github.com/nats-io/nats.go"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	gonats "github.com/nats-io/nats.go"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
-func TestSubject(t *testing.T) {
-	got := Subject("t123", "incident-core", "incident", "request", "create")
-	assert.Equal(t, "tenant.t123.incident-core.incident.request.create", got)
-}
-
-func TestExtractContext_Valid(t *testing.T) {
-	msg := &nats.Msg{
-		Header: nats.Header{},
+func TestDefaultStreamConfig(t *testing.T) {
+	tests := []struct {
+		name       string
+		svcName    string
+		wantStream string
+		wantSubj   string
+	}{
+		{
+			name:       "simple service",
+			svcName:    "identity",
+			wantStream: "IDENTITY",
+			wantSubj:   "tenant.*.identity.*.event.>",
+		},
+		{
+			name:       "hyphenated service",
+			svcName:    "incident-core",
+			wantStream: "INCIDENT_CORE",
+			wantSubj:   "tenant.*.incident-core.*.event.>",
+		},
 	}
-	msg.Header.Set(HeaderTenantID, "tenant-123")
-	msg.Header.Set(HeaderUserID, "user-456")
-	msg.Header.Set(HeaderRequestID, "req-789")
-	msg.Header.Set(HeaderRoles, "admin,user")
-
-	rc, err := ExtractContext(msg)
-	require.NoError(t, err)
-	assert.Equal(t, "tenant-123", rc.TenantID)
-	assert.Equal(t, "user-456", rc.UserID)
-	assert.Equal(t, "req-789", rc.RequestID)
-	assert.Equal(t, []string{"admin", "user"}, rc.Roles)
-}
-
-func TestExtractContext_MissingTenantID(t *testing.T) {
-	msg := &nats.Msg{
-		Header: nats.Header{},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultStreamConfig(tt.svcName)
+			if cfg.Name != tt.wantStream {
+				t.Errorf("Name = %q, want %q", cfg.Name, tt.wantStream)
+			}
+			if len(cfg.Subjects) != 1 || cfg.Subjects[0] != tt.wantSubj {
+				t.Errorf("Subjects = %v, want [%s]", cfg.Subjects, tt.wantSubj)
+			}
+			if cfg.Retention != gonats.WorkQueuePolicy {
+				t.Errorf("Retention = %v, want WorkQueuePolicy", cfg.Retention)
+			}
+			if cfg.MaxAge != 7*24*time.Hour {
+				t.Errorf("MaxAge = %v, want 7d", cfg.MaxAge)
+			}
+		})
 	}
-	_, err := ExtractContext(msg)
-	assert.Error(t, err)
 }
 
-func TestExtractContext_NilMsg(t *testing.T) {
-	_, err := ExtractContext(nil)
-	assert.Error(t, err)
-}
-
-func TestExtractContext_NoHeaders(t *testing.T) {
-	msg := &nats.Msg{}
-	_, err := ExtractContext(msg)
-	assert.Error(t, err)
-}
-
-func TestSetHeaders(t *testing.T) {
-	msg := &nats.Msg{}
-	rc := &RequestContext{
-		TenantID:  "t-1",
-		UserID:    "u-2",
-		RequestID: "r-3",
-		Roles:     []string{"admin"},
+func TestNATSEvent_MsgPackRoundTrip(t *testing.T) {
+	event := NATSEvent{
+		EventID:   "evt-1",
+		EventType: "incident.status_changed",
+		TenantID:  "tid-1",
+		ActorID:   "actor-1",
+		Timestamp: "2026-03-29T10:00:00Z",
+		Payload:   map[string]interface{}{"status": "open"},
 	}
-	SetHeaders(msg, rc)
-	assert.Equal(t, "t-1", msg.Header.Get(HeaderTenantID))
-	assert.Equal(t, "u-2", msg.Header.Get(HeaderUserID))
-	assert.Equal(t, "r-3", msg.Header.Get(HeaderRequestID))
-	assert.Equal(t, "admin", msg.Header.Get(HeaderRoles))
+	data, err := msgpack.Marshal(event)
+	if err != nil {
+		t.Fatalf("Marshal error: %v", err)
+	}
+	var decoded NATSEvent
+	if err := msgpack.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("Unmarshal error: %v", err)
+	}
+	if decoded.EventID != event.EventID {
+		t.Errorf("EventID = %q, want %q", decoded.EventID, event.EventID)
+	}
+	if decoded.EventType != event.EventType {
+		t.Errorf("EventType = %q, want %q", decoded.EventType, event.EventType)
+	}
+	if decoded.TenantID != event.TenantID {
+		t.Errorf("TenantID = %q, want %q", decoded.TenantID, event.TenantID)
+	}
 }
 
-func TestEnsureStream_NilConfig(t *testing.T) {
-	err := EnsureStream(nil, nil)
-	assert.Error(t, err)
+func TestNATSError_MsgPackRoundTrip(t *testing.T) {
+	nErr := NATSError{Code: "NOT_FOUND", Message: "user not found"}
+	data, err := msgpack.Marshal(nErr)
+	if err != nil {
+		t.Fatalf("Marshal error: %v", err)
+	}
+	var decoded NATSError
+	if err := msgpack.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("Unmarshal error: %v", err)
+	}
+	if decoded.Code != nErr.Code || decoded.Message != nErr.Message {
+		t.Errorf("round-trip failed: got %+v, want %+v", decoded, nErr)
+	}
+}
+
+func TestBuildEventSubject(t *testing.T) {
+	got := BuildEventSubject("tid-1", "incident", "status", "changed")
+	want := "tenant.tid-1.incident.status.event.changed"
+	if got != want {
+		t.Errorf("BuildEventSubject() = %q, want %q", got, want)
+	}
+}
+
+func TestBuildRequestSubject(t *testing.T) {
+	got := BuildRequestSubject("tid-1", "identity", "user", "create")
+	want := "tenant.tid-1.identity.user.request.create"
+	if got != want {
+		t.Errorf("BuildRequestSubject() = %q, want %q", got, want)
+	}
+}
+
+func TestWithOptions(t *testing.T) {
+	// Just verify option functions don't panic
+	cfg := &clientConfig{}
+	WithURL("nats://test:4222")(cfg)
+	WithName("test")(cfg)
+	WithMaxReconnects(10)(cfg)
+	WithReconnectWait(5 * time.Second)(cfg)
+
+	if cfg.url != "nats://test:4222" {
+		t.Errorf("url = %q, want %q", cfg.url, "nats://test:4222")
+	}
+	if cfg.name != "test" {
+		t.Errorf("name = %q, want %q", cfg.name, "test")
+	}
+	if cfg.maxReconnects != 10 {
+		t.Errorf("maxReconnects = %d, want 10", cfg.maxReconnects)
+	}
 }

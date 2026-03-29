@@ -1,0 +1,28 @@
+{
+  "title": "Account Settings",
+  "description": "Manage your account preferences",
+  "branding": "Branding",
+  "branding_desc": "Customize your organization's appearance",
+  "locale": "Locale & Regional",
+  "locale_desc": "Configure timezone, date format, and language",
+  "fields": {
+    "account_name": "Account Name",
+    "primary_color": "Primary Color",
+    "logo": "Logo",
+    "timezone": "Timezone",
+    "date_format": "Date Format",
+    "language": "Language"
+  },
+  "upload_logo": "Upload Logo",
+  "remove_logo": "Remove Logo",
+  "logo_requirements": "PNG or JPG, max 2MB",
+  "saved_successfully": "Settings saved successfully",
+  "errors": {
+    "name_required": "Account name is required",
+    "invalid_color": "Invalid color format",
+    "timezone_required": "Timezone is required",
+    "date_format_required": "Date format is required",
+    "language_required": "Language is required",
+    "save_failed": "Failed to save settings"
+  }
+}

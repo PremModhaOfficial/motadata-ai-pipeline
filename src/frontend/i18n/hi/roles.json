@@ -1,0 +1,36 @@
+{
+  "title": "भूमिका प्रबंधन",
+  "description": "भूमिकाओं और अनुमतियों का प्रबंधन करें",
+  "create_role": "भूमिका बनाएँ",
+  "role_details": "भूमिका विवरण",
+  "columns": {
+    "name": "नाम",
+    "description": "विवरण",
+    "user_count": "उपयोगकर्ता",
+    "system": "सिस्टम"
+  },
+  "fields": {
+    "name": "भूमिका का नाम",
+    "description": "विवरण",
+    "permissions": "अनुमतियाँ"
+  },
+  "system_role": "सिस्टम भूमिका",
+  "custom_role": "कस्टम भूमिका",
+  "permissions_section": "अनुमतियाँ",
+  "select_permissions": "इस भूमिका के लिए अनुमतियाँ चुनें",
+  "delete_role": "भूमिका हटाएँ",
+  "delete_confirm": "क्या आप इस भूमिका को हटाना चाहते हैं?",
+  "created_successfully": "भूमिका सफलतापूर्वक बनाई गई",
+  "updated_successfully": "भूमिका सफलतापूर्वक अपडेट की गई",
+  "deleted_successfully": "भूमिका सफलतापूर्वक हटाई गई",
+  "empty": {
+    "title": "कोई भूमिका नहीं मिली",
+    "description": "आरंभ करने के लिए अपनी पहली भूमिका बनाएँ"
+  },
+  "errors": {
+    "name_required": "भूमिका का नाम आवश्यक है",
+    "permissions_required": "कम से कम एक अनुमति आवश्यक है",
+    "load_failed": "भूमिकाएँ लोड करने में विफल",
+    "cannot_delete_system": "सिस्टम भूमिकाएँ हटाई नहीं जा सकतीं"
+  }
+}

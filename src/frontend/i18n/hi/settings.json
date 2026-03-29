@@ -1,0 +1,28 @@
+{
+  "title": "खाता सेटिंग्स",
+  "description": "अपनी खाता प्राथमिकताएँ प्रबंधित करें",
+  "branding": "ब्रांडिंग",
+  "branding_desc": "अपने संगठन की उपस्थिति अनुकूलित करें",
+  "locale": "स्थानीय और क्षेत्रीय",
+  "locale_desc": "समय क्षेत्र, दिनांक प्रारूप और भाषा कॉन्फ़िगर करें",
+  "fields": {
+    "account_name": "खाता नाम",
+    "primary_color": "प्राथमिक रंग",
+    "logo": "लोगो",
+    "timezone": "समय क्षेत्र",
+    "date_format": "दिनांक प्रारूप",
+    "language": "भाषा"
+  },
+  "upload_logo": "लोगो अपलोड करें",
+  "remove_logo": "लोगो हटाएँ",
+  "logo_requirements": "PNG या JPG, अधिकतम 2MB",
+  "saved_successfully": "सेटिंग्स सफलतापूर्वक सहेजी गईं",
+  "errors": {
+    "name_required": "खाता नाम आवश्यक है",
+    "invalid_color": "अमान्य रंग प्रारूप",
+    "timezone_required": "समय क्षेत्र आवश्यक है",
+    "date_format_required": "दिनांक प्रारूप आवश्यक है",
+    "language_required": "भाषा आवश्यक है",
+    "save_failed": "सेटिंग्स सहेजने में विफल"
+  }
+}

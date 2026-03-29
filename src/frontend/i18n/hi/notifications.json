@@ -1,0 +1,23 @@
+{
+  "title": "सूचना सेटिंग्स",
+  "description": "सूचनाएँ प्राप्त करने का तरीका कॉन्फ़िगर करें",
+  "channels": {
+    "email": "ईमेल सूचनाएँ",
+    "in_app": "इन-ऐप सूचनाएँ"
+  },
+  "events": {
+    "incident_created": "घटना बनाई गई",
+    "incident_assigned": "घटना मुझे सौंपी गई",
+    "incident_updated": "घटना अपडेट की गई",
+    "incident_resolved": "घटना समाधान की गई",
+    "incident_comment": "घटना पर नई टिप्पणी",
+    "sla_warning": "एसएलए चेतावनी",
+    "sla_breached": "एसएलए उल्लंघन"
+  },
+  "enabled": "सक्षम",
+  "disabled": "अक्षम",
+  "saved_successfully": "सूचना सेटिंग्स सहेजी गईं",
+  "errors": {
+    "save_failed": "सूचना सेटिंग्स सहेजने में विफल"
+  }
+}

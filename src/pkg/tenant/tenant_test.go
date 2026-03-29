@@ -1,67 +1,149 @@
-// Package tenant tests.
-// [traces-to: SDK]
+// [traces-to: ALL]
 package tenant
 
 import (
 	"context"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/nats-io/nats.go"
 )
 
-func TestSchemaFromTenantID(t *testing.T) {
+func TestWithTenantAndFromContext(t *testing.T) {
+	tc := &TenantContext{TenantID: "tid-1", ActorID: "actor-1", RequestID: "req-1"}
+	ctx := WithTenant(context.Background(), tc)
+	got, ok := FromContext(ctx)
+	if !ok {
+		t.Fatal("FromContext returned false")
+	}
+	if got.TenantID != "tid-1" {
+		t.Errorf("TenantID = %q, want %q", got.TenantID, "tid-1")
+	}
+	if got.ActorID != "actor-1" {
+		t.Errorf("ActorID = %q, want %q", got.ActorID, "actor-1")
+	}
+}
+
+func TestFromContext_Missing(t *testing.T) {
+	_, ok := FromContext(context.Background())
+	if ok {
+		t.Error("expected false for empty context")
+	}
+}
+
+func TestFromNATSMsg(t *testing.T) {
 	tests := []struct {
-		tenantID string
-		want     string
+		name    string
+		msg     *nats.Msg
+		wantErr bool
+		wantTID string
 	}{
-		{"a1b2c3d4-e5f6-7890-abcd-ef1234567890", "t_a1b2c3d4"},
-		{"12345678-1234-1234-1234-123456789012", "t_12345678"},
-		{"short", "t_short"},
+		{
+			name:    "nil message",
+			msg:     nil,
+			wantErr: true,
+		},
+		{
+			name:    "no headers",
+			msg:     &nats.Msg{},
+			wantErr: true,
+		},
+		{
+			name: "missing tenant_id",
+			msg: &nats.Msg{
+				Header: nats.Header{HeaderActorID: []string{"actor-1"}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "valid headers",
+			msg: &nats.Msg{
+				Header: nats.Header{
+					HeaderTenantID:  []string{"tid-1"},
+					HeaderActorID:   []string{"actor-1"},
+					HeaderRequestID: []string{"req-1"},
+				},
+			},
+			wantErr: false,
+			wantTID: "tid-1",
+		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.tenantID, func(t *testing.T) {
-			got := SchemaFromTenantID(tt.tenantID)
-			assert.Equal(t, tt.want, got)
+		t.Run(tt.name, func(t *testing.T) {
+			tc, err := FromNATSMsg(tt.msg)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("FromNATSMsg() error = %v, wantErr %v", err, tt.wantErr)
+				return
+			}
+			if !tt.wantErr && tc.TenantID != tt.wantTID {
+				t.Errorf("TenantID = %q, want %q", tc.TenantID, tt.wantTID)
+			}
 		})
 	}
 }
 
-func TestValidate(t *testing.T) {
-	assert.NoError(t, Validate("a1b2c3d4-e5f6-7890-abcd-ef1234567890"))
-	assert.Error(t, Validate(""))
-	assert.Error(t, Validate("short"))
+func TestInjectHeaders(t *testing.T) {
+	msg := &nats.Msg{}
+	tc := &TenantContext{TenantID: "tid-1", ActorID: "actor-1", RequestID: "req-1", TraceID: "trace-1"}
+	InjectHeaders(msg, tc)
+	if msg.Header.Get(HeaderTenantID) != "tid-1" {
+		t.Errorf("header TenantID = %q, want %q", msg.Header.Get(HeaderTenantID), "tid-1")
+	}
+	if msg.Header.Get(HeaderActorID) != "actor-1" {
+		t.Errorf("header ActorID = %q, want %q", msg.Header.Get(HeaderActorID), "actor-1")
+	}
 }
 
-func TestWithTenantID_FromContext(t *testing.T) {
-	ctx := WithTenantID(context.Background(), "test-tenant-id-1234")
-	tid, err := FromContext(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "test-tenant-id-1234", tid)
+func TestInjectHeaders_NilSafe(t *testing.T) {
+	// Should not panic
+	InjectHeaders(nil, nil)
+	InjectHeaders(&nats.Msg{}, nil)
+	InjectHeaders(nil, &TenantContext{})
 }
 
-func TestFromContext_Missing(t *testing.T) {
-	_, err := FromContext(context.Background())
-	assert.Error(t, err)
+func TestSchemaName(t *testing.T) {
+	tests := []struct {
+		name     string
+		tenantID string
+		wantPfx  string
+	}{
+		{name: "empty returns mgmt", tenantID: "", wantPfx: "_mgmt"},
+		{name: "non-empty starts with t_", tenantID: "abc-123", wantPfx: "t_"},
+		{name: "deterministic", tenantID: "test-tenant", wantPfx: "t_"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := SchemaName(tt.tenantID)
+			if tt.tenantID == "" {
+				if result != "_mgmt" {
+					t.Errorf("SchemaName(%q) = %q, want _mgmt", tt.tenantID, result)
+				}
+				return
+			}
+			if len(result) != 10 { // "t_" + 8 hex chars
+				t.Errorf("SchemaName(%q) = %q, want length 10", tt.tenantID, result)
+			}
+			// Deterministic check
+			if SchemaName(tt.tenantID) != result {
+				t.Error("SchemaName is not deterministic")
+			}
+		})
+	}
 }
 
-func TestWithUserID_UserIDFromContext(t *testing.T) {
-	ctx := WithUserID(context.Background(), "user-123")
-	assert.Equal(t, "user-123", UserIDFromContext(ctx))
-}
-
-func TestWithRequestID_RequestIDFromContext(t *testing.T) {
-	ctx := WithRequestID(context.Background(), "req-456")
-	assert.Equal(t, "req-456", RequestIDFromContext(ctx))
-}
-
-func TestWithRoles_RolesFromContext(t *testing.T) {
-	ctx := WithRoles(context.Background(), []string{"admin", "user"})
-	roles := RolesFromContext(ctx)
-	assert.Equal(t, []string{"admin", "user"}, roles)
-}
-
-func TestRolesFromContext_Empty(t *testing.T) {
-	roles := RolesFromContext(context.Background())
-	assert.Nil(t, roles)
+func TestTenantContext_Validate(t *testing.T) {
+	tests := []struct {
+		name    string
+		tc      *TenantContext
+		wantErr bool
+	}{
+		{name: "valid", tc: &TenantContext{TenantID: "tid-1"}, wantErr: false},
+		{name: "empty tenant", tc: &TenantContext{TenantID: ""}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.tc.Validate(); (err != nil) != tt.wantErr {
+				t.Errorf("Validate() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
 }

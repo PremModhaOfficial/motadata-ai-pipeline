@@ -1,0 +1,83 @@
+{
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "create": "Create",
+    "search": "Search",
+    "filter": "Filter",
+    "clear": "Clear",
+    "confirm": "Confirm",
+    "close": "Close",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "submit": "Submit",
+    "reset": "Reset",
+    "export": "Export",
+    "import": "Import",
+    "refresh": "Refresh",
+    "view": "View",
+    "download": "Download",
+    "upload": "Upload",
+    "apply": "Apply",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "assign": "Assign",
+    "unassign": "Unassign"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "deactivated": "Deactivated",
+    "pending": "Pending",
+    "loading": "Loading...",
+    "saving": "Saving...",
+    "deleting": "Deleting...",
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "errors": {
+    "required": "This field is required",
+    "invalid_email": "Enter a valid email address",
+    "min_length": "Must be at least {{count}} characters",
+    "max_length": "Must be at most {{count}} characters",
+    "generic": "Something went wrong. Please try again.",
+    "network": "Network error. Check your connection.",
+    "unauthorized": "Session expired. Please sign in again.",
+    "forbidden": "You do not have permission to perform this action.",
+    "not_found": "The requested resource was not found.",
+    "validation": "Please fix the form errors and try again.",
+    "passwords_mismatch": "Passwords do not match"
+  },
+  "pagination": {
+    "showing": "Showing",
+    "of": "of",
+    "results": "results",
+    "next": "Next page",
+    "previous": "Previous page",
+    "per_page": "Per page"
+  },
+  "empty_state": {
+    "no_results": "No results found",
+    "no_data": "No data available",
+    "create_first": "Create your first {{item}}"
+  },
+  "confirm_dialog": {
+    "title": "Are you sure?",
+    "cannot_undo": "This action cannot be undone."
+  },
+  "navigation": {
+    "dashboard": "Dashboard",
+    "users": "Users",
+    "roles": "Roles",
+    "incidents": "Incidents",
+    "categories": "Categories",
+    "custom_fields": "Custom Fields",
+    "sla": "SLA",
+    "settings": "Settings",
+    "notifications": "Notifications",
+    "sign_out": "Sign Out"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "title": "Incidents",
+  "description": "Manage and track incidents",
+  "create_incident": "Create Incident",
+  "edit_incident": "Edit Incident",
+  "incident_details": "Incident Details",
+  "search_placeholder": "Search incidents...",
+  "columns": {
+    "title": "Title",
+    "status": "Status",
+    "priority": "Priority",
+    "assignee": "Assignee",
+    "created_at": "Created"
+  },
+  "fields": {
+    "title": "Title",
+    "description": "Description",
+    "priority": "Priority",
+    "status": "Status",
+    "category": "Category",
+    "assignee": "Assignee",
+    "reporter": "Reporter",
+    "group": "Group"
+  },
+  "status": {
+    "open": "Open",
+    "in_progress": "In Progress",
+    "pending": "Pending",
+    "resolved": "Resolved",
+    "closed": "Closed"
+  },
+  "priority": {
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "sla": {
+    "response_due": "Response Due",
+    "resolution_due": "Resolution Due",
+    "breached": "Breached",
+    "on_track": "On Track"
+  },
+  "transition_status": "Change Status",
+  "created_successfully": "Incident created successfully",
+  "updated_successfully": "Incident updated successfully",
+  "empty": {
+    "title": "No incidents found",
+    "description": "Create your first incident to get started"
+  },
+  "errors": {
+    "title_required": "Title is required",
+    "description_required": "Description is required",
+    "body_required": "Message body is required",
+    "worklog_description_required": "Work description is required",
+    "time_positive": "Time must be positive",
+    "task_title_required": "Task title is required",
+    "preset_name_required": "Preset name is required",
+    "load_failed": "Failed to load incidents",
+    "create_failed": "Failed to create incident"
+  }
+}

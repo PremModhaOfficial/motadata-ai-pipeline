@@ -1,0 +1,53 @@
+/* [traces-to: ALL frontend features] */
+/* Global styles with Tailwind mdt- prefix directives */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* CSS Custom Properties — semantic tokens consumed by components */
+:root {
+  --mdt-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mdt-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --mdt-radius: 0.5rem;
+  color-scheme: light dark;
+}
+
+/* Dark mode enabled via .dark class on <html> */
+.dark {
+  color-scheme: dark;
+}
+
+/* Skip navigation link for accessibility (WCAG 2.1 AA) */
+.mdt-skip-link {
+  @apply mdt-sr-only focus:mdt-not-sr-only focus:mdt-absolute focus:mdt-top-2 focus:mdt-left-2 focus:mdt-z-50 focus:mdt-bg-background focus:mdt-px-4 focus:mdt-py-2 focus:mdt-text-sm focus:mdt-font-medium focus:mdt-text-foreground focus:mdt-rounded focus:mdt-shadow;
+}
+
+/* Focus visible ring — consistent across all interactive elements */
+:focus-visible {
+  @apply mdt-outline-2 mdt-outline-offset-2 mdt-outline-ring;
+}
+
+/* Remove default focus ring in favor of focus-visible */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbar styling */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--border));
+  border-radius: 3px;
+}

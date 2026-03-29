@@ -1,111 +1,142 @@
-// Package middleware provides NATS handler middleware for tenant extraction, auth, and observability.
-// [traces-to: SDK]
+// Package middleware provides NATS handler middleware for cross-cutting concerns:
+// logging, tracing, panic recovery, tenant extraction, and authorization.
+// [traces-to: ALL]
 package middleware
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
+	"time"
 
-	"github.com/nats-io/nats.go"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
+	gonats "github.com/nats-io/nats.go"
+	"github.com/vmihailenco/msgpack/v5"
 	"go.opentelemetry.io/otel/trace"
 
-	apperrors "github.com/motadata/platform/pkg/errors"
-	natspkg "github.com/motadata/platform/pkg/nats"
-	"github.com/motadata/platform/pkg/response"
+	"github.com/motadata/platform/pkg/auth"
+	pkgnats "github.com/motadata/platform/pkg/nats"
 	"github.com/motadata/platform/pkg/tenant"
 )
 
-// HandlerFunc is a NATS message handler that receives context and the message.
-type HandlerFunc func(ctx context.Context, msg *nats.Msg) error
-
-// Middleware wraps a HandlerFunc and returns a new one.
-type Middleware func(HandlerFunc) HandlerFunc
-
-// Chain composes middleware around a handler and returns a nats.MsgHandler.
-// Middleware is applied in order: first middleware wraps outermost.
-// Mandatory order: OTel -> Tenant -> Auth
-func Chain(handler HandlerFunc, middlewares ...Middleware) nats.MsgHandler {
-	// Apply middleware in reverse order so the first middleware is outermost.
-	h := handler
-	for i := len(middlewares) - 1; i >= 0; i-- {
-		h = middlewares[i](h)
+// Chain applies middleware to a handler in order (first middleware wraps outermost).
+func Chain(handler pkgnats.HandlerFunc, mw ...pkgnats.MiddlewareFunc) pkgnats.HandlerFunc {
+	for i := len(mw) - 1; i >= 0; i-- {
+		handler = mw[i](handler)
 	}
+	return handler
+}
 
-	return func(msg *nats.Msg) {
-		ctx := context.Background()
-		if err := h(ctx, msg); err != nil {
-			appErr, ok := apperrors.AsAppError(err)
-			if ok {
-				_ = response.ReplyError(msg, appErr)
-			} else {
-				_ = response.ReplyError(msg, apperrors.WrapInternal(err, "internal error"))
+// Logging creates a middleware that logs request details and duration.
+func Logging(logger *slog.Logger) pkgnats.MiddlewareFunc {
+	return func(next pkgnats.HandlerFunc) pkgnats.HandlerFunc {
+		return func(ctx context.Context, msg *gonats.Msg) {
+			start := time.Now()
+			tc, _ := tenant.FromContext(ctx)
+
+			next(ctx, msg)
+
+			duration := time.Since(start)
+			attrs := []any{
+				slog.String("subject", msg.Subject),
+				slog.Duration("duration", duration),
 			}
+			if tc != nil {
+				attrs = append(attrs, slog.String("tenant_id", tc.TenantID))
+				attrs = append(attrs, slog.String("request_id", tc.RequestID))
+			}
+			logger.Info("nats request handled", attrs...)
 		}
 	}
 }
 
-// OTel creates a middleware that extracts/creates trace spans from NATS headers.
-func OTel(serviceName string) Middleware {
-	return func(next HandlerFunc) HandlerFunc {
-		return func(ctx context.Context, msg *nats.Msg) error {
-			tracer := otel.Tracer(serviceName)
-			ctx, span := tracer.Start(ctx, msg.Subject,
-				trace.WithAttributes(
-					attribute.String("nats.subject", msg.Subject),
-				),
-			)
+// Tracing creates a middleware that wraps each handler in an OTel span.
+func Tracing(tracer trace.Tracer) pkgnats.MiddlewareFunc {
+	return func(next pkgnats.HandlerFunc) pkgnats.HandlerFunc {
+		return func(ctx context.Context, msg *gonats.Msg) {
+			ctx, span := tracer.Start(ctx, msg.Subject)
 			defer span.End()
-			return next(ctx, msg)
+			next(ctx, msg)
 		}
 	}
 }
 
-// Tenant creates a middleware that extracts X-Tenant-ID from NATS headers
-// and validates it, then injects it into the context.
-func Tenant() Middleware {
-	return func(next HandlerFunc) HandlerFunc {
-		return func(ctx context.Context, msg *nats.Msg) error {
-			rc, err := natspkg.ExtractContext(msg)
-			if err != nil {
-				return fmt.Errorf("tenant middleware: %w", err)
-			}
-
-			if err := tenant.Validate(rc.TenantID); err != nil {
-				return fmt.Errorf("tenant middleware: %w", err)
-			}
-
-			ctx = tenant.WithTenantID(ctx, rc.TenantID)
-			ctx = tenant.WithUserID(ctx, rc.UserID)
-			ctx = tenant.WithRequestID(ctx, rc.RequestID)
-			ctx = tenant.WithRoles(ctx, rc.Roles)
-
-			slog.InfoContext(ctx, "request received",
-				"tenant_id", rc.TenantID,
-				"user_id", rc.UserID,
-				"subject", msg.Subject,
-			)
-
-			return next(ctx, msg)
-		}
-	}
-}
-
-// Auth creates a middleware that validates the user has access.
-// For now, it extracts roles from context -- OPA check is done at the handler level.
-func Auth() Middleware {
-	return func(next HandlerFunc) HandlerFunc {
-		return func(ctx context.Context, msg *nats.Msg) error {
-			userID := tenant.UserIDFromContext(ctx)
-			if userID == "" {
-				return &apperrors.AppError{
-					Code:    apperrors.ErrUnauthorized.Code,
-					Message: "user_id not found in context",
+// Recovery creates a middleware that recovers from panics and responds with error.
+func Recovery(logger *slog.Logger) pkgnats.MiddlewareFunc {
+	return func(next pkgnats.HandlerFunc) pkgnats.HandlerFunc {
+		return func(ctx context.Context, msg *gonats.Msg) {
+			defer func() {
+				if r := recover(); r != nil {
+					logger.Error("panic recovered in NATS handler",
+						slog.String("subject", msg.Subject),
+						slog.String("panic", fmt.Sprintf("%v", r)),
+						slog.String("stack", string(debug.Stack())),
+					)
+					errResp := pkgnats.NATSError{
+						Code:    "INTERNAL_ERROR",
+						Message: "internal server error",
+					}
+					payload, _ := msgpack.Marshal(errResp)
+					_ = msg.Respond(payload)
 				}
+			}()
+			next(ctx, msg)
+		}
+	}
+}
+
+// TenantExtractor creates a middleware that extracts tenant context from NATS headers.
+func TenantExtractor() pkgnats.MiddlewareFunc {
+	return func(next pkgnats.HandlerFunc) pkgnats.HandlerFunc {
+		return func(ctx context.Context, msg *gonats.Msg) {
+			tc, err := tenant.FromNATSMsg(msg)
+			if err != nil {
+				errResp := pkgnats.NATSError{
+					Code:    "UNAUTHORIZED",
+					Message: err.Error(),
+				}
+				payload, _ := msgpack.Marshal(errResp)
+				_ = msg.Respond(payload)
+				return
 			}
-			return next(ctx, msg)
+			ctx = tenant.WithTenant(ctx, tc)
+			next(ctx, msg)
+		}
+	}
+}
+
+// Authorization creates a middleware that checks OPA policy before the handler.
+func Authorization(opa *auth.OPAClient, action, resource string) pkgnats.MiddlewareFunc {
+	return func(next pkgnats.HandlerFunc) pkgnats.HandlerFunc {
+		return func(ctx context.Context, msg *gonats.Msg) {
+			tc, ok := tenant.FromContext(ctx)
+			if !ok {
+				errResp := pkgnats.NATSError{Code: "UNAUTHORIZED", Message: "tenant context required"}
+				payload, _ := msgpack.Marshal(errResp)
+				_ = msg.Respond(payload)
+				return
+			}
+
+			allowed, err := opa.Authorize(ctx, &auth.AuthzInput{
+				TenantID: tc.TenantID,
+				UserID:   tc.ActorID,
+				Action:   action,
+				Resource: resource,
+			})
+			if err != nil {
+				errResp := pkgnats.NATSError{Code: "INTERNAL_ERROR", Message: "authorization check failed"}
+				payload, _ := msgpack.Marshal(errResp)
+				_ = msg.Respond(payload)
+				return
+			}
+			if !allowed {
+				errResp := pkgnats.NATSError{Code: "FORBIDDEN", Message: "insufficient permissions"}
+				payload, _ := msgpack.Marshal(errResp)
+				_ = msg.Respond(payload)
+				return
+			}
+
+			next(ctx, msg)
 		}
 	}
 }

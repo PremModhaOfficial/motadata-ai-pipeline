@@ -1,5 +1,7 @@
-// Package nats provides a high-level NATS client with JetStream support.
-// [traces-to: SDK]
+// Package nats provides the NATS client SDK for the hybrid RPC/event model.
+// Core NATS nc.Request() for synchronous RPC, JetStream WorkQueue for durable events.
+// nc.Publish() is FORBIDDEN — use Request() for RPC or PublishEvent() for events.
+// [traces-to: ALL]
 package nats
 
 import (
@@ -9,86 +11,108 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nats-io/nats.go"
+	gonats "github.com/nats-io/nats.go"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	tenantPkg "github.com/motadata/platform/pkg/tenant"
+	"github.com/motadata/platform/pkg/tenant"
 )
 
-// Client wraps a NATS connection with JetStream, tracing, and metrics.
+// Client wraps a NATS connection with helpers for the hybrid RPC/event model.
 type Client struct {
-	nc     *nats.Conn
-	js     nats.JetStreamContext
+	nc     *gonats.Conn
+	js     gonats.JetStreamContext
 	logger *slog.Logger
 	tracer trace.Tracer
 	meter  metric.Meter
+	name   string
 }
 
-// ClientOption configures the Client.
-type ClientOption func(*clientConfig)
+// Option is a functional option for NewClient.
+type Option func(*clientConfig)
 
 type clientConfig struct {
-	url    string
-	name   string
-	logger *slog.Logger
-	tracer trace.Tracer
-	meter  metric.Meter
+	url           string
+	name          string
+	logger        *slog.Logger
+	tracer        trace.Tracer
+	meter         metric.Meter
+	maxReconnects int
+	reconnectWait time.Duration
 }
 
 // WithURL sets the NATS server URL.
-func WithURL(url string) ClientOption {
+func WithURL(url string) Option {
 	return func(c *clientConfig) { c.url = url }
 }
 
-// WithName sets the client connection name.
-func WithName(name string) ClientOption {
+// WithName sets the connection name.
+func WithName(name string) Option {
 	return func(c *clientConfig) { c.name = name }
 }
 
-// WithLogger sets the structured logger.
-func WithLogger(logger *slog.Logger) ClientOption {
+// WithLogger sets a structured logger on the client.
+func WithLogger(logger *slog.Logger) Option {
 	return func(c *clientConfig) { c.logger = logger }
 }
 
-// WithTracer sets the OTel tracer.
-func WithTracer(tracer trace.Tracer) ClientOption {
+// WithTracer sets an OTel tracer on the client.
+func WithTracer(tracer trace.Tracer) Option {
 	return func(c *clientConfig) { c.tracer = tracer }
 }
 
-// WithMeter sets the OTel meter.
-func WithMeter(meter metric.Meter) ClientOption {
+// WithMeter sets an OTel meter on the client.
+func WithMeter(meter metric.Meter) Option {
 	return func(c *clientConfig) { c.meter = meter }
 }
 
-// NewClient creates a new NATS client with JetStream support.
-func NewClient(_ context.Context, opts ...ClientOption) (*Client, error) {
+// WithMaxReconnects sets the maximum number of reconnect attempts.
+func WithMaxReconnects(n int) Option {
+	return func(c *clientConfig) { c.maxReconnects = n }
+}
+
+// WithReconnectWait sets the wait time between reconnect attempts.
+func WithReconnectWait(d time.Duration) Option {
+	return func(c *clientConfig) { c.reconnectWait = d }
+}
+
+// NewClient creates and connects a new NATS client.
+func NewClient(_ context.Context, opts ...Option) (*Client, error) {
 	cfg := &clientConfig{
-		url:    "nats://localhost:4222",
-		name:   "motadata-service",
-		logger: slog.Default(),
+		url:           gonats.DefaultURL,
+		maxReconnects: 60,
+		reconnectWait: 2 * time.Second,
+		logger:        slog.Default(),
 	}
-	for _, opt := range opts {
-		opt(cfg)
-	}
-
-	natsOpts := []nats.Option{
-		nats.Name(cfg.name),
-		nats.MaxReconnects(-1),
-		nats.ReconnectWait(2 * time.Second),
-		nats.PingInterval(20 * time.Second),
-		nats.MaxPingsOutstanding(5),
+	for _, o := range opts {
+		o(cfg)
 	}
 
-	nc, err := nats.Connect(cfg.url, natsOpts...)
+	natsOpts := []gonats.Option{
+		gonats.Name(cfg.name),
+		gonats.MaxReconnects(cfg.maxReconnects),
+		gonats.ReconnectWait(cfg.reconnectWait),
+		gonats.DisconnectErrHandler(func(_ *gonats.Conn, err error) {
+			if cfg.logger != nil && err != nil {
+				cfg.logger.Warn("nats disconnected", slog.String("error", err.Error()))
+			}
+		}),
+		gonats.ReconnectHandler(func(_ *gonats.Conn) {
+			if cfg.logger != nil {
+				cfg.logger.Info("nats reconnected")
+			}
+		}),
+	}
+
+	nc, err := gonats.Connect(cfg.url, natsOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("nats connect to %s: %w", cfg.url, err)
+		return nil, fmt.Errorf("nats connect: %w", err)
 	}
 
 	js, err := nc.JetStream()
 	if err != nil {
 		nc.Close()
-		return nil, fmt.Errorf("nats jetstream init: %w", err)
+		return nil, fmt.Errorf("nats jetstream: %w", err)
 	}
 
 	return &Client{
@@ -97,88 +121,71 @@ func NewClient(_ context.Context, opts ...ClientOption) (*Client, error) {
 		logger: cfg.logger,
 		tracer: cfg.tracer,
 		meter:  cfg.meter,
+		name:   cfg.name,
 	}, nil
 }
 
-// Close drains and closes the NATS connection.
+// Request sends a synchronous RPC request via Core NATS nc.Request().
+// It injects tenant context from ctx into NATS headers.
+// Returns the reply message or error on timeout.
+func (c *Client) Request(ctx context.Context, subject string, data []byte, timeout time.Duration) (*gonats.Msg, error) {
+	msg := &gonats.Msg{
+		Subject: subject,
+		Data:    data,
+		Header:  gonats.Header{},
+	}
+
+	// Inject tenant context from ctx into NATS headers
+	if tc, ok := tenant.FromContext(ctx); ok {
+		tenant.InjectHeaders(msg, tc)
+	}
+
+	reply, err := c.nc.RequestMsg(msg, timeout)
+	if err != nil {
+		return nil, fmt.Errorf("nats request %s: %w", subject, err)
+	}
+	return reply, nil
+}
+
+// Close gracefully closes the NATS connection.
 func (c *Client) Close(_ context.Context) error {
+	if c.nc == nil {
+		return nil
+	}
+	return c.nc.Drain()
+}
+
+// Drain gracefully drains the NATS connection (alias for Close).
+func (c *Client) Drain() error {
 	if c.nc != nil {
 		return c.nc.Drain()
 	}
 	return nil
 }
 
+// Status returns nil if the NATS connection is healthy.
+func (c *Client) Status() error {
+	if c.nc == nil || c.nc.Status() != gonats.CONNECTED {
+		return gonats.ErrConnectionClosed
+	}
+	return nil
+}
+
 // Conn returns the underlying NATS connection.
-func (c *Client) Conn() *nats.Conn {
-	return c.nc
-}
+func (c *Client) Conn() *gonats.Conn { return c.nc }
 
-// JetStream returns the JetStream context.
-func (c *Client) JetStream() nats.JetStreamContext {
-	return c.js
-}
+// JS returns the JetStream context.
+func (c *Client) JS() gonats.JetStreamContext { return c.js }
 
-// EnsureStream creates or updates a JetStream stream (idempotent).
-func (c *Client) EnsureStream(cfg *nats.StreamConfig) error {
-	return EnsureStream(c.js, cfg)
-}
-
-// RequestMsg sends a request-reply message via core NATS.
-func (c *Client) RequestMsg(msg *nats.Msg, timeout time.Duration) (*nats.Msg, error) {
-	return c.nc.RequestMsg(msg, timeout)
-}
-
-// Request sends a request-reply via core NATS with tenant context propagation.
-// The context is used to extract tenant/user/request IDs and set them as NATS headers.
-func (c *Client) Request(ctx context.Context, subject string, data []byte, timeout time.Duration) (*nats.Msg, error) {
-	msg := &nats.Msg{
-		Subject: subject,
-		Data:    data,
-		Header:  nats.Header{},
-	}
-
-	// Propagate tenant context as NATS headers.
-	if tc := tenantPkg.TenantFromContext(ctx); tc != nil {
-		msg.Header.Set(HeaderTenantID, tc.TenantID)
-		msg.Header.Set(HeaderUserID, tc.ActorID)
-		msg.Header.Set(HeaderRequestID, tc.RequestID)
-	}
-
-	return c.nc.RequestMsg(msg, timeout)
-}
-
-// QueueSubscribe registers a queue subscriber on core NATS.
-func (c *Client) QueueSubscribe(subject, queue string, handler nats.MsgHandler) (*nats.Subscription, error) {
-	return c.nc.QueueSubscribe(subject, queue, handler)
-}
-
-// JetStreamQueueSubscribe registers a durable queue subscriber on JetStream.
-func (c *Client) JetStreamQueueSubscribe(subject, queue string, handler nats.MsgHandler, opts ...nats.SubOpt) (*nats.Subscription, error) {
-	return c.js.QueueSubscribe(subject, queue, handler, opts...)
-}
-
-// Publish publishes an event via JetStream (NOT core NATS nc.Publish which is forbidden).
-func (c *Client) Publish(subject string, data []byte, headers nats.Header) error {
-	msg := &nats.Msg{
-		Subject: subject,
-		Data:    data,
-		Header:  headers,
-	}
-	_, err := c.js.PublishMsg(msg)
-	return err
-}
-
-// DefaultStreamConfig creates a standard stream config for a service.
-// Stream name is derived from service name (uppercased, hyphens to underscores).
-// Subjects: ["tenant.*.{service}.*.event.>"]
-func DefaultStreamConfig(serviceName string) *nats.StreamConfig {
+// DefaultStreamConfig returns a default WorkQueue JetStream stream configuration
+// for the given service name. Stream name is upper-cased, subjects follow convention.
+func DefaultStreamConfig(serviceName string) *gonats.StreamConfig {
 	streamName := strings.ToUpper(strings.ReplaceAll(serviceName, "-", "_"))
-	return &nats.StreamConfig{
+	return &gonats.StreamConfig{
 		Name:      streamName,
 		Subjects:  []string{fmt.Sprintf("tenant.*.%s.*.event.>", serviceName)},
-		Retention: nats.WorkQueuePolicy,
-		Storage:   nats.FileStorage,
-		Replicas:  1,
+		Retention: gonats.WorkQueuePolicy,
 		MaxAge:    7 * 24 * time.Hour,
+		Replicas:  1,
 	}
 }

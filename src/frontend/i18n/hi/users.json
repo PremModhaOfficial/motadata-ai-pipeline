@@ -1,0 +1,46 @@
+{
+  "title": "उपयोगकर्ता प्रबंधन",
+  "description": "उपयोगकर्ता खातों और पहुँच का प्रबंधन करें",
+  "create_user": "उपयोगकर्ता बनाएँ",
+  "edit_user": "उपयोगकर्ता संपादित करें",
+  "user_details": "उपयोगकर्ता विवरण",
+  "search_placeholder": "उपयोगकर्ता खोजें...",
+  "columns": {
+    "name": "नाम",
+    "email": "ईमेल",
+    "status": "स्थिति",
+    "roles": "भूमिकाएँ",
+    "last_login": "अंतिम लॉगिन"
+  },
+  "fields": {
+    "email": "ईमेल",
+    "password": "पासवर्ड",
+    "first_name": "पहला नाम",
+    "last_name": "अंतिम नाम",
+    "phone": "फ़ोन",
+    "status": "स्थिति",
+    "location": "स्थान",
+    "department": "विभाग"
+  },
+  "status": {
+    "active": "सक्रिय",
+    "inactive": "निष्क्रिय",
+    "locked": "लॉक"
+  },
+  "deactivate": "उपयोगकर्ता निष्क्रिय करें",
+  "deactivate_confirm": "क्या आप इस उपयोगकर्ता को निष्क्रिय करना चाहते हैं?",
+  "created_successfully": "उपयोगकर्ता सफलतापूर्वक बनाया गया",
+  "updated_successfully": "उपयोगकर्ता सफलतापूर्वक अपडेट किया गया",
+  "deactivated_successfully": "उपयोगकर्ता सफलतापूर्वक निष्क्रिय किया गया",
+  "empty": {
+    "title": "कोई उपयोगकर्ता नहीं मिला",
+    "description": "आरंभ करने के लिए अपना पहला उपयोगकर्ता बनाएँ"
+  },
+  "errors": {
+    "first_name_required": "पहला नाम आवश्यक है",
+    "last_name_required": "अंतिम नाम आवश्यक है",
+    "load_failed": "उपयोगकर्ता लोड करने में विफल",
+    "create_failed": "उपयोगकर्ता बनाने में विफल",
+    "update_failed": "उपयोगकर्ता अपडेट करने में विफल"
+  }
+}

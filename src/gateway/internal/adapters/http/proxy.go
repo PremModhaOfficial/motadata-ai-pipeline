@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/nats-io/nats.go"
+	gonats "github.com/nats-io/nats.go"
+	"github.com/vmihailenco/msgpack/v5"
 	natspkg "github.com/motadata/platform/pkg/nats"
 	"github.com/motadata/platform/gateway/internal/adapters/auth"
 	"github.com/motadata/platform/pkg/tenant"
@@ -113,7 +114,7 @@ func (p *Proxy) Handle(route Route) http.HandlerFunc {
 
 		// 7. Process NATS reply and return HTTP response
 		w.Header().Set("X-Correlation-Id", correlationID)
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "application/x-msgpack")
 
 		// Check for error status in reply headers
 		if reply.Header.Get("Nats-Status") == "error" {
@@ -185,10 +186,11 @@ func (p *Proxy) buildSubject(template, tenantID string, r *http.Request) string 
 }
 
 // buildEnvelope wraps the request body with metadata for the receiving service.
+// All NATS payloads MUST use MsgPack — JSON is forbidden for inter-service communication.
 type requestEnvelope struct {
-	Body        json.RawMessage   `json:"body,omitempty"`
-	PathParams  map[string]string `json:"path_params,omitempty"`
-	QueryParams map[string]string `json:"query_params,omitempty"`
+	Body        []byte            `msgpack:"body,omitempty"`
+	PathParams  map[string]string `msgpack:"path_params,omitempty"`
+	QueryParams map[string]string `msgpack:"query_params,omitempty"`
 }
 
 func (p *Proxy) buildEnvelope(r *http.Request, body []byte) []byte {
@@ -219,21 +221,21 @@ func (p *Proxy) buildEnvelope(r *http.Request, body []byte) []byte {
 		env.QueryParams = qp
 	}
 
-	data, _ := json.Marshal(env)
+	data, _ := msgpack.Marshal(env)
 	return data
 }
 
 // handleErrorReply maps NATS error replies to HTTP error responses.
-func (p *Proxy) handleErrorReply(w http.ResponseWriter, reply *nats.Msg) {
-	// Try to parse the error response to extract status code
+func (p *Proxy) handleErrorReply(w http.ResponseWriter, reply *gonats.Msg) {
+	// Try to parse the MsgPack error response to extract status code
 	var errResp struct {
-		Success bool `json:"success"`
+		Success bool `msgpack:"success"`
 		Error   struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+			Code    string `msgpack:"code"`
+			Message string `msgpack:"message"`
+		} `msgpack:"error"`
 	}
-	if err := json.Unmarshal(reply.Data, &errResp); err == nil && errResp.Error.Code != "" {
+	if err := msgpack.Unmarshal(reply.Data, &errResp); err == nil && errResp.Error.Code != "" {
 		status := mapErrorCodeToHTTP(errResp.Error.Code)
 		w.WriteHeader(status)
 		w.Write(reply.Data)

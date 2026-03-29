@@ -1,130 +1,95 @@
-// Package tenant provides tenant resolution and context injection/extraction.
-// [traces-to: SDK]
+// Package tenant provides tenant context propagation through NATS messages
+// and context.Context. Every request carries tenant identity, actor identity,
+// and a correlation ID for distributed tracing.
+// [traces-to: ALL]
 package tenant
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"strings"
 
-	apperrors "github.com/motadata/platform/pkg/errors"
+	"github.com/nats-io/nats.go"
 )
 
 type contextKey string
 
+const tenantContextKey contextKey = "tenant_context"
+
+// TenantContext holds tenant and actor information extracted from NATS headers.
+type TenantContext struct {
+	TenantID  string `msgpack:"tenant_id"`
+	ActorID   string `msgpack:"actor_id"`
+	RequestID string `msgpack:"request_id"`
+	TraceID   string `msgpack:"trace_id"`
+}
+
+// NATS header keys for tenant context propagation.
 const (
-	tenantIDKey contextKey = "tenant_id"
-	userIDKey   contextKey = "user_id"
-	requestIDKey contextKey = "request_id"
-	rolesKey    contextKey = "roles"
+	HeaderTenantID  = "X-Tenant-Id"
+	HeaderActorID   = "X-Actor-Id"
+	HeaderRequestID = "X-Request-Id"
+	HeaderTraceID   = "X-Trace-Id"
 )
 
-// SchemaFromTenantID converts a tenant UUID to a PostgreSQL schema name.
-// Format: t_{first8hex} e.g., "t_a1b2c3d4"
-// ALL services MUST use this -- never derive schema locally.
-func SchemaFromTenantID(tenantID string) string {
-	clean := strings.ReplaceAll(tenantID, "-", "")
-	if len(clean) < 8 {
-		return "t_" + clean
-	}
-	return "t_" + clean[:8]
+// WithTenant injects a TenantContext into the given context.
+func WithTenant(ctx context.Context, tc *TenantContext) context.Context {
+	return context.WithValue(ctx, tenantContextKey, tc)
 }
 
-// Validate checks that a tenant ID is non-empty and well-formed.
-func Validate(tenantID string) error {
-	if tenantID == "" {
-		return &apperrors.AppError{
-			Code:    apperrors.ErrValidation.Code,
-			Message: "tenant_id is required",
-		}
+// FromContext extracts TenantContext from a context. Returns nil, false if not present.
+func FromContext(ctx context.Context) (*TenantContext, bool) {
+	tc, ok := ctx.Value(tenantContextKey).(*TenantContext)
+	return tc, ok
+}
+
+// FromNATSMsg extracts tenant context from NATS message headers.
+func FromNATSMsg(msg *nats.Msg) (*TenantContext, error) {
+	if msg == nil {
+		return nil, fmt.Errorf("tenant: message is nil")
 	}
-	clean := strings.ReplaceAll(tenantID, "-", "")
-	if len(clean) < 8 {
-		return &apperrors.AppError{
-			Code:    apperrors.ErrValidation.Code,
-			Message: fmt.Sprintf("tenant_id '%s' is too short", tenantID),
-		}
+	tc := &TenantContext{}
+	if msg.Header != nil {
+		tc.TenantID = msg.Header.Get(HeaderTenantID)
+		tc.ActorID = msg.Header.Get(HeaderActorID)
+		tc.RequestID = msg.Header.Get(HeaderRequestID)
+		tc.TraceID = msg.Header.Get(HeaderTraceID)
+	}
+	if tc.TenantID == "" {
+		return nil, fmt.Errorf("tenant: %s header is required", HeaderTenantID)
+	}
+	return tc, nil
+}
+
+// InjectHeaders injects tenant context into NATS message headers.
+func InjectHeaders(msg *nats.Msg, tc *TenantContext) {
+	if msg == nil || tc == nil {
+		return
+	}
+	if msg.Header == nil {
+		msg.Header = nats.Header{}
+	}
+	msg.Header.Set(HeaderTenantID, tc.TenantID)
+	msg.Header.Set(HeaderActorID, tc.ActorID)
+	msg.Header.Set(HeaderRequestID, tc.RequestID)
+	msg.Header.Set(HeaderTraceID, tc.TraceID)
+}
+
+// SchemaName derives the PostgreSQL schema name from a tenant ID.
+// Format: t_{first 8 hex chars of SHA-256 hash of tenant ID}.
+func SchemaName(tenantID string) string {
+	if tenantID == "" {
+		return "_mgmt"
+	}
+	h := sha256.Sum256([]byte(tenantID))
+	return fmt.Sprintf("t_%s", hex.EncodeToString(h[:4]))
+}
+
+// Validate checks that the TenantContext has the minimum required fields.
+func (tc *TenantContext) Validate() error {
+	if tc.TenantID == "" {
+		return fmt.Errorf("tenant: tenant_id is required")
 	}
 	return nil
-}
-
-// WithTenantID stores the tenant ID in the context.
-func WithTenantID(ctx context.Context, tenantID string) context.Context {
-	return context.WithValue(ctx, tenantIDKey, tenantID)
-}
-
-// FromContext extracts the tenant ID from the context.
-func FromContext(ctx context.Context) (string, error) {
-	v := ctx.Value(tenantIDKey)
-	if v == nil {
-		return "", &apperrors.AppError{
-			Code:    apperrors.ErrUnauthorized.Code,
-			Message: "tenant_id not found in context",
-		}
-	}
-	tid, ok := v.(string)
-	if !ok || tid == "" {
-		return "", &apperrors.AppError{
-			Code:    apperrors.ErrUnauthorized.Code,
-			Message: "tenant_id is empty or invalid",
-		}
-	}
-	return tid, nil
-}
-
-// WithUserID stores the user ID in the context.
-func WithUserID(ctx context.Context, userID string) context.Context {
-	return context.WithValue(ctx, userIDKey, userID)
-}
-
-// UserIDFromContext extracts the user ID from the context.
-func UserIDFromContext(ctx context.Context) string {
-	v, _ := ctx.Value(userIDKey).(string)
-	return v
-}
-
-// WithRequestID stores the request ID in the context.
-func WithRequestID(ctx context.Context, requestID string) context.Context {
-	return context.WithValue(ctx, requestIDKey, requestID)
-}
-
-// RequestIDFromContext extracts the request ID from the context.
-func RequestIDFromContext(ctx context.Context) string {
-	v, _ := ctx.Value(requestIDKey).(string)
-	return v
-}
-
-// WithRoles stores roles in the context.
-func WithRoles(ctx context.Context, roles []string) context.Context {
-	return context.WithValue(ctx, rolesKey, roles)
-}
-
-// RolesFromContext extracts roles from the context.
-func RolesFromContext(ctx context.Context) []string {
-	v, _ := ctx.Value(rolesKey).([]string)
-	return v
-}
-
-// TenantContext holds tenant-scoped request metadata.
-// Used by the API gateway to propagate identity through NATS headers.
-type TenantContext struct {
-	TenantID  string
-	ActorID   string
-	RequestID string
-}
-
-type tenantContextKey struct{}
-
-// WithTenant stores TenantContext in the context.
-func WithTenant(ctx context.Context, tc *TenantContext) context.Context {
-	ctx = WithTenantID(ctx, tc.TenantID)
-	ctx = WithUserID(ctx, tc.ActorID)
-	ctx = WithRequestID(ctx, tc.RequestID)
-	return context.WithValue(ctx, tenantContextKey{}, tc)
-}
-
-// TenantFromContext extracts TenantContext from the context.
-func TenantFromContext(ctx context.Context) *TenantContext {
-	v, _ := ctx.Value(tenantContextKey{}).(*TenantContext)
-	return v
 }

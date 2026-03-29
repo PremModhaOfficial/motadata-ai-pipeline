@@ -1,0 +1,23 @@
+{
+  "title": "Notification Settings",
+  "description": "Configure how you receive notifications",
+  "channels": {
+    "email": "Email Notifications",
+    "in_app": "In-App Notifications"
+  },
+  "events": {
+    "incident_created": "Incident Created",
+    "incident_assigned": "Incident Assigned to Me",
+    "incident_updated": "Incident Updated",
+    "incident_resolved": "Incident Resolved",
+    "incident_comment": "New Comment on Incident",
+    "sla_warning": "SLA Warning",
+    "sla_breached": "SLA Breached"
+  },
+  "enabled": "Enabled",
+  "disabled": "Disabled",
+  "saved_successfully": "Notification settings saved",
+  "errors": {
+    "save_failed": "Failed to save notification settings"
+  }
+}

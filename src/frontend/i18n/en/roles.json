@@ -1,0 +1,36 @@
+{
+  "title": "Role Management",
+  "description": "Manage roles and permissions",
+  "create_role": "Create Role",
+  "role_details": "Role Details",
+  "columns": {
+    "name": "Name",
+    "description": "Description",
+    "user_count": "Users",
+    "system": "System"
+  },
+  "fields": {
+    "name": "Role Name",
+    "description": "Description",
+    "permissions": "Permissions"
+  },
+  "system_role": "System Role",
+  "custom_role": "Custom Role",
+  "permissions_section": "Permissions",
+  "select_permissions": "Select permissions for this role",
+  "delete_role": "Delete Role",
+  "delete_confirm": "Are you sure you want to delete this role?",
+  "created_successfully": "Role created successfully",
+  "updated_successfully": "Role updated successfully",
+  "deleted_successfully": "Role deleted successfully",
+  "empty": {
+    "title": "No roles found",
+    "description": "Create your first role to get started"
+  },
+  "errors": {
+    "name_required": "Role name is required",
+    "permissions_required": "At least one permission is required",
+    "load_failed": "Failed to load roles",
+    "cannot_delete_system": "System roles cannot be deleted"
+  }
+}

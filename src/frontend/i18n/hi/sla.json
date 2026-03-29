@@ -1,0 +1,33 @@
+{
+  "title": "एसएलए कॉन्फ़िगरेशन",
+  "description": "सेवा स्तर अनुबंध कॉन्फ़िगर करें",
+  "business_hours": "कार्य समय",
+  "business_hours_desc": "एसएलए गणना के लिए कार्य समय निर्धारित करें",
+  "sla_targets": "एसएलए लक्ष्य",
+  "sla_targets_desc": "प्रतिक्रिया और समाधान समय लक्ष्य निर्धारित करें",
+  "escalation_rules": "एस्केलेशन नियम",
+  "escalation_rules_desc": "स्वचालित एस्केलेशन नीतियाँ कॉन्फ़िगर करें",
+  "days": {
+    "monday": "सोमवार",
+    "tuesday": "मंगलवार",
+    "wednesday": "बुधवार",
+    "thursday": "गुरुवार",
+    "friday": "शुक्रवार",
+    "saturday": "शनिवार",
+    "sunday": "रविवार"
+  },
+  "start_time": "आरंभ समय",
+  "end_time": "समाप्ति समय",
+  "working_day": "कार्य दिवस",
+  "response_time": "प्रतिक्रिया समय",
+  "resolution_time": "समाधान समय",
+  "hours": "घंटे",
+  "minutes": "मिनट",
+  "escalation_level": "एस्केलेशन स्तर",
+  "escalation_action": "कार्रवाई",
+  "add_rule": "नियम जोड़ें",
+  "saved_successfully": "एसएलए सेटिंग्स सफलतापूर्वक सहेजी गईं",
+  "errors": {
+    "save_failed": "एसएलए सेटिंग्स सहेजने में विफल"
+  }
+}
