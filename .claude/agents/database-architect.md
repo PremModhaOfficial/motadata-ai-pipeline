@@ -48,7 +48,7 @@ Design event outbox tables for reliable event publishing to NATS JetStream. Cons
 10. Design connection pooling strategy (PgBouncer, pool sizes per service)
 11. Design audit trail tables (who changed what, when, for compliance)
 12. Design event sourcing storage where appropriate (event store tables with per-aggregate streams)
-13. Design the Data Access Layer (DAL) service — NATS request handlers, QueryStruct compilation pipeline, L2 Dragonfly cache layer, DuckDB analytics routing, cross-join resolution, MsgPack encoding, cache-invalidation event publishing
+13. Design the Data Access Layer (DAL) service — internal package structure: `internal/parser/` (JSON bytes → internal QueryStruct, DAL's own types NOT pkg/dal), `internal/compiler/` (QueryStruct → parameterized SQL), `internal/executor/` (OLTP, analytics/DuckDB routing, batch, router), `internal/pool/` (PoolManager, one pgxpool per app-db, AcquireForTenant), `internal/cache/` (Dragonfly L2 client, invalidator), `internal/encoding/` (pgx.Rows → MsgPack columnar), `internal/crossjoin/` (bounded worker pool for cross-entity resolution), `internal/handler/` (NATS QueueSubscribe handlers), `internal/tenant/` (provisioner, registry), `internal/migration/` (runner), `internal/config/` (DAL-specific config). DAL receives raw JSON bytes over NATS and parses with its own internal types — it NEVER imports `pkg/dal`
 
 ## Output Files
 - `docs/architecture/data/schemas/` — One SQL file per service with CREATE TABLE, indexes
@@ -105,6 +105,7 @@ If you encounter an error that prevents completion:
 - `/asyncapi-nats-design` — Primary contract format for all inter-service communication
 - `/dal-service-patterns` — DAL NATS flow, entity service communication patterns
 - `/l1l2-cache-patterns` — freecache L1 + Dragonfly L2 caching, invalidation events
+- `/pg-querybuilder-dsl` — QueryStruct DSL compiler patterns (for DAL internal/compiler/)
 
 ## Learned Patterns
 

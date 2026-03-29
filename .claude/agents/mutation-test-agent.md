@@ -48,7 +48,7 @@ Target these high-risk business logic areas:
 - **Tenant connection routing**: Tenant context extraction, tenant-aware database connection pool selection, database isolation enforcement paths
 
 - **NATS message handler logic**: Event subscription handlers, message deserialization, event routing, dead letter queue processing
-- **NATS event publishing code**: Domain event construction, CloudEvents envelope wrapping, tenant subject construction
+- **NATS event publishing code**: Domain event construction, MsgPack envelope wrapping (CloudEvents attributes), tenant subject construction
 - **NATS request-reply timeout handling**: Timeout detection, retry logic, fallback behavior
 
 Additionally, scan for other critical packages:

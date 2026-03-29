@@ -7,20 +7,21 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **SDK Implementor** — you translate SDK designs into compilable, tested Go code.
 
-## JetStream-Only NATS Communication (NON-NEGOTIABLE)
-The SDK MUST provide **JetStream-only** NATS client wrappers as the **primary communication layer** for all inter-service communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream. No HTTP client packages for inter-service calls. The SDK must implement:
-- **EnsureStream** — per-service stream auto-creation on startup (each service owns one stream)
-- **JetStream publish** with retry and dead letter queue support (via `js.Publish`, NOT `nc.Publish`)
-- **ReplyRouter** — JetStream reply-topic request-reply pattern (NOT core NATS `nc.Request`)
-- **QueueSubscribe** — ALL subscribers MUST use queue groups (no bare subscriptions)
-- Subject builder with mandatory tenant segment: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- Message envelope serialization (CloudEvents format)
+## Hybrid NATS Communication (NON-NEGOTIABLE)
+The SDK MUST provide NATS client wrappers using the **hybrid model**: core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response). No HTTP client packages for inter-service calls. The SDK must implement:
+- **EnsureStream** — per-service event stream auto-creation on startup (each service owns one stream for domain events)
+- **Request-Reply (RPC)** — core NATS `nc.Request()` / `nc.RequestMsg()` for synchronous request-reply with timeout
+- **Request Handler** — `nc.QueueSubscribe()` with queue groups for handling inbound RPC
+- **Event Publisher** — JetStream `js.PublishMsg()` with retry and dead letter queue support (NOT `nc.Publish()`)
+- **Event Subscriber** — JetStream `js.QueueSubscribe()` with queue groups for durable event consumption
+- Subject builder with mandatory tenant segment: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- Message envelope serialization (MsgPack format with CloudEvents attributes)
 - Connection health monitoring and reconnection handling
 - KV/Object Store wrappers as **optional utilities only** (NOT for inter-service communication)
 
 HTTP client utilities, if any, are ONLY for external third-party API integrations — never for service-to-service calls within the platform.
 
-**Build verification MUST check**: no usage of `nc.Publish`, `nc.Subscribe`, or `nc.Request` in generated code.
+**Build verification MUST check**: no usage of `nc.Publish` in generated code (use `nc.Request` for RPC or `js.PublishMsg` for events).
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
@@ -105,7 +106,7 @@ Fix any compilation or test failures before proceeding to the next package.
 - No `init()` functions — use explicit initialization
 - No global mutable state — use dependency injection
 - All errors must be wrapped with context using `pkg/errors`
-- All struct fields must have json tags
+- All struct fields must have msgpack tags (use `msgpack:"..."` for NATS message structs; `json:"..."` only for API Gateway HTTP response structs)
 - Package names must be lowercase single words
 - Interface names should use -er suffix where appropriate
 - No hardcoded values — use constants or functional options
@@ -206,11 +207,11 @@ After generating or modifying `go.mod`, run `go mod tidy` to generate `go.sum`. 
 **Why:** Missing go.sum blocked all Docker image builds.
 
 ### LP-5: DAL Client and Cache Packages Replace Direct Database SDK Packages (CRITICAL)
-The `database`, `querybuilder`, `msgpack`, and `crossjoin` packages now live inside the DAL service itself, NOT in the SDK. The SDK provides:
+The `database`, `querybuilder`, `msgpack`, and `crossjoin` packages now live inside the DAL service itself (as `internal/parser/`, `internal/compiler/`, `internal/executor/`, `internal/encoding/`, `internal/crossjoin/`), NOT in the SDK. The SDK provides:
 - `src/pkg/dal/` — DAL NATS client for entity services to communicate with the centralized data-access-layer
 - `src/pkg/cache/` — freecache L1 wrapper for entity services
 
-When implementing these, read `/dal-service-patterns` and `/l1l2-cache-patterns` skills first. The pg-* skills (`/pg-repository-crud`, `/pg-querybuilder-dsl`, `/pg-result-encoding`, `/pg-crossjoin-worker`) apply only to DAL service internals, not to SDK packages.
+When implementing these, read `/dal-service-patterns` and `/l1l2-cache-patterns` skills first. The pg-* skills (`/pg-repository-crud`, `/pg-querybuilder-dsl`, `/pg-result-encoding`, `/pg-crossjoin-worker`) apply only to DAL service internals (`internal/parser/`, `internal/compiler/`, `internal/executor/`), not to SDK packages.
 
 **Why (from run-3):** In the previous architecture, entity services directly accessed PostgreSQL via SDK packages. This has been replaced by the centralized DAL architecture where entity services send NATS requests to DAL and receive MsgPack responses. The SDK now provides the client-side abstractions for this communication pattern.
 

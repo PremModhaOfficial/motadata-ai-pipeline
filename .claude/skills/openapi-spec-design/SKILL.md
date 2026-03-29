@@ -293,7 +293,7 @@ paths:
             X-RateLimit-Reset:
               $ref: "#/components/headers/X-RateLimit-Reset"
           content:
-            application/json:
+            application/x-msgpack:
               schema:
                 allOf:
                   - $ref: "#/components/schemas/SuccessResponse"
@@ -306,7 +306,7 @@ paths:
         "401":
           description: Unauthorized.
           content:
-            application/json:
+            application/x-msgpack:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
@@ -315,7 +315,7 @@ paths:
             Retry-After:
               $ref: "#/components/headers/Retry-After"
           content:
-            application/json:
+            application/x-msgpack:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
@@ -330,14 +330,14 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          application/x-msgpack:
             schema:
               $ref: "#/components/schemas/CreateOrderRequest"
       responses:
         "201":
           description: Order created.
           content:
-            application/json:
+            application/x-msgpack:
               schema:
                 allOf:
                   - $ref: "#/components/schemas/SuccessResponse"
@@ -348,7 +348,7 @@ paths:
         "400":
           description: Validation error.
           content:
-            application/json:
+            application/x-msgpack:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 ```
@@ -379,10 +379,15 @@ paths:
                   $ref: "#/components/schemas/Order"
 ```
 
-### GOOD: API Gateway Go Handler Returning Standard Envelope
+### GOOD: API Gateway Go Handler Returning Standard Envelope (MsgPack)
+
+**Note:** The API Gateway serializes ALL HTTP responses as MsgPack (`application/x-msgpack`).
+Frontend clients MUST use `@msgpack/msgpack` (or equivalent) to decode responses.
+`encoding/json` is FORBIDDEN for HTTP responses. Use `github.com/vmihailenco/msgpack/v5`.
 
 ```go
 // internal/adapters/http/handler.go (API Gateway only)
+// Response bodies are MsgPack-encoded, Content-Type: application/x-msgpack
 
 func (h *ResourceHandler) List(w http.ResponseWriter, r *http.Request) {
     tenantID := r.Header.Get("X-Tenant-ID")
@@ -410,10 +415,10 @@ func (h *ResourceHandler) List(w http.ResponseWriter, r *http.Request) {
 ### BAD: Go Handler with Inconsistent Response Shape
 
 ```go
-// BAD: Returns raw slice, no envelope, no tenant check (API Gateway)
+// BAD: Returns raw slice, no envelope, no tenant check, uses json.Encode (API Gateway)
 func (h *ResourceHandler) List(w http.ResponseWriter, r *http.Request) {
     items, _ := h.repo.FindAll()
-    json.NewEncoder(w).Encode(items)
+    json.NewEncoder(w).Encode(items) // WRONG: use msgpack.NewEncoder(w).Encode(items)
 }
 
 // BAD: HTTP handler in a domain service for inter-service call

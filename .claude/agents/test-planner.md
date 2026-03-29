@@ -63,7 +63,7 @@ The test plan MUST include the following NATS-specific test areas for every serv
 - Dead letter queue handling (failed message processing, poison pill detection)
 - Event ordering guarantees (JetStream sequence verification)
 - NATS subject ACL testing (tenant-scoped subject isolation)
-- Message envelope compliance (CloudEvents format verification)
+- Message envelope compliance (MsgPack format with CloudEvents attributes verification)
 - No HTTP-based inter-service test entries — HTTP tests apply ONLY to the API Gateway's external endpoints
 
 ### 2. Entry/Exit Criteria

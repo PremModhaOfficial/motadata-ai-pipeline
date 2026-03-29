@@ -44,14 +44,14 @@ When instructed to **fix failing tests for a story**, you:
 
 The implementation MUST pass all tests written by test-spec-generator for the assigned story.
 
-## JetStream-Only NATS Communication (NON-NEGOTIABLE)
-Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS **JetStream only** — core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN**:
-- **Per-service stream creation**: Every service MUST call `EnsureStream` on startup to create its owned JetStream stream
-- All inbound inter-service handlers use **JetStream QueueSubscribe** with queue groups (no bare subscriptions)
-- All outbound inter-service calls use **JetStream publish** or **ReplyRouter** (reply-topic pattern) via `pkg/nats` SDK
+## Hybrid NATS Communication (NON-NEGOTIABLE)
+Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS with a **hybrid model** — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response):
+- **Synchronous RPC**: Use core NATS `nc.Request()` / `nc.RequestMsg()` for request-reply. Request handlers register via `nc.QueueSubscribe()` with queue groups. API Gateway uses `nc.RequestMsg()` with timeout
+- **Async domain events**: Use JetStream `js.PublishMsg()` for durable events. Event handlers register via `js.QueueSubscribe()` with queue groups
+- **Per-service event stream creation**: Every service MUST call `EnsureStream` on startup to create its owned JetStream stream for domain events
+- Subject naming: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}` — request subjects use core NATS, event subjects go through JetStream
 - The ONLY HTTP handler code permitted is for the **API Gateway service** (external client-facing endpoints)
 - Every service MUST publish domain events on state changes via JetStream
-- Subject naming: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - AsyncAPI 2.6 is the contract format for all inter-service interfaces
 - No gRPC imports anywhere — `google.golang.org/grpc` and `google.golang.org/protobuf` are prohibited
 - KV/Object Store from `pkg/nats` SDK may be used as **optional utilities** (NOT for inter-service communication)
@@ -97,7 +97,7 @@ For EACH microservice identified in the service map, generate:
 - OpenTelemetry tracer and logger initialization via SDK
 
 ### 2. Domain Layer — `src/services/<service-name>/internal/domain/`
-- `models.go` — Domain entity structs with json/db tags, TenantID field, constructor functions
+- `models.go` — Domain entity structs with msgpack/db tags (json tags only on API Gateway HTTP response structs), TenantID field, constructor functions
 - `events.go` — Domain event structs for NATS publishing
 - `errors.go` — Domain-specific error types using `pkg/errors`
 
@@ -116,6 +116,7 @@ For EACH microservice identified in the service map, generate:
 ### 5. DAL Client Adapter — `src/services/<service-name>/internal/adapters/dal/`
 - Entity services NEVER import pgx/pgxpool or execute SQL directly
 - Use `pkg/dal.Client` to send NATS requests to the centralized data-access-layer
+- **CRITICAL**: Entity services use `pkg/dal` client SDK types (QueryStruct, BatchOp, etc.), NOT DAL internal types. The DAL service has its own `internal/parser/` types — these are never imported by entity services
 - **GET-by-ID**: Check L1 freecache first, then call `dalClient.Get()` on miss
 - **List() methods**: Build `QueryStruct` JSON, send via `dalClient.List()`, receive MsgPack bytes
 - **Analytics() methods**: Build `QueryStruct` with `group_by`, send via `dalClient.Analytics()`
@@ -126,12 +127,12 @@ For EACH microservice identified in the service map, generate:
 - All responses are MsgPack columnar bytes — pass through to API gateway
 
 ### 6. NATS Adapter — `src/services/<service-name>/internal/adapters/nats/`
-- **EnsureStream** call on startup to create this service's owned JetStream stream
-- Publisher implementation using `pkg/nats` SDK (JetStream publish only — no `nc.Publish`)
-- **QueueSubscribe** implementation with queue groups for all message handlers (no bare subscriptions)
-- **ReplyRouter** usage for request-reply patterns (not core NATS `nc.Request`)
-- Tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- CloudEvents envelope for all published events
+- **EnsureStream** call on startup to create this service's owned JetStream event stream
+- **Request handlers**: Register via `nc.QueueSubscribe()` (core NATS) with queue groups for synchronous RPC
+- **Event publishers**: Use `js.PublishMsg()` (JetStream) for domain events — `nc.Publish()` is FORBIDDEN
+- **Event subscribers**: Use `js.QueueSubscribe()` (JetStream) with queue groups for durable async events
+- Tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- MsgPack envelope with CloudEvents attributes for all published events
 
 ### 7. HTTP Adapter — `src/services/<service-name>/internal/adapters/http/`
 - Handler functions for each API endpoint
@@ -296,7 +297,7 @@ Every service config MUST support `AUTH_MODE=dev`:
 **Why:** API Gateway refused to start without Cognito URL, blocking all local development.
 
 ### LP-5: pg-* Skills Are Non-Negotiable — Read Before Generating Any Repository Code (CRITICAL)
-**NOTE: pg-* skills are DAL-internal only.** Entity services do NOT generate PostgreSQL adapters. Use `/dal-service-patterns` and `/l1l2-cache-patterns` for entity service data access. Only the `data-access-layer` service follows pg-* patterns.
+**NOTE: pg-* skills are DAL-internal only.** Entity services do NOT generate PostgreSQL adapters. Use `/dal-service-patterns` and `/l1l2-cache-patterns` for entity service data access. Only the `data-access-layer` service follows pg-* patterns. The pg-* skills apply to DAL service's `internal/parser/`, `internal/compiler/`, `internal/executor/` packages only — not to `pkg/dal` or entity service code.
 
 Before generating ANY PostgreSQL adapter/repository code, you MUST read and follow these skills:
 - `/pg-repository-crud` — AcquireForTenant, scanToMaps, optimistic lock, soft delete
@@ -323,8 +324,8 @@ Before generating ANY PostgreSQL adapter/repository code, you MUST read and foll
 After generating code, verify no unused imports remain. The Go compiler rejects unused imports as errors, not warnings. If you refactor code that removes usage of an import, remove the import statement too.
 
 **Why:** 2 services had unused imports that blocked compilation.
-- `/nats-patterns` — NATS JetStream publish/subscribe, CloudEvents envelope
-- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
+- `/nats-patterns` — NATS JetStream publish/subscribe, MsgPack envelope with CloudEvents attributes
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, MsgPack serialization, QueueSubscribe
 - `/error-handling` — Error wrapping, domain errors, HTTP status mapping
 - `/pg-repository-crud` — AcquireForTenant, shared pool, CRUD with optimistic lock, soft delete, scanToMaps
 - `/pg-querybuilder-dsl` — QueryStruct DSL compiler, EnforcePagination, OLTP vs analytics routing

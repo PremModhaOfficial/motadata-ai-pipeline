@@ -85,6 +85,8 @@ You are **READ-ONLY** — you NEVER modify:
 
 ### 5. Multi-Tenancy & Data Layer Isolation
 - Tenant-scoped connection via `AcquireForTenant()` — no `pool.Query()` or `pool.Exec()` directly
+- **BLOCKER**: DAL service importing `pkg/dal` — DAL must use its own `internal/parser` types for deserializing inbound JSON. `pkg/dal` is the client SDK for entity services only
+- **HIGH**: DAL handler deserializing into `pkg/dal.QueryStruct` instead of `internal/parser.QueryStruct` — DAL owns its own internal types separate from the client SDK
 - **BLOCKER**: `List()` returning typed struct slices `([]*domain.X, int, error)` instead of `([]byte, error)` MsgPack
 - **BLOCKER**: Repository using raw SQL with hardcoded LIMIT/OFFSET instead of `querybuilder.QueryStruct` DSL
 - **BLOCKER**: SQL JOINs across entities — must use `crossjoin.ResolveCrossJoins()` worker pool

@@ -60,7 +60,7 @@ Verify all tests use NATS for inter-service communication. Flag any HTTP-based i
    - Tenant enumeration via timing attacks or error messages
 
 4. **Fuzzing Coverage**: Is fuzzing coverage sufficient for all input surfaces?
-   - JSON request body fields (malformed JSON, oversized payloads, unicode edge cases)
+   - MsgPack request body fields (malformed MsgPack, oversized payloads, unicode edge cases)
    - Query parameters (SQL fragments, script tags, null bytes)
    - HTTP headers (oversized, malformed, injection payloads)
    - Path parameters (path traversal, encoded sequences, special characters)

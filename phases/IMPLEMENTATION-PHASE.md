@@ -406,7 +406,8 @@ These constraints from CLAUDE.md apply to every repository, migration, and query
 |---|---|---|
 | **No FK constraints** | App enforces referential integrity at runtime. No FOREIGN KEY in any DDL or migration | `pg-schema-conventions` |
 | **No SQL JOINs across entities** | Cross-entity data resolved at app layer via bounded worker pool (`ResolveCrossJoins()`) | `pg-crossjoin-worker` |
-| **QueryStruct JSON DSL** | All dynamic queries go through `Compile()` — no raw SQL from service callers | `pg-querybuilder-dsl` |
+| **QueryStruct MsgPack DSL** | All dynamic queries go through `Compile()` — no raw SQL from service callers. QueryStruct payloads are MsgPack-encoded for NATS transport | `pg-querybuilder-dsl` |
+| **MsgPack-only NATS payloads** | `encoding/json` is FORBIDDEN for NATS payloads. All inter-service messages use `msgpack.Marshal`/`msgpack.Unmarshal`. JSON is permitted ONLY for external APIs (OPA, Cognito) and config files | `pg-result-encoding`, `dal-service-patterns` |
 | **Column-oriented MsgPack encoding** | All query results use `EncodeColumnar()` — row-based JSON for result sets is forbidden | `pg-result-encoding` |
 | **pg_duckdb analytics routing** | GROUP BY queries use `SET force_duckdb_execution = true` on acquired connection | `pg-analytics-duckdb` |
 | **Optimistic locking** | Every UPDATE: `WHERE id = $1 AND version = $2`, increment version on success | `pg-table-template` |

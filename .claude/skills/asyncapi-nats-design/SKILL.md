@@ -328,7 +328,7 @@ components:
   messages:
     GetUserByIdRequest:
       name: GetUserByIdRequest
-      contentType: application/json
+      contentType: application/x-msgpack
       headers:
         type: object
         required: [msg.Reply (core NATS auto-set)]
@@ -349,7 +349,7 @@ components:
 
     GetUserByIdResponse:
       name: GetUserByIdResponse
-      contentType: application/json
+      contentType: application/x-msgpack
       headers:
         type: object
         properties:
@@ -402,21 +402,24 @@ components:
 ## CloudEvents Envelope
 
 All domain events use CloudEvents 1.0 format as the message envelope.
+**All CloudEvents are serialized as MsgPack (NOT JSON) for inter-service communication.**
 
 ```go
 // pkg/events/cloudevent.go
 
+import "github.com/vmihailenco/msgpack/v5"
+
 type CloudEvent struct {
-    SpecVersion     string          `json:"specversion"`
-    ID              string          `json:"id"`
-    Source          string          `json:"source"`
-    Type            string          `json:"type"`
-    Subject         string          `json:"subject,omitempty"`
-    Time            time.Time       `json:"time"`
-    DataContentType string          `json:"datacontenttype"`
-    TenantID        string          `json:"tenantid"`
-    TraceID         string          `json:"traceid"`
-    Data            json.RawMessage `json:"data"`
+    SpecVersion     string              `msgpack:"specversion"`
+    ID              string              `msgpack:"id"`
+    Source          string              `msgpack:"source"`
+    Type            string              `msgpack:"type"`
+    Subject         string              `msgpack:"subject,omitempty"`
+    Time            time.Time           `msgpack:"time"`
+    DataContentType string              `msgpack:"datacontenttype"`
+    TenantID        string              `msgpack:"tenantid"`
+    TraceID         string              `msgpack:"traceid"`
+    Data            msgpack.RawMessage  `msgpack:"data"`
 }
 ```
 
@@ -430,7 +433,7 @@ type CloudEvent struct {
 | type | `com.<org>.{domain}.{event}` | `"com.example.orders.created"` |
 | subject | Aggregate ID | `"order-0190a5e4-..."` |
 | time | RFC 3339 timestamp | `"2026-03-09T10:30:00Z"` |
-| datacontenttype | `"application/json"` | |
+| datacontenttype | `"application/x-msgpack"` | |
 | tenantid | Extension: tenant UUID | `"a1b2c3d4-..."` |
 | traceid | Extension: OpenTelemetry trace | `"4bf92f35-..."` |
 | data | Domain event payload | `{"order_id": "..."}` |
@@ -492,7 +495,7 @@ components:
   messages:
     OrderCreated:
       name: OrderCreated
-      contentType: application/json
+      contentType: application/x-msgpack
       headers:
         type: object
         properties:
@@ -504,7 +507,7 @@ components:
 
     OrderStatusChanged:
       name: OrderStatusChanged
-      contentType: application/json
+      contentType: application/x-msgpack
       headers:
         type: object
         properties:
@@ -645,7 +648,7 @@ the `Nats-Msg-Id` header for publish-side deduplication.
 ```go
 // GOOD: Idempotent publish using CloudEvent ID
 func (p *Publisher) Publish(ctx context.Context, event CloudEvent) error {
-    data, err := json.Marshal(event)
+    data, err := msgpack.Marshal(event)
     if err != nil {
         return fmt.Errorf("marshal event: %w", err)
     }

@@ -43,7 +43,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ## Responsibilities
 
 ### 1. DTO Definitions (Go structs)
-For EVERY NATS message contract: message payload DTO with json/validation tags, reply payload DTO (for request-reply), DTO <-> domain mapping functions. For API Gateway endpoints: HTTP request/response DTOs with json/validation tags, pagination types. Include TenantID on every message/request (from JWT/NATS headers, not body). `[traces-to: <service-name>]` annotations.
+For EVERY NATS message contract: message payload DTO with msgpack/validation tags, reply payload DTO (for request-reply), DTO <-> domain mapping functions. For API Gateway endpoints: HTTP request/response DTOs with json/validation tags, pagination types. Include TenantID on every message/request (from JWT/NATS headers, not body). `[traces-to: <service-name>]` annotations.
 
 ### 2. Error Type Hierarchy
 AppError struct with Code, Message, HTTPStatus, Details, Inner. Error catalog per service.
@@ -59,7 +59,7 @@ Each middleware's interface, config, and ordering.
 NATS handler structs for inter-service endpoints (subscription handlers with injected services). HTTP handler structs for API Gateway ONLY (route definitions with middleware). No gRPC handlers.
 
 ### 6. NATS Message Contracts
-Event structs with CloudEvents envelope, serialization, subject patterns, consumer group config.
+Event structs with MsgPack envelope (CloudEvents attributes), serialization, subject patterns, consumer group config.
 
 ## Output Files
 - `docs/detailed-design/interfaces/dtos/<service-name>-dtos.go` — DTO definitions

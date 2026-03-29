@@ -7,10 +7,10 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **Deployment Generator** — you produce all deployment, orchestration, and local development configuration that wires microservices into a running system.
 
-## JetStream-Only NATS Communication (NON-NEGOTIABLE)
-All services communicate ONLY via NATS JetStream. The deployment configuration MUST:
-- Provision NATS cluster infrastructure (JetStream enabled) — **individual streams are auto-created by services on startup** via EnsureStream, so the seed script only needs to ensure JetStream is enabled and optionally create KV buckets
-- Configure NATS connection URLs for every service
+## Hybrid NATS Communication (NON-NEGOTIABLE)
+All services communicate via a hybrid NATS model: Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is FORBIDDEN. The deployment configuration MUST:
+- Provision NATS cluster infrastructure (JetStream enabled) — **individual event streams are auto-created by services on startup** via EnsureStream, so the seed script only needs to ensure JetStream is enabled and optionally create KV buckets
+- Configure NATS connection URLs for every service (used for both Core NATS RPC and JetStream events)
 - NOT expose any inter-service HTTP ports — only the API Gateway exposes HTTP (port 8080)
 - Include NATS health checks in service dependency ordering
 

@@ -98,11 +98,11 @@ EVERY fixture set MUST include at least 2 tenants:
 
 ### 3a. NATS Message Payload Fixtures (NON-NEGOTIABLE)
 Generate test fixtures for NATS message payloads:
-- **Event envelope factory functions**: `NewCloudEvent(eventType, tenantID, payload)` returning a CloudEvents-formatted NATS message
+- **Event envelope factory functions**: `NewMsgPackEvent(eventType, tenantID, payload)` returning a MsgPack-serialized NATS message with CloudEvents attributes
 - **Per-service event fixtures**: Valid and invalid event payloads for each domain event type per service
 - **Embedded NATS server setup helpers**: `NewTestNATSServer(t *testing.T)` returning a configured embedded NATS server with JetStream enabled and test streams/consumers pre-configured
 - **NATS message builder**: `NewNATSMessage(subject, payload, headers)` with tenant-scoped subject construction
-- **Invalid message fixtures**: Malformed JSON, missing required fields, wrong tenant segment, oversized payloads
+- **Invalid message fixtures**: Malformed MsgPack, missing required fields, wrong tenant segment, oversized payloads
 - All NATS fixtures must include at least 2 tenant variants for isolation testing
 
 ### 4. Test Data Cleanup Helpers — `src/tests/fixtures/cleanup/`

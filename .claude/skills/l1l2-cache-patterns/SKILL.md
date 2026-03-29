@@ -233,7 +233,7 @@ func (h *DALHandler) invalidateCache(ctx context.Context, tenantID, table, id st
     h.dragonfly.Del(ctx, cacheKey)
 
     // 2. Publish NATS event for L1 invalidation (async)
-    event, _ := json.Marshal(CacheInvalidationEvent{
+    event, _ := msgpack.Marshal(CacheInvalidationEvent{
         TenantID: tenantID,
         Table:    table,
         ID:       id,
@@ -250,7 +250,7 @@ func (h *DALHandler) invalidateCache(ctx context.Context, tenantID, table, id st
 // Registered on startup in entity service
 func (s *IncidentService) HandleCacheInvalidation(ctx context.Context, msg *nats.Msg) error {
     var event CacheInvalidationEvent
-    if err := json.Unmarshal(msg.Data, &event); err != nil {
+    if err := msgpack.Unmarshal(msg.Data, &event); err != nil {
         return fmt.Errorf("unmarshaling cache event: %w", err)
     }
 

@@ -155,7 +155,7 @@ Cross-service consumers subscribe from another service's stream subjects.
 func (p *Publisher) PublishEntityCreated(ctx context.Context, entity Entity) error {
     subject := fmt.Sprintf("tenant.%s.%s.%s.created", entity.TenantID.String(), entity.ServiceName, entity.Domain)
 
-    data, err := json.Marshal(entity)
+    data, err := msgpack.Marshal(entity)
     if err != nil {
         return fmt.Errorf("marshaling entity event: %w", err)
     }

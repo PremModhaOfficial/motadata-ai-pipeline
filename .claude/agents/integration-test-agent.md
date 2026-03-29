@@ -93,8 +93,8 @@ For each service's PostgreSQL repository adapter:
 - Test foreign key violation → verify appropriate error
 - Test connection failure handling → verify graceful degradation
 
-### 3. NATS JetStream Publisher/Subscriber Tests (JetStream ONLY — no core NATS)
-For each service's NATS adapter. ALL tests MUST use JetStream APIs — core NATS (`nc.Publish`, `nc.Subscribe`, `nc.Request`) is FORBIDDEN:
+### 3. NATS Hybrid Model Tests (core NATS RPC + JetStream events)
+For each service's NATS adapter. Tests cover BOTH core NATS request-reply (RPC) and JetStream event publish/subscribe. `nc.Publish()` is FORBIDDEN — use `nc.Request()` for RPC or `js.PublishMsg()` for events:
 
 **Per-service stream creation**:
 - Test EnsureStream creates the service's stream on startup
@@ -103,18 +103,19 @@ For each service's NATS adapter. ALL tests MUST use JetStream APIs — core NATS
 **JetStream Publish/QueueSubscribe flow**:
 - Publish event via JetStream → QueueSubscribe with queue group → verify event received with correct payload
 - Verify ALL subscribers use queue groups (no bare subscriptions)
-- Verify CloudEvents envelope structure
+- Verify MsgPack envelope structure (CloudEvents attributes)
 - Verify tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
 
-**ReplyRouter Request-Reply**:
-- Send request via ReplyRouter → verify reply received with correct payload via reply topic
+**Core NATS Request-Reply (RPC)**:
+- Send request via `nc.Request()` → verify reply received with correct payload via `msg.Respond()`
 - Test timeout handling → verify graceful timeout error
+- Verify request handlers use `nc.QueueSubscribe()` with queue groups
 
 **Tenant subject filtering**:
 - QueueSubscribe to Tenant A subject → publish Tenant A and Tenant B events → verify only Tenant A received
 
 **Message serialization**:
-- Test JSON serialization/deserialization round-trip
+- Test MsgPack serialization/deserialization round-trip
 - Test with missing fields → verify graceful handling
 - Test with extra fields → verify forward compatibility
 

@@ -3,7 +3,7 @@ name: dal-service-patterns
 description: >
   Data Access Layer (DAL) communication patterns for the platform's centralized
   database service. Entity services NEVER touch PostgreSQL directly — they build
-  QueryStruct JSON, send it via NATS request-reply to DAL, and receive MsgPack
+  QueryStruct MsgPack, send it via NATS request-reply to DAL, and receive MsgPack
   columnar responses. Covers: DAL NATS request-reply flow, QueryStruct building
   in entity services, MsgPack response pass-through, L1 freecache check before
   DAL call, batch transaction requests, DAL internal execution pipeline, and
@@ -14,7 +14,7 @@ description: >
 
 ## When to Activate
 - When entity services need to read or write data (ALL CRUD operations go through DAL)
-- When building QueryStruct JSON for list/analytics queries
+- When building QueryStruct MsgPack for list/analytics queries
 - When implementing L1 cache lookup before DAL call
 - When handling cache-invalidation events from DAL
 - When designing batch transaction requests
@@ -36,16 +36,35 @@ DAL is generic and entity-agnostic — it operates on tables/columns/QueryStruct
 ```
 Entity Service                    DAL Service                     PostgreSQL
 ─────────────                    ───────────                     ──────────
-1. Check L1 freecache  ──miss──▶ 2. Receive NATS request
-                                  3. Check L2 Dragonfly  ──miss──▶ 4. AcquireForTenant
-                                                                    5. Compile QueryStruct → SQL
-                                                                    6. Execute SQL
-                                  7. Populate L2 cache   ◀────────  8. Return rows
-                                  9. Encode MsgPack
-◀──────────────────────────────  10. Reply via NATS
+1. Check L1 freecache  ──miss──▶ 2. Receive NATS request (raw MsgPack bytes)
+                                  3. parser/ → parse MsgPack into internal QueryStruct
+                                  4. Check L2 Dragonfly  ──miss──▶ 5. pool/tenant.go → AcquireForTenant
+                                                                    6. compiler/ → QueryStruct → SQL
+                                                                    7. executor/router.go → OLTP or DuckDB
+                                                                    8. executor/ → Execute SQL
+                                  9. encoding/ → pgx.Rows → MsgPack columnar
+◀──────────────────────────────  10. Reply via NATS (MsgPack bytes)
 11. Populate L1 cache
 12. Return MsgPack to caller
 ```
+
+---
+
+## CRITICAL: MsgPack Input, Not Go Structs
+
+DAL receives **raw MsgPack bytes** from NATS `msg.Data`. It parses them into its own
+**internal types** (`internal/parser/querystruct.go`). DAL NEVER imports `pkg/dal` —
+`pkg/dal` is the **client SDK** for entity services. The two sides of the NATS
+boundary have separate type definitions:
+
+| Side | Package | Types | Purpose |
+|------|---------|-------|---------|
+| Entity services | `pkg/dal` | `QueryStruct`, `BatchOp`, `Result` | Client SDK — builds MsgPack, decodes MsgPack |
+| DAL service | `internal/parser` | `QueryStruct`, `BatchRequest` | Server-side — parses MsgPack, owns validation |
+
+**Why separate types?** DAL is generic and entity-agnostic. Its internal types may
+evolve independently (e.g., adding optimizer hints, query plan caching) without
+changing the client SDK contract. The MsgPack wire format is the contract, not Go types.
 
 ---
 
@@ -106,11 +125,11 @@ type Client interface {
 
 // BatchOp represents one operation in a transactional batch.
 type BatchOp struct {
-    Operation string         `json:"operation"` // "create", "update", "delete"
-    Table     string         `json:"table"`
-    ID        string         `json:"id,omitempty"`
-    Data      map[string]any `json:"data,omitempty"`
-    Version   int            `json:"version,omitempty"`
+    Operation string         `msgpack:"operation"` // "create", "update", "delete"
+    Table     string         `msgpack:"table"`
+    ID        string         `msgpack:"id,omitempty"`
+    Data      map[string]any `msgpack:"data,omitempty"`
+    Version   int            `msgpack:"version,omitempty"`
 }
 ```
 
@@ -118,7 +137,7 @@ type BatchOp struct {
 
 ## Entity Service — Building QueryStruct (NOT Compiling)
 
-Entity services build the QueryStruct JSON and send it to DAL.
+Entity services build the QueryStruct MsgPack and send it to DAL.
 **Entity services do NOT compile QueryStruct to SQL** — DAL does that.
 
 ```go
@@ -139,7 +158,7 @@ func (s *IncidentService) ListIncidents(ctx context.Context, filter IncidentFilt
         },
     }
 
-    // Send to DAL via NATS — DAL compiles, executes, encodes, returns MsgPack
+    // Send to DAL via NATS — DAL parses MsgPack, compiles, executes, encodes, returns MsgPack
     return s.dal.List(ctx, "incidents", qs)
 }
 ```
@@ -238,40 +257,45 @@ func (s *IncidentService) CreateIncidentWithAudit(ctx context.Context, cmd Creat
 
 ## DAL Internal Pipeline (DAL service only)
 
-Inside the DAL service (NOT in entity services):
+Inside the DAL service (NOT in entity services). DAL receives raw MsgPack bytes,
+parses with its own internal types, and processes through the execution pipeline:
 
 ```go
-// DAL handler for list requests
-func (h *DALHandler) HandleList(ctx context.Context, req *nats.Msg) {
-    tenantID := nats.TenantIDFromHeader(req)
-    tenantSchema := fmt.Sprintf("t_%s", tenantID[:8])
+// internal/handler/handler.go — NATS handler receives raw MsgPack bytes
+func (h *Handler) HandleList(msg *nats.Msg) {
+    // 1. Parse raw MsgPack → internal QueryStruct (parser/ package)
+    req, err := h.parser.ParseListRequest(msg.Data)
+    // req.TenantID, req.Table, req.Query are DAL-internal types
 
-    var qs querybuilder.QueryStruct
-    json.Unmarshal(req.Data, &qs)
+    // 2. Validate the parsed QueryStruct (parser/validator.go)
+    if err := h.parser.Validate(req.Query); err != nil { ... }
 
-    // 1. Enforce pagination defaults
-    querybuilder.EnforcePagination(&qs)
+    // 3. Enforce pagination defaults (compiler/ package)
+    compiler.EnforcePagination(req.Query)
 
-    // 2. Compile QueryStruct → parameterized SQL
-    compiled, err := querybuilder.Compile(qs, tenantSchema)
+    // 4. Compile QueryStruct → parameterized SQL (compiler/ package)
+    compiled, err := h.compiler.Compile(req.Query, req.TenantSchema)
 
-    // 3. Route: OLTP vs DuckDB analytics
+    // 5. Route: OLTP vs DuckDB analytics (executor/router.go)
+    var rows pgx.Rows
     if compiled.IsAnalytics {
-        result := h.executeAnalytics(ctx, tenantSchema, compiled)
+        rows, err = h.executor.Analytics(ctx, req.TenantSchema, compiled)
     } else {
-        result := h.executeOLTP(ctx, tenantSchema, compiled)
+        rows, err = h.executor.OLTP(ctx, req.TenantSchema, compiled)
     }
 
-    // 4. Resolve cross-joins if needed (bounded worker pool)
+    // 6. Resolve cross-joins if needed (crossjoin/ package)
+    results, columns := scanToMaps(rows)
     if len(compiled.CrossJoins) > 0 {
-        result = crossjoin.ResolveCrossJoins(ctx, result, compiled.CrossJoins, h.resolver, 4)
+        results, err = h.crossjoin.Resolve(ctx, results, compiled.CrossJoins, 4)
+        columns = crossjoin.AppendCrossJoinColumns(columns, req.Query.Columns, compiled.CrossJoins)
     }
 
-    // 5. Encode as MsgPack columnar
-    msgpackBytes := encoding.EncodeColumnar(result, columns, pagination)
+    // 7. Encode as MsgPack columnar (encoding/ package)
+    msgpackBytes, err := encoding.EncodeColumnar(results, columns, pagination)
 
-    // 6. Reply via NATS
-    req.Respond(msgpackBytes)
+    // 8. Reply via NATS
+    msg.Respond(msgpackBytes)
 }
 ```
 
@@ -280,36 +304,32 @@ func (h *DALHandler) HandleList(ctx context.Context, req *nats.Msg) {
 ## DAL Internal — GET with L2 Cache Check
 
 ```go
-func (h *DALHandler) HandleGet(ctx context.Context, req *nats.Msg) {
-    tenantID := nats.TenantIDFromHeader(req)
-    var getReq GetRequest
-    json.Unmarshal(req.Data, &getReq)
+// internal/handler/handler.go
+func (h *Handler) HandleGet(msg *nats.Msg) {
+    req, _ := h.parser.ParseGetRequest(msg.Data)
+    cacheKey := fmt.Sprintf("%s:%s:%s", req.TenantID, req.Table, req.ID)
 
-    cacheKey := fmt.Sprintf("%s:%s:%s", tenantID, getReq.Table, getReq.ID)
-
-    // Check L2 Dragonfly
-    if cached, err := h.dragonfly.Get(ctx, cacheKey); err == nil {
-        req.Respond(cached) // L2 hit
+    // Check L2 Dragonfly (cache/ package)
+    if cached, err := h.cache.Get(ctx, cacheKey); err == nil {
+        msg.Respond(cached) // L2 hit
         return
     }
 
-    // L2 miss — execute SQL
-    tenantSchema := fmt.Sprintf("t_%s", tenantID[:8])
-    conn, _ := schema.AcquireForTenant(ctx, h.pool, tenantSchema)
+    // L2 miss — acquire tenant connection (pool/ package)
+    conn, _ := h.pool.AcquireForTenant(ctx, req.TenantSchema)
     defer conn.Release()
 
     // Execute parameterized query
     row := conn.QueryRow(ctx, fmt.Sprintf(
-        "SELECT * FROM %s.%s WHERE id = $1 AND is_deleted = false",
-        tenantSchema, getReq.Table), getReq.ID)
+        "SELECT * FROM %s WHERE id = $1 AND is_deleted = false", req.Table), req.ID)
 
-    result := scanSingleRow(row)
-    msgpackBytes := encoding.EncodeSingleRow(result)
+    result, columns := scanSingleRow(row)
+    msgpackBytes := encoding.EncodeSingleRow(result, columns)
 
     // Populate L2 cache (300s TTL)
-    h.dragonfly.Set(ctx, cacheKey, msgpackBytes, 300*time.Second)
+    h.cache.Set(ctx, cacheKey, msgpackBytes, 300*time.Second)
 
-    req.Respond(msgpackBytes)
+    msg.Respond(msgpackBytes)
 }
 ```
 
@@ -318,29 +338,23 @@ func (h *DALHandler) HandleGet(ctx context.Context, req *nats.Msg) {
 ## Cache Invalidation Flow
 
 ```go
-// DAL: After any write operation, invalidate L2 and notify entity services
-func (h *DALHandler) afterWrite(ctx context.Context, tenantID, table, id string) {
+// internal/cache/invalidator.go — DAL publishes after any write
+func (inv *Invalidator) AfterWrite(ctx context.Context, tenantID, table, id string) {
     cacheKey := fmt.Sprintf("%s:%s:%s", tenantID, table, id)
 
     // 1. Invalidate L2 Dragonfly
-    h.dragonfly.Del(ctx, cacheKey)
+    inv.dragonfly.Del(ctx, cacheKey)
 
     // 2. Publish cache-invalidation event via NATS
-    event := CacheInvalidationEvent{
-        TenantID: tenantID,
-        Table:    table,
-        ID:       id,
-    }
-    h.publisher.PublishEvent(ctx,
-        fmt.Sprintf("tenant.%s.dal.cache.event.invalidated", tenantID),
-        event)
+    event := CacheInvalidationEvent{TenantID: tenantID, Table: table, ID: id}
+    inv.publisher.PublishEvent(ctx,
+        fmt.Sprintf("tenant.%s.dal.cache.event.invalidated", tenantID), event)
 }
 
 // Entity service: Subscribe to cache-invalidation events, clear L1
 func (s *IncidentService) HandleCacheInvalidation(ctx context.Context, msg *nats.Msg) error {
     var event CacheInvalidationEvent
-    json.Unmarshal(msg.Data, &event)
-
+    msgpack.Unmarshal(msg.Data, &event)
     cacheKey := fmt.Sprintf("%s:%s:%s", event.TenantID, event.Table, event.ID)
     s.l1Cache.Del([]byte(cacheKey))
     return nil
@@ -355,7 +369,7 @@ The DAL runs as a **standalone service** (`services/data-access-layer/`).
 It is the ONLY service that connects to PostgreSQL and Dragonfly.
 
 ```go
-// services/data-access-layer/cmd/server/main.go
+// services/data-access-layer/cmd/data-access-layer/main.go
 package main
 
 import (
@@ -363,49 +377,44 @@ import (
     "log/slog"
     "os/signal"
     "syscall"
-    "time"
 
-    "github.com/coocood/freecache"
     "github.com/jackc/pgx/v5/pgxpool"
     "github.com/nats-io/nats.go"
     "github.com/redis/go-redis/v9"
-)
 
-const serviceName = "data-access-layer"
+    "github.com/motadata/platform/services/data-access-layer/internal/cache"
+    "github.com/motadata/platform/services/data-access-layer/internal/compiler"
+    "github.com/motadata/platform/services/data-access-layer/internal/crossjoin"
+    "github.com/motadata/platform/services/data-access-layer/internal/executor"
+    "github.com/motadata/platform/services/data-access-layer/internal/handler"
+    "github.com/motadata/platform/services/data-access-layer/internal/parser"
+    "github.com/motadata/platform/services/data-access-layer/internal/pool"
+    "github.com/motadata/platform/services/data-access-layer/internal/config"
+)
 
 func main() {
     ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
     defer stop()
 
-    cfg := loadConfig()
+    cfg := config.Load()
     logger := slog.Default()
 
-    // 1. Connect to PostgreSQL (DAL is the SOLE pgxpool client)
-    pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
-    if err != nil {
-        logger.Error("connecting to PostgreSQL", "error", err)
-        return
-    }
-    defer pool.Close()
+    // 1. Pool manager — one pgxpool.Pool per app-database (NOT per tenant)
+    poolMgr, err := pool.NewManager(ctx, cfg.Databases)
+    if err != nil { logger.Error("pool init", "error", err); return }
+    defer poolMgr.Close()
 
-    // 2. Connect to Dragonfly (L2 cache)
-    dragonfly := redis.NewClient(&redis.Options{
-        Addr:     cfg.DragonflyURL,
-        PoolSize: 50,
-    })
+    // 2. Dragonfly L2 cache
+    dragonfly := redis.NewClient(&redis.Options{Addr: cfg.DragonflyURL, PoolSize: 50})
     defer dragonfly.Close()
 
-    // 3. Connect to NATS
+    // 3. NATS connection
     nc, err := nats.Connect(cfg.NATSURL)
-    if err != nil {
-        logger.Error("connecting to NATS", "error", err)
-        return
-    }
+    if err != nil { logger.Error("nats", "error", err); return }
     defer nc.Close()
-
     js, _ := nc.JetStream()
 
-    // 4. Ensure DAL event stream (for cache-invalidation events)
+    // 4. Ensure DAL event stream
     js.AddStream(&nats.StreamConfig{
         Name:      "DATA_ACCESS_LAYER",
         Subjects:  []string{"tenant.*.dal.*.event.>"},
@@ -413,19 +422,26 @@ func main() {
         Storage:   nats.FileStorage,
     })
 
-    // 5. Wire DAL handlers
-    handler := NewDALHandler(pool, dragonfly, js, logger)
+    // 5. Wire internal components
+    p := parser.New()
+    c := compiler.New()
+    exec := executor.New(poolMgr)
+    cj := crossjoin.NewResolver(poolMgr)
+    l2 := cache.NewDragonfly(dragonfly)
+    inv := cache.NewInvalidator(l2, js)
+
+    h := handler.New(p, c, exec, cj, l2, inv, logger)
 
     // 6. Register NATS request handlers (core NATS QueueSubscribe)
-    nc.QueueSubscribe("tenant.*.dal.*.request.get",       "dal-get",       handler.HandleGet)
-    nc.QueueSubscribe("tenant.*.dal.*.request.list",      "dal-list",      handler.HandleList)
-    nc.QueueSubscribe("tenant.*.dal.*.request.analytics", "dal-analytics", handler.HandleAnalytics)
-    nc.QueueSubscribe("tenant.*.dal.*.request.create",    "dal-create",    handler.HandleCreate)
-    nc.QueueSubscribe("tenant.*.dal.*.request.update",    "dal-update",    handler.HandleUpdate)
-    nc.QueueSubscribe("tenant.*.dal.*.request.delete",    "dal-delete",    handler.HandleDelete)
-    nc.QueueSubscribe("tenant.*.dal.request.batch",       "dal-batch",     handler.HandleBatch)
+    nc.QueueSubscribe("tenant.*.dal.*.request.get",       "dal-get",       h.HandleGet)
+    nc.QueueSubscribe("tenant.*.dal.*.request.list",      "dal-list",      h.HandleList)
+    nc.QueueSubscribe("tenant.*.dal.*.request.analytics", "dal-analytics", h.HandleAnalytics)
+    nc.QueueSubscribe("tenant.*.dal.*.request.create",    "dal-create",    h.HandleCreate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.update",    "dal-update",    h.HandleUpdate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.delete",    "dal-delete",    h.HandleDelete)
+    nc.QueueSubscribe("tenant.*.dal.request.batch",       "dal-batch",     h.HandleBatch)
 
-    logger.Info("DAL service started", "nats", cfg.NATSURL, "db", cfg.DatabaseURL)
+    logger.Info("DAL service started", "nats", cfg.NATSURL)
     <-ctx.Done()
     nc.Drain()
 }
@@ -433,20 +449,76 @@ func main() {
 
 ---
 
-## DAL Service Package Structure
+## DAL Service Package Structure (CANONICAL)
 
 ```
 services/data-access-layer/
-├── cmd/server/main.go              # pgxpool + Dragonfly + NATS wiring
+├── cmd/data-access-layer/
+│   └── main.go                     # Wires: pools, dragonfly, NATS, OTel, graceful shutdown
+│
 ├── internal/
-│   ├── querybuilder/               # QueryStruct types, Compile(), EnforcePagination()
-│   ├── encoding/                   # EncodeColumnar(), DecodeColumnar(), MsgPack
-│   ├── crossjoin/                  # EntityResolver, ResolveCrossJoins() worker pool
-│   ├── schema/                     # AcquireForTenant(), sanitizeSchema()
-│   ├── handler/                    # NATS request handlers (get, list, analytics, create, update, delete, batch)
-│   └── cache/                      # Dragonfly L2 adapter
-├── migrations/                     # ALL entity table migrations (DAL owns all DDL)
-└── config/config.go                # PostgreSQL DSN, Dragonfly URL, NATS URL
+│   ├── config/
+│   │   └── config.go               # DAL-specific config: DB URLs per app-db, Dragonfly addr, pool sizes, TTLs
+│   │
+│   ├── parser/
+│   │   ├── querystruct.go          # MsgPack bytes → internal QueryStruct (DAL's OWN types, NOT pkg/dal)
+│   │   ├── validator.go            # Validates parsed QueryStruct: allowed ops, required fields, injection guard
+│   │   └── parser_test.go
+│   │
+│   ├── compiler/
+│   │   ├── compiler.go             # Internal QueryStruct → parameterized SQL (SELECT/INSERT/UPDATE/DELETE)
+│   │   ├── where.go                # WHERE clause compilation (AND/OR/all operators)
+│   │   ├── pagination.go           # EnforcePagination(), cursor vs offset compilation
+│   │   ├── groupby.go              # GROUP BY + HAVING compilation
+│   │   └── compiler_test.go
+│   │
+│   ├── pool/
+│   │   ├── manager.go              # PoolManager: one pgxpool.Pool per app-database (NOT per tenant)
+│   │   ├── tenant.go               # AcquireForTenant: acquire conn → SET search_path = t_{8hex} → return
+│   │   └── manager_test.go
+│   │
+│   ├── executor/
+│   │   ├── executor.go             # Executor interface: Execute(ctx, compiled) → pgx.Rows
+│   │   ├── oltp.go                 # Standard PG execution for SELECT/INSERT/UPDATE/DELETE
+│   │   ├── analytics.go            # DuckDB execution: SET force_duckdb_execution = true → run query
+│   │   ├── router.go               # Routes: if IsAnalytics → analytics.go, else → oltp.go
+│   │   ├── batch.go                # BEGIN → execute N compiled queries → COMMIT/ROLLBACK
+│   │   └── executor_test.go
+│   │
+│   ├── crossjoin/
+│   │   ├── resolver.go             # Bounded worker pool for cross-entity resolution (no SQL JOINs)
+│   │   ├── columns.go              # AppendCrossJoinColumns helper
+│   │   └── resolver_test.go
+│   │
+│   ├── cache/
+│   │   ├── dragonfly.go            # L2 Dragonfly client: Get before DB, Set after DB
+│   │   ├── invalidator.go          # On write: delete L2 key → publish NATS cache-invalidation event
+│   │   └── cache_test.go
+│   │
+│   ├── encoding/
+│   │   ├── columnar.go             # pgx.Rows → ColumnarResult{columns, types, data} → MsgPack bytes
+│   │   ├── single.go               # Single-row encoding for GET-by-ID responses
+│   │   ├── decoder.go              # MsgPack → ColumnarResult (for internal use)
+│   │   └── encoding_test.go
+│   │
+│   ├── handler/
+│   │   ├── handler.go              # NATS QueueSubscribe handlers: get, list, analytics, create, update, delete, batch
+│   │   ├── middleware.go            # NATS handler middleware: logging, tracing, tenant extraction, metrics
+│   │   └── handler_test.go
+│   │
+│   ├── tenant/
+│   │   ├── provisioner.go          # CREATE SCHEMA t_{8hex}, run migrations, register in _mgmt.tenant_registry
+│   │   ├── registry.go             # Lookup tenant schema name from tenant_id
+│   │   └── provisioner_test.go
+│   │
+│   └── migration/
+│       ├── runner.go               # golang-migrate runner: applies migrations across all tenant schemas
+│       └── runner_test.go
+│
+├── migrations/
+│   └── *.sql                       # Migration files (UP/DOWN pairs)
+│
+└── go.mod                          # Only service that imports pgx/pgxpool and dragonfly client
 ```
 
 **DAL is the ONLY service with pgxpool, Dragonfly client, and SQL execution logic.**
@@ -457,7 +529,7 @@ services/data-access-layer/
 
 ```
 services/<entity-service>/
-├── cmd/server/main.go              # NATS + freecache init (NO pgxpool)
+├── cmd/<service-name>/main.go      # NATS + freecache init (NO pgxpool)
 ├── internal/
 │   ├── domain/model/               # Domain entities
 │   ├── domain/service/             # Pure domain logic
@@ -482,9 +554,11 @@ services/<entity-service>/
 ## Common Mistakes
 
 1. **Importing pgx/pgxpool in entity services** — FORBIDDEN. Only DAL imports pgx.
-2. **Compiling QueryStruct to SQL in entity services** — entity services BUILD QueryStruct JSON, DAL compiles it.
-3. **Bypassing L1 cache for GET-by-ID** — always check freecache first, then call DAL.
-4. **Writing directly to L2 Dragonfly from entity services** — only DAL manages L2. Entity services only manage L1.
-5. **Not subscribing to cache-invalidation events** — L1 becomes stale without invalidation.
-6. **Using batch for cross-service operations** — batch is for multi-entity writes within ONE service's domain tables. Cross-service coordination uses NATS events (saga pattern).
-7. **Returning domain structs from application layer** — return MsgPack `[]byte` from DAL pass-through. Only decode when business logic needs individual fields.
+2. **DAL importing pkg/dal** — FORBIDDEN. DAL has its own internal types. `pkg/dal` is the client SDK for entity services.
+3. **Compiling QueryStruct to SQL in entity services** — entity services BUILD QueryStruct MsgPack, DAL compiles it.
+4. **Bypassing L1 cache for GET-by-ID** — always check freecache first, then call DAL.
+5. **Writing directly to L2 Dragonfly from entity services** — only DAL manages L2. Entity services only manage L1.
+6. **Not subscribing to cache-invalidation events** — L1 becomes stale without invalidation.
+7. **Using batch for cross-service operations** — batch is for multi-entity writes within ONE service's domain tables. Cross-service coordination uses NATS events (saga pattern).
+8. **Returning domain structs from application layer** — return MsgPack `[]byte` from DAL pass-through. Only decode when business logic needs individual fields.
+9. **DAL handler parsing into pkg/dal types** — DAL must use its own internal parser types, keeping the NATS boundary clean.

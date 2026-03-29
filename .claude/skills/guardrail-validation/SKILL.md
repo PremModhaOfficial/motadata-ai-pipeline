@@ -1,7 +1,7 @@
 ---
 name: guardrail-validation
 description: >
-  Defines 27 automated quality checks with PASS/FAIL criteria for the
+  Defines 28 automated quality checks with PASS/FAIL criteria for the
   multi-tenant platform detailed design and implementation phases. Covers Go naming conventions
   (no stuttering, acronym casing), TenantID presence in domain structs,
   context.Context as first parameter, schema-per-tenant isolation
@@ -11,7 +11,8 @@ description: >
   cycle detection between services, no inter-service HTTP imports, no core NATS
   usage (JetStream only), stream-per-service validation, no FK constraints,
   no SQL JOINs across entities, QueryStruct DSL enforcement, MsgPack columnar
-  encoding, optimistic locking, soft delete, and pg_duckdb analytics routing.
+  encoding, MsgPack-only NATS payloads (encoding/json forbidden for NATS),
+  optimistic locking, soft delete, and pg_duckdb analytics routing.
   Includes guardrail report format, script mapping in scripts/guardrails/,
   severity classification (BLOCKER/WARNING), and auto-fix suggestions.
 ---
@@ -204,20 +205,22 @@ grep -rPn 'func \(\w+ \*?\w+\) [A-Z]\w+\([^)]*\)' "$1" \
 
 ### GR-004d: MsgPack Columnar Encoding
 
-**What to look for:** List/Analytics repository methods must return `[]byte` (MsgPack via `EncodeColumnar`), not Go structs or JSON.
+**What to look for:** List/Analytics repository methods must return `[]byte` (MsgPack via `EncodeColumnar`), not Go structs or JSON. All NATS payloads must use MsgPack encoding exclusively.
 
 **PASS criteria:**
 - `encoding.EncodeColumnar()` used in List/Analytics return path
 - Content-Type `application/x-msgpack` set on HTTP/NATS responses
 - No `json.Marshal` on query result sets
+- All NATS message bodies use `msgpack.Marshal`/`msgpack.Unmarshal`
 
 **FAIL criteria:**
 - `json.Marshal` on query result rows
 - List/Analytics returning Go structs instead of `[]byte`
+- `json.Marshal`/`json.Unmarshal` used for NATS message payloads
 
 **Severity:** BLOCKER
 
-**Auto-fix suggestion:** Replace `json.Marshal(rows)` with `encoding.EncodeColumnar(rows, columns, pagination)`.
+**Auto-fix suggestion:** Replace `json.Marshal(rows)` with `encoding.EncodeColumnar(rows, columns, pagination)`. Replace `json.Marshal`/`json.Unmarshal` in NATS adapter code with `msgpack.Marshal`/`msgpack.Unmarshal`.
 
 **Script:** `scripts/guardrails/querybuilder-validation-check.sh`
 
@@ -676,6 +679,7 @@ guardrail_report:
 | GR-010 | `scripts/guardrails/check_cycles.sh` | `bash scripts/guardrails/check_cycles.sh docs/detailed-design/` |
 | GR-012 | `scripts/guardrails/no-core-nats.sh` | `bash scripts/guardrails/no-core-nats.sh src/` |
 | GR-013 | `scripts/guardrails/stream-per-service.sh` | `bash scripts/guardrails/stream-per-service.sh src/services/` |
+| GR-021 | `scripts/guardrails/msgpack-nats-check.sh` | `bash scripts/guardrails/msgpack-nats-check.sh src/` |
 | GR-014 | `scripts/guardrails/frontend/frontend-existence-check.sh` | `bash scripts/guardrails/frontend/frontend-existence-check.sh` |
 | GR-015 | `scripts/guardrails/frontend/api-contract-alignment-check.sh` | `bash scripts/guardrails/frontend/api-contract-alignment-check.sh` |
 | GR-016 | `scripts/guardrails/frontend/frontend-null-safety-check.sh` | `bash scripts/guardrails/frontend/frontend-null-safety-check.sh` |
@@ -788,6 +792,8 @@ Why it is wrong: Only 5 of 13 checks were run. All 13 guardrail checks are manda
 
 8. **Not verifying stream bootstrap per service (GR-013)** -- Every service must call `EnsureStream` at startup. Without this, publishes and subscribes fail silently or target the wrong stream. The stream name must match the UPPER_SNAKE_CASE convention, and subjects must include both domain and reply patterns.
 
+9. **Allowing encoding/json in NATS adapter code (GR-021)** -- MsgPack is the sole wire format for all inter-service NATS communication. `encoding/json` in NATS handlers/publishers silently produces JSON payloads that other services cannot deserialize with `msgpack.Unmarshal`. JSON is only permitted for external APIs (OPA, Cognito) and config files. This is always a BLOCKER because mixed JSON/MsgPack payloads cause silent deserialization failures across services.
+
 ## GR-011: No Inter-Service HTTP Imports (Communication Guardrail)
 
 **What to look for:** Domain service code (not API Gateway) importing `net/http` for inter-service communication, or any HTTP client usage for calling other internal services.
@@ -817,4 +823,93 @@ for svc in $(find "$1" -path "*/services/*" -name "*.go" ! -path "*/api-gateway/
 done
 # Verify no gRPC imports anywhere
 grep -rPn 'google.golang.org/grpc' "$1" --include="*.go" && echo "FAIL: gRPC import detected (use NATS instead)"
+```
+
+---
+
+## GR-021: MsgPack-Only NATS Payloads (Communication Guardrail)
+
+**What to look for:** `encoding/json` usage in NATS adapter code. **MsgPack is the SOLE wire format for ALL inter-service NATS communication.** `encoding/json` is FORBIDDEN for NATS payloads. JSON is permitted ONLY for external API integrations (OPA, Cognito), config file parsing, and the API Gateway's HTTP response serialization.
+
+**PASS criteria:**
+- Zero `encoding/json` imports in `src/services/*/internal/adapters/nats/` directories
+- All NATS handler files use `msgpack.Unmarshal` for request deserialization
+- All NATS publisher files use `msgpack.Marshal` for message serialization
+- `json.Marshal`/`json.Unmarshal` not used anywhere in NATS adapter code
+- `encoding/json` imports in `src/gateway/` for HTTP response serialization are acceptable
+- `encoding/json` imports for OPA/Cognito external API integration are acceptable
+
+**FAIL criteria:**
+- `encoding/json` imported in any file under `src/services/*/internal/adapters/nats/`
+- `json.Marshal` or `json.Unmarshal` called in any NATS handler or publisher
+- `json.NewDecoder` or `json.NewEncoder` used for NATS message processing
+- NATS message `Data` field populated with JSON-encoded bytes
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Replace `encoding/json` import with `github.com/vmihailenco/msgpack/v5`. Replace `json.Marshal(v)` with `msgpack.Marshal(v)`. Replace `json.Unmarshal(data, &v)` with `msgpack.Unmarshal(data, &v)`. Ensure struct tags include `msgpack:"field_name"` alongside existing tags.
+
+**Script:** `scripts/guardrails/msgpack-nats-check.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-021: Verify MsgPack-only NATS payloads — encoding/json is FORBIDDEN in NATS adapter code
+# MsgPack is the sole wire format for all inter-service communication.
+# JSON is permitted ONLY for: external APIs (OPA, Cognito), config files, API Gateway HTTP responses.
+set -euo pipefail
+
+DIR="${1:-src/}"
+FAIL=0
+
+# Check 1: encoding/json in NATS adapter directories (FORBIDDEN)
+while IFS= read -r match; do
+  if [ -n "$match" ]; then
+    echo "FAIL: $match — encoding/json import in NATS adapter (use msgpack instead)"
+    FAIL=1
+  fi
+done < <(grep -rn '"encoding/json"' "$DIR" --include="*.go" 2>/dev/null | \
+  grep -E '/adapters/nats/|/adapters/inbound/nats/|/adapters/outbound/nats/' | \
+  grep -v '_test.go' || true)
+
+# Check 2: json.Marshal/json.Unmarshal in NATS adapter code (FORBIDDEN)
+while IFS= read -r match; do
+  if [ -n "$match" ]; then
+    echo "FAIL: $match — json.Marshal/Unmarshal in NATS adapter (use msgpack.Marshal/Unmarshal)"
+    FAIL=1
+  fi
+done < <(grep -rPn 'json\.(Marshal|Unmarshal|NewDecoder|NewEncoder)' "$DIR" --include="*.go" 2>/dev/null | \
+  grep -E '/adapters/nats/|/adapters/inbound/nats/|/adapters/outbound/nats/' | \
+  grep -v '_test.go' || true)
+
+# Check 3: Verify NATS handlers use msgpack (positive check — WARNING if missing)
+NATS_HANDLER_COUNT=0
+MSGPACK_HANDLER_COUNT=0
+while IFS= read -r handler_file; do
+  if [ -n "$handler_file" ]; then
+    NATS_HANDLER_COUNT=$((NATS_HANDLER_COUNT + 1))
+    if grep -q 'msgpack' "$handler_file" 2>/dev/null; then
+      MSGPACK_HANDLER_COUNT=$((MSGPACK_HANDLER_COUNT + 1))
+    else
+      echo "FAIL: $handler_file — NATS handler does not use msgpack for message serialization"
+      FAIL=1
+    fi
+  fi
+done < <(find "$DIR" -path "*/adapters/nats/*_handler.go" -o -path "*/adapters/inbound/nats/*_handler.go" 2>/dev/null || true)
+
+# Check 4: Verify NATS publishers use msgpack (positive check — WARNING if missing)
+while IFS= read -r publisher_file; do
+  if [ -n "$publisher_file" ]; then
+    if ! grep -q 'msgpack' "$publisher_file" 2>/dev/null; then
+      echo "FAIL: $publisher_file — NATS publisher does not use msgpack for message serialization"
+      FAIL=1
+    fi
+  fi
+done < <(find "$DIR" -path "*/adapters/nats/*_publisher.go" -o -path "*/adapters/outbound/nats/*_publisher.go" 2>/dev/null || true)
+
+if [ "$FAIL" -eq 0 ]; then
+  echo "PASS: All NATS adapter code uses MsgPack exclusively (no encoding/json)"
+  exit 0
+else
+  exit 1
+fi
 ```

@@ -39,75 +39,64 @@ aggregation instead, bypassing DuckDB's columnar engine.
 ## Analytics vs OLTP Routing
 
 ```go
-// At repository call site — route based on compiled.IsAnalytics
-querybuilder.EnforcePagination(&qs)
-compiled, err := querybuilder.Compile(qs, tenantSchema)
+// internal/executor/router.go — route based on compiled.IsAnalytics
+compiler.EnforcePagination(req.Query)
+compiled, err := h.compiler.Compile(req.Query, req.TenantSchema)
 if err != nil {
     return nil, err
 }
 
 if compiled.IsAnalytics {
-    return repo.Analytics(ctx, tenantSchema, qs) // DuckDB path
+    rows, err = h.executor.Analytics(ctx, req.TenantSchema, compiled) // DuckDB path
+} else {
+    rows, err = h.executor.OLTP(ctx, req.TenantSchema, compiled)     // OLTP path
 }
-return repo.List(ctx, tenantSchema, qs)          // OLTP path
 ```
 
 `compiled.IsAnalytics = true` when `len(qs.GroupBy) > 0`.
 
 ---
 
-## Analytics() Repository Method
+## Analytics Executor (`internal/executor/analytics.go`)
 
 ```go
-// internal/db/repository/incident_repo.go
+// internal/executor/analytics.go (inside data-access-layer service)
 
 // Analytics executes aggregation queries via DuckDB (pg_duckdb extension).
-// Caller must ensure QueryStruct.GroupBy is non-empty before calling this.
-func (r *IncidentRepo) Analytics(
+// Called by executor/router.go when compiled.IsAnalytics is true.
+func (e *Executor) Analytics(
     ctx context.Context,
     tenantSchema string,
-    qs querybuilder.QueryStruct,
-) ([]byte, error) {
-    querybuilder.EnforcePagination(&qs)
-
-    compiled, err := querybuilder.Compile(qs, tenantSchema)
-    if err != nil {
-        return nil, fmt.Errorf("compiling analytics query: %w", err)
-    }
+    compiled compiler.CompiledQuery,
+) (pgx.Rows, error) {
     if !compiled.IsAnalytics {
-        return nil, fmt.Errorf("Analytics() called on non-aggregate QueryStruct; use List() instead")
+        return nil, fmt.Errorf("Analytics() called on non-aggregate query; use OLTP() instead")
     }
 
     // Acquire dedicated connection — must NOT reuse a pool connection that
     // may be used by OLTP queries; force_duckdb_execution is session-scoped.
-    conn, err := schema.AcquireForTenant(ctx, r.pool, tenantSchema)
+    conn, err := e.pool.AcquireForTenant(ctx, tenantSchema)
     if err != nil {
         return nil, err
     }
-    defer conn.Release()
+    // NOTE: caller is responsible for conn.Release() after scanning rows
 
     // MANDATORY: enable DuckDB execution for this session
     if _, err := conn.Exec(ctx, "SET force_duckdb_execution = true"); err != nil {
+        conn.Release()
         return nil, fmt.Errorf("enabling force_duckdb_execution: %w", err)
     }
 
     rows, err := conn.Query(ctx, compiled.SQL, compiled.Args...)
     if err != nil {
+        conn.Release()
         return nil, fmt.Errorf("executing analytics query: %w", err)
     }
-    defer rows.Close()
 
-    results, columns, err := scanToMaps(rows)
-    if err != nil {
-        return nil, err
-    }
-
-    pagination := encoding.PaginationMeta{
-        TotalReturned: len(results),
-        HasMore:       false, // analytics always returns full aggregated result
-    }
-
-    return encoding.EncodeColumnar(results, columns, pagination)
+    return rows, nil
+    // Encoding happens in handler after scanToMaps:
+    // results, columns := scanToMaps(rows)
+    // msgpackBytes := encoding.EncodeColumnar(results, columns, pagination)
 }
 ```
 
