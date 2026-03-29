@@ -126,7 +126,7 @@ func TestCreateHandler(t *testing.T) {
     handler := NewCreateHandler( /* inject mocked deps */ )
     body := `{"name":"test-item","quantity":5}`
     req := httptest.NewRequest(http.MethodPost, "/items", strings.NewReader(body))
-    req.Header.Set("Content-Type", "application/json")
+    req.Header.Set("Content-Type", "application/x-msgpack")
     rec := httptest.NewRecorder()
     handler.ServeHTTP(rec, req)
     if rec.Code != http.StatusCreated {
@@ -264,7 +264,7 @@ func BenchmarkSerializeOrder(b *testing.B) {
     b.ResetTimer()
     b.ReportAllocs()
     for range b.N {
-        if _, err := json.Marshal(order); err != nil { b.Fatal(err) }
+        if _, err := msgpack.Marshal(order); err != nil { b.Fatal(err) }
     }
 }
 ```

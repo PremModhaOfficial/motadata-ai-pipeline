@@ -43,7 +43,7 @@ func TestConsumer_GetUserRoles(t *testing.T) {
             b.Header("X-Tenant-ID", matchers.Like("tenant-001"))
         }).
         WillRespondWith(http.StatusOK, func(b *consumer.V4ResponseBuilder) {
-            b.Header("Content-Type", matchers.String("application/json"))
+            b.Header("Content-Type", matchers.String("application/x-msgpack"))
             b.JSONBody(matchers.Map{
                 "success": matchers.Like(true),
                 "data": matchers.Map{

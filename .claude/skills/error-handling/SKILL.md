@@ -132,11 +132,11 @@ func ErrorHandler(logger *zap.Logger, handler func(w http.ResponseWriter, r *htt
             } else {
                 logger.Warn("client error", zap.String("code", appErr.Code))
             }
-            w.Header().Set("Content-Type", "application/json")
+            w.Header().Set("Content-Type", "application/x-msgpack")
             w.WriteHeader(appErr.HTTPStatus)
             resp := ErrorResponse{}
             resp.Error.Code = appErr.Code; resp.Error.Message = appErr.Message
-            _ = json.NewEncoder(w).Encode(resp)
+            _ = msgpack.NewEncoder(w).Encode(resp)
         }
     }
 }

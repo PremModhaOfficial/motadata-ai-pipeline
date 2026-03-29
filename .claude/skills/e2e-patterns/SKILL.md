@@ -79,9 +79,9 @@ func (c *APIClient) Get(t *testing.T, path string) *http.Response {
 
 func (c *APIClient) Post(t *testing.T, path string, body interface{}) *http.Response {
     t.Helper()
-    data, _ := json.Marshal(body)
+    data, _ := msgpack.Marshal(body)
     req, _ := http.NewRequest(http.MethodPost, c.baseURL+path, bytes.NewReader(data))
-    req.Header.Set("Content-Type", "application/json")
+    req.Header.Set("Content-Type", "application/x-msgpack")
     req.Header.Set("Authorization", "Bearer "+c.token)
     req.Header.Set("X-Tenant-ID", c.tenantID)
     resp, err := c.http.Do(req)
@@ -94,7 +94,7 @@ func parseResponse[T any](t *testing.T, resp *http.Response) T {
     defer resp.Body.Close()
     body, _ := io.ReadAll(resp.Body)
     var envelope struct { Success bool `json:"success"`; Data T `json:"data"` }
-    require.NoError(t, json.Unmarshal(body, &envelope))
+    require.NoError(t, msgpack.Unmarshal(body, &envelope))
     return envelope.Data
 }
 ```

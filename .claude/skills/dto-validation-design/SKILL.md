@@ -359,7 +359,7 @@ type UpdateEntityRequest struct {
 func (h *EntityHandler) Update(w http.ResponseWriter, r *http.Request) {
     tenantID := middleware.TenantIDFromContext(r.Context())
     var req UpdateEntityRequest
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+    if err := msgpack.NewDecoder(r.Body).Decode(&req); err != nil {
         writeError(w, ErrInvalidJSON)
         return
     }
@@ -411,7 +411,7 @@ type CreateEntityRequest struct {
 // BAD: No validation, no sanitization.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
     var e Entity
-    json.NewDecoder(r.Body).Decode(&e)  // no error check
+    msgpack.NewDecoder(r.Body).Decode(&e)  // no error check
     h.db.Insert(e)                       // no validation, no sanitization
 }
 
@@ -423,7 +423,7 @@ type ListRequest struct {
 
 // BAD: Inconsistent response format (no envelope).
 func writeResponse(w http.ResponseWriter, data any) {
-    json.NewEncoder(w).Encode(data) // raw data, no success/error wrapper
+    msgpack.NewEncoder(w).Encode(data) // raw data, no success/error wrapper
 }
 ```
 

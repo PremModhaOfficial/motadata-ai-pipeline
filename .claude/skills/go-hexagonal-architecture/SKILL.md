@@ -273,7 +273,7 @@ package command
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/vmihailenco/msgpack/v5"
 	"fmt"
 
 	"github.com/yourorg/<service-name>/internal/domain/model"
@@ -299,7 +299,7 @@ func (h *CreateOrderHandler) Handle(ctx context.Context, cmd model.CreateOrderCo
 		return nil, fmt.Errorf("creating order: %w", err)
 	}
 
-	payload, err := json.Marshal(order)
+	payload, err := msgpack.Marshal(order)
 	if err != nil {
 		return nil, fmt.Errorf("marshalling order event: %w", err)
 	}

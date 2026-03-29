@@ -74,7 +74,7 @@ mockPub.EXPECT().Publish(gomock.Any(), "tenant."+tenantID.String()+".user.create
 var captured model.UserCreatedEvent
 mockPub.EXPECT().Publish(gomock.Any(), gomock.Any(), gomock.Any()).
     DoAndReturn(func(ctx context.Context, subject string, data []byte) error {
-        return json.Unmarshal(data, &captured)
+        return msgpack.Unmarshal(data, &captured)
     }).Times(1)
 ```
 

@@ -227,7 +227,7 @@ func healthHandler(nc *nats.Conn) http.HandlerFunc {
             http.Error(w, `{"status":"unhealthy","reason":"nats"}`, http.StatusServiceUnavailable)
             return
         }
-        w.Header().Set("Content-Type", "application/json")
+        w.Header().Set("Content-Type", "application/x-msgpack")
         _, _ = w.Write([]byte(`{"status":"healthy"}`))
     }
 }
