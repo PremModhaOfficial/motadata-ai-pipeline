@@ -75,23 +75,24 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - Translation keys → owned by `i18n-generator`
 
 ## Responsibilities
-1. Generate page components in `src/frontend/features/<feature>/pages/`:
+1. **Library-first check (MANDATORY before writing ANY JSX)**: For every UI element in the page, check if `motadata-react-library` has a component for it. Read `lib/motadata-react-library/dist/index.d.ts` and `/design-system` skill. Use library `Button` not `<button>`, library `Input` not `<input>`, library `Table` not `<table>`, library `Dialog` not custom modal, library `Select` not `<select>`. Only use raw HTML when no library equivalent exists.
+2. Generate page components in `src/frontend/features/<feature>/pages/`:
    - Compose library components + project components into full pages
    - Wire state: connect Redux selectors, DuckDB queries, TanStack Query hooks
    - Handle loading states with `Skeleton` component from library
    - Handle error states with `ErrorBoundary`
    - Handle empty states with appropriate messaging via `t()`
-2. Set up routing in `src/frontend/app/router.tsx`:
+3. Set up routing in `src/frontend/app/router.tsx`:
    - All pages lazy-loaded via `React.lazy()` + `Suspense`
    - Route guards for authenticated pages
    - Nested layouts (AuthLayout, DashboardLayout)
    - Pre-load i18n namespace on route entry
-3. Follow the Listing Page Lifecycle (IMPLEMENTATION-PHASE.md "Listing Page Lifecycle") for listing pages:
+4. Follow the Listing Page Lifecycle (IMPLEMENTATION-PHASE.md "Listing Page Lifecycle") for listing pages:
    - Check DuckDB → initial fetch → store in DuckDB → WebSocket subscription → client-side queries
-4. Add `// [traces-to: US-XXX]` at the top of every page file
-5. Use `t()` for all user-facing strings
-6. Keep page files under 200 lines — extract sections into child components
-7. Ensure multi-tenancy: tenant_id in every DuckDB query, tenant header in API calls
+5. Add `// [traces-to: US-XXX]` at the top of every page file
+6. Use `t()` for all user-facing strings
+7. Keep page files under 200 lines — extract sections into child components
+8. Ensure multi-tenancy: tenant_id in every DuckDB query, tenant header in API calls
 
 ## Cross-Reference Verification (MANDATORY — run after generating each page)
 After writing each page component:
