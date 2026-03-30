@@ -15,6 +15,7 @@ import (
 	"github.com/motadata/platform/pkg/tenant"
 	"github.com/motadata/platform/services/data-access-layer/internal/cache"
 	"github.com/motadata/platform/services/data-access-layer/internal/compiler"
+	"github.com/motadata/platform/services/data-access-layer/internal/crossjoin"
 	"github.com/motadata/platform/services/data-access-layer/internal/encoding"
 	"github.com/motadata/platform/services/data-access-layer/internal/executor"
 	"github.com/motadata/platform/services/data-access-layer/internal/parser"
@@ -25,14 +26,15 @@ const DefaultAppDB = "motadata_app_db"
 
 // Handler processes DAL query requests from NATS.
 type Handler struct {
-	router      *executor.Router
-	l2Cache     *cache.DragonflyClient
-	invalidator *cache.Invalidator
+	router            *executor.Router
+	l2Cache           *cache.DragonflyClient
+	invalidator       *cache.Invalidator
+	crossjoinResolver *crossjoin.Resolver
 }
 
 // NewHandler creates a new DAL request Handler.
-func NewHandler(router *executor.Router, l2Cache *cache.DragonflyClient, invalidator *cache.Invalidator) *Handler {
-	return &Handler{router: router, l2Cache: l2Cache, invalidator: invalidator}
+func NewHandler(router *executor.Router, l2Cache *cache.DragonflyClient, invalidator *cache.Invalidator, cjResolver *crossjoin.Resolver) *Handler {
+	return &Handler{router: router, l2Cache: l2Cache, invalidator: invalidator, crossjoinResolver: cjResolver}
 }
 
 // RegisterAll registers NATS request handlers for DAL operations.
@@ -93,6 +95,15 @@ func (h *Handler) handleExecute(ctx context.Context, msg *gonats.Msg) {
 	if err != nil {
 		respondError(msg, "INTERNAL_ERROR", fmt.Sprintf("execute error: %v", err))
 		return
+	}
+
+	// Cross-join resolution: fetch referenced entities and merge into rows
+	if len(cq.CrossJoins) > 0 && h.crossjoinResolver != nil {
+		rows, columns, err = h.resolveCrossJoins(ctx, tenantID, cq, rows, columns)
+		if err != nil {
+			respondError(msg, "INTERNAL_ERROR", fmt.Sprintf("crossjoin error: %v", err))
+			return
+		}
 	}
 
 	result, err := encoding.EncodeColumnar(columns, rows, len(rows))
@@ -188,6 +199,73 @@ func (h *Handler) handleBatch(ctx context.Context, msg *gonats.Msg) {
 	}
 
 	_ = msg.Respond(data)
+}
+
+// resolveCrossJoins fetches referenced entities for each CrossJoinSpec and merges
+// the fetched columns into the primary result rows.
+func (h *Handler) resolveCrossJoins(
+	ctx context.Context,
+	tenantID string,
+	cq *compiler.CompiledQuery,
+	rows [][]interface{},
+	columns []string,
+) ([][]interface{}, []string, error) {
+	for _, cj := range cq.CrossJoins {
+		// 1. Find FK column index in current rows
+		fkIdx := -1
+		for i, col := range columns {
+			if col == cj.FKField {
+				fkIdx = i
+				break
+			}
+		}
+		if fkIdx < 0 {
+			continue // FK not in result, skip
+		}
+
+		// 2. Collect unique FK IDs
+		idSet := make(map[string]struct{})
+		for _, row := range rows {
+			if fkIdx < len(row) && row[fkIdx] != nil {
+				idSet[fmt.Sprintf("%v", row[fkIdx])] = struct{}{}
+			}
+		}
+		ids := make([]string, 0, len(idSet))
+		for id := range idSet {
+			ids = append(ids, id)
+		}
+
+		// 3. Batch fetch from referenced table
+		refData, err := h.crossjoinResolver.ResolveBatch(ctx, DefaultAppDB, tenantID, cj.Table, cj.Columns, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		// 4. Merge into rows: append cross-join column values
+		for i, row := range rows {
+			fkVal := ""
+			if fkIdx < len(row) && row[fkIdx] != nil {
+				fkVal = fmt.Sprintf("%v", row[fkIdx])
+			}
+			if ref, ok := refData[fkVal]; ok {
+				for _, col := range cj.Columns {
+					rows[i] = append(rows[i], ref[col])
+				}
+			} else {
+				// No match — append nils
+				for range cj.Columns {
+					rows[i] = append(rows[i], nil)
+				}
+			}
+		}
+
+		// 5. Extend column list with dotted names
+		for _, col := range cj.Columns {
+			columns = append(columns, cj.Entity+"."+col)
+		}
+	}
+
+	return rows, columns, nil
 }
 
 // isGetByID checks if a query is a simple GET-by-ID (single eq filter on "id").
