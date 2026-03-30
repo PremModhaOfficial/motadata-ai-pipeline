@@ -276,9 +276,18 @@ await db.execute(`INSERT INTO ui_state ...`)  // BAD — use Redux
 // NEVER: Query DuckDB on every keystroke for search
 // GOOD — debounce search input by 300ms before querying
 
-// NEVER: Forget to escape SQL values
-await db.execute(`... WHERE name = '${userInput}'`)  // BAD — SQL injection
-await db.execute(`... WHERE name = '${escapeSql(userInput)}'`)  // GOOD
+// NEVER: Use string interpolation for SQL values (SQL INJECTION)
+await db.execute(`... WHERE name = '${userInput}'`)  // BAD — SQL injection BLOCKER
+await db.execute(`DELETE FROM ${table} WHERE id = '${row.id}'`)  // BAD — SQL injection BLOCKER
+
+// GOOD: Use parameterized queries with DuckDB prepared statements
+await db.query(`SELECT * FROM users_list WHERE name = ? AND tenant_id = ?`, [userInput, tenantId])
+await db.execute(`DELETE FROM ? WHERE id = ?`, [table, rowId])
+
+// GOOD: For table names (which can't be parameterized), use a whitelist
+const ALLOWED_TABLES = ['users_list', 'roles_list', 'incidents_list'] as const;
+if (!ALLOWED_TABLES.includes(table)) throw new Error(`Unknown table: ${table}`);
+await db.query(`SELECT * FROM ${table} WHERE tenant_id = ?`, [tenantId])
 ```
 
 ## Common Mistakes
@@ -292,3 +301,5 @@ await db.execute(`... WHERE name = '${escapeSql(userInput)}'`)  // GOOD
 4. **Creating multiple DuckDB instances** — `DuckDBManager.getInstance()` is a singleton for a reason. Multiple instances consume extra memory (each allocates up to 256MB) and cause data inconsistency between instances.
 
 5. **Storing sensitive data in DuckDB** — Auth tokens, passwords, PII beyond what's needed for display — none of these belong in DuckDB. The in-browser database is accessible via DevTools. Only store listing display data.
+
+6. **String interpolation in SQL queries (BLOCKER — SQL injection)** — NEVER use `${variable}` in DuckDB SQL strings. This is the #1 security vulnerability found in pipeline runs. Use parameterized queries (`?` placeholders) for all values. For table names (which can't be parameterized), use a strict whitelist. The `frontend-code-reviewer` will flag any string interpolation in DuckDB queries as a BLOCKER finding.

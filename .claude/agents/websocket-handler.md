@@ -36,6 +36,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 1. Implement `WebSocketManager` singleton (`src/frontend/services/websocket-manager.ts`):
    - Connection lifecycle with exponential backoff (1s, 2s, 4s, 8s, max 30s)
    - Auth token injection on connect (from memory, not localStorage)
+   - **SECURITY: NEVER pass auth token as URL query parameter** (`?token=xxx` — tokens in URLs are logged in server access logs, browser history, and referrer headers). Instead, send token as the first message after WebSocket connection opens, or use a Sec-WebSocket-Protocol subprotocol header.
    - Heartbeat ping/pong (30s interval)
    - Event routing to registered handlers
    - Visibility API handling (pause re-renders when tab hidden)
