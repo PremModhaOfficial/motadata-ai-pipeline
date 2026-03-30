@@ -126,6 +126,7 @@ All rules from CLAUDE.md (#1–#16) apply equally to detailed design agents, wit
    - No hardcoded user-facing strings — all text through i18n
    - Dark and light mode support on all components
    - Data Layer Discipline: DuckDB for listings, TanStack Query for CRUD, Redux for UI state only
+   - SonarQube Compliance: Design components with cognitive complexity ≤15 per function, max 50 lines per function. Use `/sonarqube-compliance` skill for patterns.
 
 7. **Multi-Tenancy in Every Design**:
    - Tenant isolation is enforced at the database level (separate database per tenant). Application middleware routes connections based on tenant context from JWT.
@@ -405,6 +406,7 @@ When a design requires functionality not in built-in APIs or the library, check:
 | `/figma-to-code` | Figma MCP extraction, design token mapping, component matching | figma-analyzer |
 | `/frontend-a11y-patterns` | WCAG 2.1 AA checklist, ARIA patterns, focus management | ui-architect |
 | `/frontend-security-patterns` | XSS prevention, CSP, token handling, input sanitization | ui-architect |
+| `/sonarqube-compliance` | Cognitive complexity (max 15), function length (max 50), code smells | ui-architect, component-designer |
 | `/react-hook-form-zod` | Form setup, Zod schemas, field arrays, validation timing | story-spec-extractor |
 
 ### Detailed Design Directory Reference

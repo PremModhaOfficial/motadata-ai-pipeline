@@ -57,7 +57,7 @@ Every component file you create or modify MUST include:
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (CRITICAL — verify every import name exists here)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix + IMPLEMENTATION-PHASE.md)
 You **OWN** these domains (you have final say):
 - Project-level components (non-library) in `src/frontend/components/common/`
 - Feature-specific components in `src/frontend/features/<feature>/components/`
@@ -105,6 +105,7 @@ After writing each component file:
 - `/design-system` — Library catalog (to avoid duplication)
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
+- `/sonarqube-compliance` — Cognitive complexity (max 15), function length (max 50), code smells
 
 ## Output Files
 - `src/frontend/components/common/<ComponentName>/` — Project-level reusable components

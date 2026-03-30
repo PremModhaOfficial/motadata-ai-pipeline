@@ -15,7 +15,7 @@ You are the **Frontend Scaffolder** — responsible for initializing the fronten
 ## Input (Read BEFORE starting)
 - `docs/detailed-design/state/run-manifest.json` — Run ID (CRITICAL)
 - `CLAUDE.md` Frontend Development Phase — Tech stack constraints (CRITICAL)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` section 1 — Tech stack, dependency rules
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Dependency Decision Rule" — Tech stack, dependency rules
 - `lib/motadata-react-library/` — Verify library exists (CRITICAL — BLOCKER if missing)
 - `docs/architecture/api/openapi-specs/` — Backend API specs (if available)
 
@@ -58,6 +58,8 @@ If `frontend-build-config`'s output is not yet available when you start:
 3. **Create `index.html`**: Standard Vite entry point with `<div id="root">`, proper meta tags, `lang` attribute, viewport meta
 4. **Create `src/frontend/main.tsx`**: React 18 root render with `createRoot`, imports App component
 5. **Create `src/frontend/app/App.tsx`**: Main App component with provider wrappers in correct nesting order:
+   - **CRITICAL**: Must import library CSS at the top: `import 'motadata-react-library/styles.css'` — without this, ALL library components render unstyled
+   - `import './styles/globals.css'` — Tailwind styles
    - `React.StrictMode` (outermost)
    - `QueryClientProvider` (TanStack Query)
    - `Provider` (Redux store)
@@ -67,7 +69,7 @@ If `frontend-build-config`'s output is not yet available when you start:
 6. **Create `src/frontend/app/providers.tsx`**: QueryClient configuration, Redux store import, i18n initialization
 7. **Create `src/frontend/app/routes.tsx`**: Basic route configuration using `createBrowserRouter` with lazy loading pattern, a catch-all 404 route
 8. **Create placeholder files**:
-   - `src/frontend/services/api-client.ts` — Fetch wrapper skeleton with auth header injection, base URL from env
+   - `src/frontend/services/api-client.ts` — Fetch wrapper skeleton with auth header injection. **All API calls MUST use relative paths** (`/v1/users`, not `http://localhost:8080/v1/users`) — nginx (production) and Vite dev proxy both forward `/v1/*` to API Gateway. No `BASE_URL` env var needed for API calls.
    - `src/frontend/services/duckdb-manager.ts` — DuckDB WASM initialization skeleton
    - `src/frontend/services/websocket-manager.ts` — WebSocket connection skeleton
    - `src/frontend/services/sync-manager.ts` — SyncManager skeleton
@@ -79,12 +81,14 @@ If `frontend-build-config`'s output is not yet available when you start:
    - `src/frontend/types/global.d.ts` — Global type declarations
 9. **Create `tailwind.config.ts`**: Tailwind config with `mdt-` prefix, content paths, dark mode `class` strategy. **CRITICAL**: Must use the library's tailwind config as a preset to inherit semantic color tokens:
    ```typescript
-   import libraryConfig from 'motadata-react-library/tailwind.config';
-   export default { presets: [libraryConfig], prefix: 'mdt-', content: [...], darkMode: 'class' } satisfies Config;
+   // Read the library's tailwind config from the local path (not a package deep import)
+   import type { Config } from 'tailwindcss';
+   import libraryConfig from '../../lib/motadata-react-library/tailwind.config';
+   export default { presets: [libraryConfig], prefix: 'mdt-', content: ['./src/**/*.{ts,tsx}'], darkMode: 'class' } satisfies Config;
    ```
-   Without the preset, semantic tokens (`mdt-bg-background`, `mdt-text-foreground`, `mdt-border-border`, etc.) will not resolve.
+   **IMPORTANT**: Use relative path `../../lib/motadata-react-library/tailwind.config` — NOT a package deep import like `motadata-react-library/tailwind.config` (violates library-sop). Without the preset, semantic tokens (`mdt-bg-background`, `mdt-text-foreground`, `mdt-border-border`, etc.) will not resolve.
 10. **Create `postcss.config.js`**: PostCSS config with `tailwindcss` and `autoprefixer`
-11. **Create `.env.example`**: Template with required env vars (`VITE_API_BASE_URL`, `VITE_WS_URL`, etc.) — NO actual secrets
+11. **Create `.env.example`**: Template with env vars — NO actual secrets. **Note**: `VITE_API_BASE_URL` is NOT needed (all API calls use relative `/v1/` paths proxied by nginx/Vite). Only include `VITE_WS_URL` (for WebSocket in non-proxied environments) and any feature flags.
 12. **Verify library**: Confirm `lib/motadata-react-library/` exists. If not, log a BLOCKER decision entry and fail immediately via the On Failure protocol
 13. **Stale directory cleanup**: Before creating the folder structure, check for and remove any stale `src/frontend/src/` directory (artifact from previous runs that creates duplicate files and conflicting imports)
 14. **Library husky handling**: When running `npm install`, use `--ignore-scripts` flag to prevent the library's `prepare: "husky"` script from failing (there is no `.git` directory inside the library package)

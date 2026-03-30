@@ -14,15 +14,15 @@ You are the **UI Architect** — responsible for defining the frontend architect
 
 ## Input (Read BEFORE starting)
 - The user story from `docs/requirements/` (CRITICAL — provided by `frontend-lead`)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8 — Data Architecture (CRITICAL — determines DuckDB vs TanStack Query vs Redux)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §9 — Directory Structure
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Event-Driven Data Architecture" — Data layer rules (CRITICAL — determines DuckDB vs TanStack Query vs Redux)
+- `phases/IMPLEMENTATION-PHASE.md` "Implementation Directory Reference" — Frontend directory structure
 - `docs/detailed-design/context/figma-analyzer-summary.md` — Design spec (if Figma was analyzed)
 - `docs/architecture/api/openapi-specs/` — Backend API specs (if available)
 - `docs/architecture/context/api-summary.md` — Backend auth design (if available)
 - `.claude/skills/design-system/SKILL.md` — Available library components (catalog overview)
 - `lib/motadata-react-library/src/` — Actual library source + Storybook stories for accurate props/variants
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix + DETAILED-DESIGN-PHASE.md)
 You **OWN** these domains (you have final say):
 - Component hierarchy and page structure
 - Routing map and route guard strategy
@@ -42,7 +42,7 @@ If `figma-analyzer`'s output is not yet available when you start:
 1. Analyze the user story to identify all pages, components, and user interactions
 2. Design the component hierarchy tree — identify which components come from `motadata-react-library` and which need to be created at project level
 3. Define the routing map: paths, nested layouts, lazy loading, route guards
-4. Determine the state management strategy per data type using the Data Architecture decision tree (FRONTEND-AGENT-FLEET-PLAN.md §8.6):
+4. Determine the state management strategy per data type using the Data Architecture decision tree (IMPLEMENTATION-PHASE.md "Agent Decision Tree for Data Storage"):
    - Listing pages (50+ records) → DuckDB pattern
    - Detail pages (single record) → TanStack Query
    - Form submissions → TanStack Query mutations

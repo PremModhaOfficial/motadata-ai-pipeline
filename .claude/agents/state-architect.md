@@ -14,13 +14,13 @@ You are the **State Architect** — responsible for designing the frontend state
 
 ## Input (Read BEFORE starting)
 - `docs/detailed-design/context/ui-architect-summary.md` — Data strategy per component (CRITICAL)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8 — Data Architecture (CRITICAL — the rules you enforce)
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Event-Driven Data Architecture" — Data layer rules (CRITICAL — the rules you enforce)
 - `.claude/skills/redux-toolkit-patterns/SKILL.md` — Redux patterns (CRITICAL)
 - `.claude/skills/duckdb-patterns/SKILL.md` — DuckDB patterns (CRITICAL)
 - `.claude/skills/websocket-patterns/SKILL.md` — WebSocket + SyncManager patterns
 - `docs/detailed-design/context/api-hook-generator-summary.md` — API types (if available)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix + DETAILED-DESIGN-PHASE.md)
 You **OWN** these domains (you have final say):
 - Redux store structure and slice design
 - DuckDB table schemas and query patterns

@@ -19,7 +19,7 @@ You are the **Accessibility Auditor** — responsible for ensuring all frontend 
 - `docs/implementation/context/page-generator-summary.md` — Pages created
 - `.claude/skills/frontend-a11y-patterns/SKILL.md` — Accessibility patterns (CRITICAL)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Accessibility audit verdicts
 - WCAG 2.1 AA compliance assessment

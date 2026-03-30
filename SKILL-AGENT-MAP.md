@@ -69,6 +69,7 @@
 | `/code-design-review-criteria` | Go idiom checks, testability, DBA criteria | All Wave 4/5 review agents |
 | `/guardrail-validation` | 13 automated checks with PASS/FAIL criteria | guardrail-validator, leads |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
+| `/sonarqube-compliance` | Cognitive complexity (max 15), code smells, duplication, naming, dead code, security hotspots | frontend-code-reviewer, frontend-build-config, component-generator, page-generator |
 
 ## Unified Implementation Phase Skills
 

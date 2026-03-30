@@ -131,6 +131,7 @@ All rules from CLAUDE.md (#1–#16) apply equally to implementation agents, with
    - File Size Limits: Components max 400 lines, pages max 200 lines, Redux slices max 300 lines
    - Performance: `React.lazy()` + `Suspense` on every route, 300ms debounce on search/filter
    - Missing Component Logging: Log to `docs/implementation/missing-components-log.md`
+   - SonarQube Compliance: Max cognitive complexity 15 per function, max 50 lines per function, no code duplication >3 lines. Use `/sonarqube-compliance` skill. `frontend-build-config` generates `sonar-project.properties`
 
 10. **Guardrail Compliance**: Scripts in `scripts/guardrails/implementation/` MUST all pass before the phase is marked complete.
 
@@ -340,7 +341,8 @@ Wave 4 (Guardrails — automated, all parallel):
     frontend-api-alignment-check (frontend API paths match backend routes.go),
     frontend-stub-detection-check (no stub/placeholder pages with TODO comments),
     i18n-completeness-check (EN + HI JSON files exist for all namespaces),
-    frontend-test-coverage-check (every feature directory has tests)
+    frontend-test-coverage-check (every feature directory has tests),
+    sonarqube-check (cognitive complexity ≤15, function length ≤50 lines, no duplication >3 lines)
 
   Full-stack enforcement guardrails (Rule #15 — BLOCKING):
     frontend-existence-check (designs exist → code must exist with tests),
@@ -662,6 +664,7 @@ These patterns mirror the `motadata-react-library` conventions. Project-level co
 | `/i18n-patterns` | Translation keys, pluralization, formatting, lazy loading | i18n-generator |
 | `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking | frontend-test-generator |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
+| `/sonarqube-compliance` | Cognitive complexity (max 15), code smells, duplication, naming, dead code, security hotspots | frontend-code-reviewer, frontend-build-config, component-generator, page-generator |
 
 ### Implementation Directory Reference
 ```

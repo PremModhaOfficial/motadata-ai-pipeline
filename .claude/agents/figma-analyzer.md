@@ -20,7 +20,7 @@ You are the **Figma Analyzer** — responsible for extracting design specificati
 - `.claude/skills/design-system/SKILL.md` — Library component catalog for matching
 - `.claude/skills/tailwind-cva-patterns/SKILL.md` — Token mapping reference
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Design token extraction from Figma (colors, spacing, typography, border radius)
 - Figma component → library component mapping
@@ -48,6 +48,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 ## Skills
 - `/figma-to-code` — Complete Figma extraction workflow, token mapping, component matching
 - `/design-system` — Library component catalog for matching Figma components
+- `/library-sop` — Library export verification before mapping Figma components
 
 ## Output Files
 - `docs/detailed-design/frontend/design-specs/<story-id>-design-spec.md` — Structured design specification
