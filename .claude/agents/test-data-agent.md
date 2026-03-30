@@ -81,7 +81,7 @@ Generate fixture datasets at three levels:
 - Database-compatible: fixtures can be inserted into test databases
 - SQL seed files for testcontainers: `<service>_seed.sql`
 - Go fixture loaders that insert data and return entity references
-- Include foreign key relationships and referential integrity
+- Include cross-entity ID references (e.g., `assignee_id` values that match `users.id`). No FOREIGN KEY constraints exist — use valid UUID references for realistic test data, but the database will NOT enforce them.
 
 #### E2E Test Fixtures — `src/tests/fixtures/e2e/`
 - Production-like data: realistic volumes, varied content, edge cases
