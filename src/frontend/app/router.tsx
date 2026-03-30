@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 import { AuthLayout } from '@/components/layouts/AuthLayout';
 import { DashboardLayout } from '@/components/layouts/DashboardLayout';
+import { AuthGuard } from '@/components/common/AuthGuard';
 import { Skeleton } from '@/components/common/Skeleton';
 
 function PageSuspense({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -56,6 +57,8 @@ const CategoryManagementPage = lazy(() => import('../features/categories/pages/C
 const CustomFieldManagementPage = lazy(() => import('../features/custom-fields/pages/CustomFieldManagementPage'));
 const SLAConfigPage = lazy(() => import('../features/sla/pages/SLAConfigPage'));
 const NotificationSettingsPage = lazy(() => import('../features/notifications/pages/NotificationSettingsPage'));
+const TemplateCreatePage = lazy(() => import('../features/notifications/pages/TemplateCreatePage'));
+const TemplateEditPage = lazy(() => import('../features/notifications/pages/TemplateEditPage'));
 
 const routes: RouteObject[] = [
   {
@@ -67,7 +70,7 @@ const routes: RouteObject[] = [
     ],
   },
   {
-    element: <DashboardLayout />,
+    element: <AuthGuard><DashboardLayout /></AuthGuard>,
     children: [
       { path: '/', element: <PageSuspense><DashboardPage /></PageSuspense> },
       { path: '/users', element: <PageSuspense><UserManagementPage /></PageSuspense> },
@@ -85,6 +88,8 @@ const routes: RouteObject[] = [
       { path: '/admin/custom-fields', element: <PageSuspense><CustomFieldManagementPage /></PageSuspense> },
       { path: '/admin/sla', element: <PageSuspense><SLAConfigPage /></PageSuspense> },
       { path: '/admin/notifications', element: <PageSuspense><NotificationSettingsPage /></PageSuspense> },
+      { path: '/notifications/templates/new', element: <PageSuspense><TemplateCreatePage /></PageSuspense> },
+      { path: '/notifications/templates/:id/edit', element: <PageSuspense><TemplateEditPage /></PageSuspense> },
     ],
   },
   { path: '*', element: <Navigate to="/sign-in" replace /> },

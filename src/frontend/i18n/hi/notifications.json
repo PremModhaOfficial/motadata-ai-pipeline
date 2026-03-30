@@ -1,23 +1,124 @@
 {
   "title": "सूचना सेटिंग्स",
   "description": "सूचनाएँ प्राप्त करने का तरीका कॉन्फ़िगर करें",
+  "settings": {
+    "title": "सूचना सेटिंग्स",
+    "description": "सूचनाएँ प्राप्त करने का तरीका कॉन्फ़िगर करें",
+    "event": "घटना"
+  },
+  "tabs": {
+    "preferences": "प्राथमिकताएँ",
+    "smtp": "SMTP कॉन्फ़िग",
+    "templates": "टेम्प्लेट",
+    "delivery": "डिलीवरी लॉग"
+  },
   "channels": {
     "email": "ईमेल सूचनाएँ",
     "in_app": "इन-ऐप सूचनाएँ"
+  },
+  "channel": {
+    "email": "ईमेल",
+    "in_app": "इन-ऐप"
   },
   "events": {
     "incident_created": "घटना बनाई गई",
     "incident_assigned": "घटना मुझे सौंपी गई",
     "incident_updated": "घटना अपडेट की गई",
     "incident_resolved": "घटना समाधान की गई",
+    "incident_escalated": "घटना बढ़ाई गई",
     "incident_comment": "घटना पर नई टिप्पणी",
     "sla_warning": "एसएलए चेतावनी",
-    "sla_breached": "एसएलए उल्लंघन"
+    "sla_breach_warning": "एसएलए उल्लंघन चेतावनी",
+    "sla_breached": "एसएलए उल्लंघन",
+    "comment_added": "टिप्पणी जोड़ी गई",
+    "task_assigned": "कार्य सौंपा गया",
+    "password_reset": "पासवर्ड रीसेट"
+  },
+  "event": {
+    "incident_created": "घटना बनाई गई",
+    "incident_assigned": "घटना सौंपी गई",
+    "incident_resolved": "घटना समाधान की गई",
+    "incident_escalated": "घटना बढ़ाई गई",
+    "sla_breach_warning": "एसएलए उल्लंघन चेतावनी",
+    "sla_breached": "एसएलए उल्लंघन",
+    "comment_added": "टिप्पणी जोड़ी गई",
+    "task_assigned": "कार्य सौंपा गया"
+  },
+  "smtp": {
+    "host": "SMTP होस्ट",
+    "port": "पोर्ट",
+    "username": "उपयोगकर्ता नाम",
+    "password": "पासवर्ड",
+    "sender_email": "प्रेषक ईमेल",
+    "sender_name": "प्रेषक नाम",
+    "use_tls": "TLS उपयोग करें",
+    "enabled": "SMTP सक्षम करें",
+    "save": "SMTP कॉन्फ़िग सहेजें",
+    "saved": "SMTP कॉन्फ़िगरेशन सहेजा गया",
+    "test_connection": "कनेक्शन परीक्षण",
+    "testing": "परीक्षण हो रहा है...",
+    "test_success": "कनेक्शन सफल",
+    "test_failed": "कनेक्शन विफल"
+  },
+  "templates": {
+    "name": "टेम्प्लेट नाम",
+    "event_type": "घटना प्रकार",
+    "subject": "विषय",
+    "body": "मुख्य भाग",
+    "status": "स्थिति",
+    "actions": "कार्य",
+    "active": "सक्रिय",
+    "inactive": "निष्क्रिय",
+    "is_active": "सक्रिय",
+    "create": "नया टेम्प्लेट",
+    "create_title": "टेम्प्लेट बनाएँ",
+    "create_description": "नया सूचना ईमेल टेम्प्लेट बनाएँ",
+    "edit_title": "टेम्प्लेट संपादित करें",
+    "edit_description": "इस सूचना ईमेल टेम्प्लेट को संशोधित करें",
+    "select_event": "घटना प्रकार चुनें...",
+    "subject_placeholder": "उदा. घटना {{incident_id}} - {{incident_title}}",
+    "body_placeholder": "मर्ज फ़ील्ड के साथ टेम्प्लेट बॉडी जैसे {{incident_title}}, {{assignee_name}}...",
+    "merge_hint": "उपलब्ध मर्ज फ़ील्ड: {{incident_id}}, {{incident_title}}, {{assignee_name}}, {{reporter_name}}, {{priority}}, {{status}}, {{created_at}}, {{tenant_name}}",
+    "preview": "पूर्वावलोकन",
+    "no_subject": "(कोई विषय नहीं)",
+    "no_body": "(कोई मुख्य भाग नहीं)",
+    "empty": "अभी तक कोई टेम्प्लेट नहीं। अपना पहला सूचना टेम्प्लेट बनाएँ।"
+  },
+  "delivery": {
+    "recipient": "प्राप्तकर्ता",
+    "subject": "विषय",
+    "template": "टेम्प्लेट",
+    "status": "स्थिति",
+    "sent_at": "भेजा गया",
+    "status_sent": "भेजा गया",
+    "status_failed": "विफल",
+    "status_pending": "लंबित",
+    "status_bounced": "बाउंस",
+    "empty": "कोई डिलीवरी रिकॉर्ड नहीं मिला।"
+  },
+  "actions": {
+    "edit": "संपादित करें",
+    "delete": "हटाएँ",
+    "save": "सहेजें"
+  },
+  "status": {
+    "saving": "सहेजा जा रहा है..."
   },
   "enabled": "सक्षम",
   "disabled": "अक्षम",
   "saved_successfully": "सूचना सेटिंग्स सहेजी गईं",
   "errors": {
-    "save_failed": "सूचना सेटिंग्स सहेजने में विफल"
+    "save_failed": "सूचना सेटिंग्स सहेजने में विफल",
+    "load_failed": "डेटा लोड करने में विफल",
+    "host_required": "SMTP होस्ट आवश्यक है",
+    "invalid_port": "पोर्ट 1-65535 होना चाहिए",
+    "username_required": "उपयोगकर्ता नाम आवश्यक है",
+    "password_required": "पासवर्ड आवश्यक है",
+    "invalid_email": "अमान्य ईमेल पता",
+    "sender_name_required": "प्रेषक नाम आवश्यक है",
+    "name_required": "टेम्प्लेट नाम आवश्यक है",
+    "subject_required": "विषय आवश्यक है",
+    "body_required": "मुख्य भाग आवश्यक है",
+    "event_type_required": "घटना प्रकार आवश्यक है"
   }
 }

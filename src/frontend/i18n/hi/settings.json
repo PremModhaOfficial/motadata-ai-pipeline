@@ -1,10 +1,36 @@
 {
   "title": "खाता सेटिंग्स",
   "description": "अपनी खाता प्राथमिकताएँ प्रबंधित करें",
+  "tab_account": "खाता जानकारी",
   "branding": "ब्रांडिंग",
   "branding_desc": "अपने संगठन की उपस्थिति अनुकूलित करें",
+  "branding_colors": "रंग",
+  "branding_accent_color": "एक्सेंट रंग",
   "locale": "स्थानीय और क्षेत्रीय",
   "locale_desc": "समय क्षेत्र, दिनांक प्रारूप और भाषा कॉन्फ़िगर करें",
+  "locale_number_format": "संख्या प्रारूप",
+  "locale_currency": "मुद्रा",
+  "logo_heading": "लोगो",
+  "logo_alt": "संगठन लोगो",
+  "no_logo": "कोई लोगो नहीं",
+  "logo_drag_hint": "अपना लोगो यहाँ खींचें और छोड़ें, या ब्राउज़ करने के लिए क्लिक करें",
+  "logo_requirements": "PNG या JPG, अधिकतम 2MB",
+  "logo_uploaded": "लोगो सफलतापूर्वक अपलोड किया गया",
+  "account": {
+    "title": "खाता सेटिंग्स",
+    "description": "अपनी खाता प्राथमिकताएँ प्रबंधित करें",
+    "logo_heading": "लोगो",
+    "logo_alt": "संगठन लोगो",
+    "no_logo": "कोई लोगो नहीं",
+    "upload_logo": "लोगो अपलोड करें",
+    "branding_heading": "ब्रांडिंग",
+    "account_name": "खाता नाम",
+    "primary_color": "प्राथमिक रंग",
+    "locale_heading": "स्थानीय",
+    "timezone": "समय क्षेत्र",
+    "date_format": "दिनांक प्रारूप",
+    "language": "भाषा"
+  },
   "fields": {
     "account_name": "खाता नाम",
     "primary_color": "प्राथमिक रंग",
@@ -15,14 +41,25 @@
   },
   "upload_logo": "लोगो अपलोड करें",
   "remove_logo": "लोगो हटाएँ",
-  "logo_requirements": "PNG या JPG, अधिकतम 2MB",
+  "status": {
+    "saving": "सहेजा जा रहा है...",
+    "uploading": "अपलोड हो रहा है..."
+  },
+  "actions": {
+    "save": "सहेजें",
+    "save_branding": "ब्रांडिंग सहेजें",
+    "save_locale": "स्थानीय सहेजें"
+  },
   "saved_successfully": "सेटिंग्स सफलतापूर्वक सहेजी गईं",
   "errors": {
     "name_required": "खाता नाम आवश्यक है",
-    "invalid_color": "अमान्य रंग प्रारूप",
+    "invalid_color": "अमान्य रंग प्रारूप (#RRGGBB उपयोग करें)",
     "timezone_required": "समय क्षेत्र आवश्यक है",
     "date_format_required": "दिनांक प्रारूप आवश्यक है",
     "language_required": "भाषा आवश्यक है",
-    "save_failed": "सेटिंग्स सहेजने में विफल"
+    "number_format_required": "संख्या प्रारूप आवश्यक है",
+    "currency_required": "मुद्रा आवश्यक है",
+    "save_failed": "सेटिंग्स सहेजने में विफल",
+    "load_failed": "सेटिंग्स लोड करने में विफल"
   }
 }

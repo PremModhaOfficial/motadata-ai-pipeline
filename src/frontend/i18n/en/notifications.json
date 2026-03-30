@@ -1,23 +1,124 @@
 {
   "title": "Notification Settings",
   "description": "Configure how you receive notifications",
+  "settings": {
+    "title": "Notification Settings",
+    "description": "Configure how you receive notifications",
+    "event": "Event"
+  },
+  "tabs": {
+    "preferences": "Preferences",
+    "smtp": "SMTP Config",
+    "templates": "Templates",
+    "delivery": "Delivery Log"
+  },
   "channels": {
     "email": "Email Notifications",
     "in_app": "In-App Notifications"
+  },
+  "channel": {
+    "email": "Email",
+    "in_app": "In-App"
   },
   "events": {
     "incident_created": "Incident Created",
     "incident_assigned": "Incident Assigned to Me",
     "incident_updated": "Incident Updated",
     "incident_resolved": "Incident Resolved",
+    "incident_escalated": "Incident Escalated",
     "incident_comment": "New Comment on Incident",
     "sla_warning": "SLA Warning",
-    "sla_breached": "SLA Breached"
+    "sla_breach_warning": "SLA Breach Warning",
+    "sla_breached": "SLA Breached",
+    "comment_added": "Comment Added",
+    "task_assigned": "Task Assigned",
+    "password_reset": "Password Reset"
+  },
+  "event": {
+    "incident_created": "Incident Created",
+    "incident_assigned": "Incident Assigned",
+    "incident_resolved": "Incident Resolved",
+    "incident_escalated": "Incident Escalated",
+    "sla_breach_warning": "SLA Breach Warning",
+    "sla_breached": "SLA Breached",
+    "comment_added": "Comment Added",
+    "task_assigned": "Task Assigned"
+  },
+  "smtp": {
+    "host": "SMTP Host",
+    "port": "Port",
+    "username": "Username",
+    "password": "Password",
+    "sender_email": "Sender Email",
+    "sender_name": "Sender Name",
+    "use_tls": "Use TLS",
+    "enabled": "Enable SMTP",
+    "save": "Save SMTP Config",
+    "saved": "SMTP configuration saved",
+    "test_connection": "Test Connection",
+    "testing": "Testing...",
+    "test_success": "Connection successful",
+    "test_failed": "Connection failed"
+  },
+  "templates": {
+    "name": "Template Name",
+    "event_type": "Event Type",
+    "subject": "Subject",
+    "body": "Body",
+    "status": "Status",
+    "actions": "Actions",
+    "active": "Active",
+    "inactive": "Inactive",
+    "is_active": "Active",
+    "create": "New Template",
+    "create_title": "Create Template",
+    "create_description": "Create a new notification email template",
+    "edit_title": "Edit Template",
+    "edit_description": "Modify this notification email template",
+    "select_event": "Select event type...",
+    "subject_placeholder": "e.g. Incident {{incident_id}} - {{incident_title}}",
+    "body_placeholder": "Template body with merge fields like {{incident_title}}, {{assignee_name}}...",
+    "merge_hint": "Available merge fields: {{incident_id}}, {{incident_title}}, {{assignee_name}}, {{reporter_name}}, {{priority}}, {{status}}, {{created_at}}, {{tenant_name}}",
+    "preview": "Preview",
+    "no_subject": "(No subject)",
+    "no_body": "(No body)",
+    "empty": "No templates yet. Create your first notification template."
+  },
+  "delivery": {
+    "recipient": "Recipient",
+    "subject": "Subject",
+    "template": "Template",
+    "status": "Status",
+    "sent_at": "Sent At",
+    "status_sent": "Sent",
+    "status_failed": "Failed",
+    "status_pending": "Pending",
+    "status_bounced": "Bounced",
+    "empty": "No delivery records found."
+  },
+  "actions": {
+    "edit": "Edit",
+    "delete": "Delete",
+    "save": "Save"
+  },
+  "status": {
+    "saving": "Saving..."
   },
   "enabled": "Enabled",
   "disabled": "Disabled",
   "saved_successfully": "Notification settings saved",
   "errors": {
-    "save_failed": "Failed to save notification settings"
+    "save_failed": "Failed to save notification settings",
+    "load_failed": "Failed to load data",
+    "host_required": "SMTP host is required",
+    "invalid_port": "Port must be 1-65535",
+    "username_required": "Username is required",
+    "password_required": "Password is required",
+    "invalid_email": "Invalid email address",
+    "sender_name_required": "Sender name is required",
+    "name_required": "Template name is required",
+    "subject_required": "Subject is required",
+    "body_required": "Body is required",
+    "event_type_required": "Event type is required"
   }
 }

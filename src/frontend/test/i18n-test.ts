@@ -9,7 +9,7 @@ const testI18n = i18n.createInstance();
 void testI18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
-  ns: ['common', 'auth', 'users', 'roles', 'incidents', 'sla', 'settings', 'categories', 'custom-fields', 'notifications'],
+  ns: ['common', 'auth', 'users', 'roles', 'incidents', 'sla', 'settings', 'categories', 'custom-fields', 'notifications', 'dashboard'],
   defaultNS: 'common',
   resources: {},
   interpolation: { escapeValue: false },

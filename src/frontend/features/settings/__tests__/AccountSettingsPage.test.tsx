@@ -9,20 +9,20 @@ import i18n from '@/test/i18n-test';
 import { Provider as ReduxProvider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 
-vi.mock('@/features/account/services/account-api', () => ({
+vi.mock('@/features/settings/services/settings-hooks', () => ({
   useAccountSettings: () => ({
     data: {
       id: 'acct-1', account_name: 'Test Org', tenant_id: 't1',
-      branding: { account_name: 'Test Org', primary_color: '#3b82f6' },
-      locale: { timezone: 'UTC', date_format: 'YYYY-MM-DD', language: 'en', time_format: '24h', number_format: 'en-US' },
+      timezone: 'UTC', date_format: 'YYYY-MM-DD', language: 'en',
       updated_at: '2026-01-01T00:00:00Z',
     },
     isLoading: false, isError: false,
   }),
+  useUpdateAccountSettings: () => ({ mutate: vi.fn(), isPending: false, isError: false, isSuccess: false }),
+  useBranding: () => ({ data: { logo_url: '', primary_color: '#3b82f6' }, isLoading: false }),
   useUpdateBranding: () => ({ mutate: vi.fn(), isPending: false }),
-  useUpdateLocale: () => ({ mutate: vi.fn(), isPending: false }),
   useUploadLogo: () => ({ mutate: vi.fn(), isPending: false }),
-  accountKeys: { all: ['account'], settings: () => ['account', 'settings'] },
+  settingsKeys: { all: ['settings'], account: () => ['settings', 'account'] },
 }));
 
 function createTestStore() {
