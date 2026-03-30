@@ -110,6 +110,7 @@ After writing each page component:
 - `/multi-tenancy-patterns` — Tenant context in frontend
 - `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 - `/sonarqube-compliance` — Cognitive complexity (max 15), function length (max 50), code smells
+- `/frontend-page-assembly` — 6-step incremental page building: API hooks → library components → forms → i18n → states → verify
 
 ## Output Files
 - `src/frontend/features/<feature>/pages/<PageName>/` — Page components

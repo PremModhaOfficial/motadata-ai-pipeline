@@ -250,6 +250,27 @@ Wave 2AF (Frontend Feature Scaffolds — parallel across features, concurrent wi
 
   NOTE: Wave 2A and 2AF run in PARALLEL.
 
+Wave 2A-SYNC (Contract Alignment Gate — after Wave 2A + 2AF, before Wave 2B):
+  implementation-lead generates `docs/implementation/plan/api-route-manifest.json` by reading:
+    - `src/gateway/internal/adapters/http/routes.go` — every Route entry (method, path, NATS subject)
+    - `src/services/*/internal/adapters/nats/*_handler.go` — registered NATS subjects
+
+  The manifest contains the EXACT HTTP method + path + request/response types for every backend endpoint:
+  ```json
+  {
+    "routes": [
+      { "method": "POST", "path": "/v1/auth/sign-in", "nats_subject": "tenant.{id}.identity.auth.request.sign-in" },
+      { "method": "PATCH", "path": "/v1/users/{userId}", "nats_subject": "tenant.{id}.identity.user.request.update" }
+    ]
+  }
+  ```
+
+  **Frontend agents in Wave 2B MUST read this manifest before generating API service files.**
+  If the manifest differs from design-phase api-hooks, the implementation-lead re-runs api-hook-generator
+  to regenerate TypeScript hooks matching the actual backend routes.
+
+  **This gate prevents the #1 frontend bug**: API path mismatches (/api/v1/ vs /v1/, PUT vs PATCH).
+
 Wave 2B (Story-by-Story FULL-STACK Implementation — ordered by dependency, parallel within batches):
   For each story batch (ordered by dependency graph):
     For each story in batch (parallel):
@@ -667,6 +688,7 @@ These patterns mirror the `motadata-react-library` conventions. Project-level co
 | `/i18n-patterns` | Translation keys, pluralization, formatting, lazy loading | i18n-generator |
 | `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking | frontend-test-generator |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
+| `/frontend-page-assembly` | 6-step incremental page building (API hooks → library → forms → i18n → states → verify) | page-generator, component-generator, form-generator, frontend-code-reviewer |
 | `/sonarqube-compliance` | Cognitive complexity (max 15), code smells, duplication, naming, dead code, security hotspots | frontend-code-reviewer, frontend-build-config, component-generator, page-generator |
 
 ### Implementation Directory Reference

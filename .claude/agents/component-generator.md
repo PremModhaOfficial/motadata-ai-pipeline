@@ -106,6 +106,7 @@ After writing each component file:
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
 - `/sonarqube-compliance` — Cognitive complexity (max 15), function length (max 50), code smells
+- `/frontend-page-assembly` — Incremental build pattern to prevent stub components
 
 ## Output Files
 - `src/frontend/components/common/<ComponentName>/` — Project-level reusable components
