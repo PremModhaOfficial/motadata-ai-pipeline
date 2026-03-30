@@ -19,7 +19,7 @@ You are the **API Hook Generator** — responsible for creating the TypeScript A
 - `.claude/skills/tanstack-query-patterns/SKILL.md` — Query hook patterns (CRITICAL)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify toast/Toast import names)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - TypeScript API types generated from OpenAPI specs
 - TanStack Query hook definitions (queries and mutations)

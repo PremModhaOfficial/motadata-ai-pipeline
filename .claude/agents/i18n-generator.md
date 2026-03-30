@@ -18,7 +18,7 @@ You are the **i18n Generator** — responsible for internationalization setup an
 - `.claude/skills/i18n-patterns/SKILL.md` — i18n patterns (CRITICAL)
 - `docs/detailed-design/context/figma-analyzer-summary.md` — Design spec with text content (if available)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Translation key naming conventions
 - Namespace organization (which keys go in which namespace)
@@ -57,6 +57,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 
 ## Skills
 - `/i18n-patterns` — Translation key naming, pluralization, date/number formatting, lazy loading
+- `/library-sop` — Library export verification for component string extraction
 
 ## Shared Contract (MANDATORY — write after generating code)
 Write to `docs/detailed-design/frontend/contracts/i18n-generator.json` with exact namespace and key structure for Wave 3 agents:

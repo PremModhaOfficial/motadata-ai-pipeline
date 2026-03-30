@@ -57,7 +57,7 @@ Every form file you create or modify MUST include:
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (CRITICAL — verify every import name exists here)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Zod validation schemas
 - React Hook Form configuration per form

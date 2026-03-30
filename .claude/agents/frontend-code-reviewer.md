@@ -20,14 +20,14 @@ You are the **Frontend Code Reviewer** — responsible for comprehensive quality
 - `.claude/skills/frontend-review-criteria/SKILL.md` — Review checklist (CRITICAL)
 - `.claude/skills/frontend-a11y-patterns/SKILL.md` — Accessibility checks
 - `.claude/skills/frontend-security-patterns/SKILL.md` — Security checks
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §10 — Phase rules to enforce
+- `CLAUDE.md` "Frontend Rules" + `phases/IMPLEMENTATION-PHASE.md` "Library Component Patterns" — Phase rules to enforce
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports for import validation
 - `public/locales/en/` — English translation files for i18n cross-reference
 - `public/locales/hi/` — Hindi translation files for i18n cross-reference
 - `package.json` — Dependency list for import validation
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Code quality review verdicts
 - Pattern compliance assessment
@@ -132,6 +132,7 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
 - `/frontend-a11y-patterns` — WCAG 2.1 AA checks
 - `/frontend-security-patterns` — XSS, token handling, input validation
 - `/library-sop` — Library export verification for import validation
+- `/sonarqube-compliance` — Cognitive complexity (max 15), code smells, duplication, security hotspots
 
 ## Output Files
 - `docs/implementation/reviews/code-review-<story-id>.md` — Review report with scores (human-readable)

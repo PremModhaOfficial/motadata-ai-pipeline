@@ -23,10 +23,10 @@ You are the **Simulated Frontend Lead** — you simulate a senior frontend engin
 - `docs/implementation/state/run-manifest.json` — Check for degraded/failed agents
 - `docs/implementation/decisions/decision-log.jsonl` — Filter by current `run_id`
 - `.claude/skills/frontend-review-criteria/SKILL.md` — Review scoring criteria (CRITICAL)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8 — Data Architecture rules
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §10 — Phase rules
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Event-Driven Data Architecture" — Data layer rules
+- `CLAUDE.md` "Frontend Rules" — Phase rules
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You are a **review agent** — you own no implementation domains.
 
 You **REVIEW** (read-only assessment):

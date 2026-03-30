@@ -54,14 +54,14 @@ Every page file you create or modify MUST include:
 - `docs/implementation/context/api-hook-generator-summary.md` — API hooks and query keys
 - `docs/implementation/context/i18n-generator-summary.md` — Translation namespaces
 - `docs/implementation/context/theme-generator-summary.md` — Theme tokens
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §8.3 — Listing Page Lifecycle pattern
+- `phases/IMPLEMENTATION-PHASE.md` "Listing Page Lifecycle" — Core listing page pattern (CRITICAL)
 - `.claude/skills/react-component-patterns/SKILL.md` — Component patterns
 - `.claude/skills/react-router-patterns/SKILL.md` — Routing patterns
 - `.claude/skills/duckdb-patterns/SKILL.md` — DuckDB query integration
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify every import name)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix + IMPLEMENTATION-PHASE.md)
 You **OWN** these domains (you have final say):
 - Page-level React components in `src/frontend/features/<feature>/pages/`
 - Route configuration in `src/frontend/app/router.tsx`
@@ -86,7 +86,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
    - Route guards for authenticated pages
    - Nested layouts (AuthLayout, DashboardLayout)
    - Pre-load i18n namespace on route entry
-3. Follow the Listing Page Lifecycle (FRONTEND-AGENT-FLEET-PLAN.md §8.3) for listing pages:
+3. Follow the Listing Page Lifecycle (IMPLEMENTATION-PHASE.md "Listing Page Lifecycle") for listing pages:
    - Check DuckDB → initial fetch → store in DuckDB → WebSocket subscription → client-side queries
 4. Add `// [traces-to: US-XXX]` at the top of every page file
 5. Use `t()` for all user-facing strings
@@ -108,6 +108,7 @@ After writing each page component:
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/multi-tenancy-patterns` — Tenant context in frontend
 - `/tdd-patterns` — Skeleton patterns, GREEN phase rules, assertion-first design
+- `/sonarqube-compliance` — Cognitive complexity (max 15), function length (max 50), code smells
 
 ## Output Files
 - `src/frontend/features/<feature>/pages/<PageName>/` — Page components
