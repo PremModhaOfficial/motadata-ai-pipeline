@@ -685,7 +685,117 @@ guardrail_report:
 | GR-016 | `scripts/guardrails/frontend/frontend-null-safety-check.sh` | `bash scripts/guardrails/frontend/frontend-null-safety-check.sh` |
 | GR-017 | `scripts/guardrails/frontend/api-envelope-check.sh` | `bash scripts/guardrails/frontend/api-envelope-check.sh` |
 
+| GR-022 | `scripts/guardrails/security-headers-gate.sh` | `bash scripts/guardrails/security-headers-gate.sh src/gateway/` |
+| GR-023 | `scripts/guardrails/pg-image-check.sh` | `bash scripts/guardrails/pg-image-check.sh src/tests/` |
+| GR-024 | `scripts/guardrails/time-sleep-ban.sh` | `bash scripts/guardrails/time-sleep-ban.sh src/` |
+
 All scripts accept a directory path as the first argument and exit with code 0 (PASS) or 1 (FAIL). Output is one finding per line in the format: `FAIL: <file>:<line> <description>`.
+
+---
+
+### GR-022: Security Headers Gate
+
+**What to look for:** The API Gateway MUST include security headers middleware (X-Content-Type-Options, X-Frame-Options, CSP, HSTS, Referrer-Policy). Missing security headers was P0 defect DEF-001 in the testing phase.
+
+**PASS criteria:**
+- At least one `.go` file in `src/gateway/` contains `X-Content-Type-Options`
+- SecurityHeaders middleware exists and sets all required headers
+
+**FAIL criteria:**
+- Zero matches for `X-Content-Type-Options` in `src/gateway/` Go files
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Create `src/gateway/internal/adapters/http/security_middleware.go` with SecurityHeaders middleware. Wire it in `router.go` (ADD-ONLY).
+
+**Script:** `scripts/guardrails/security-headers-gate.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-022: Verify API Gateway includes security headers
+set -euo pipefail
+DIR="${1:-src/gateway/}"
+if grep -rn 'X-Content-Type-Options' "$DIR" --include="*.go" >/dev/null 2>&1; then
+  echo "PASS: Security headers found in gateway code"
+  exit 0
+else
+  echo "FAIL: No X-Content-Type-Options header found in $DIR — security headers middleware is missing (DEF-001)"
+  exit 1
+fi
+```
+
+---
+
+### GR-023: PostgreSQL Image Gate
+
+**What to look for:** Test containers MUST use `duckdb/duckdb:latest` for PostgreSQL. The pg_duckdb extension is not available on standard `postgres:XX` images. This was BLOCKER TS-001 in the testing phase.
+
+**PASS criteria:**
+- Zero matches for `postgres:` (without `duckdb`) in test Go files
+
+**FAIL criteria:**
+- Any test file references a `postgres:` image that is not `duckdb/duckdb:latest`
+
+**Severity:** BLOCKER
+
+**Auto-fix suggestion:** Replace `postgres:16`, `postgres:18`, or any `postgres:XX` image string with `duckdb/duckdb:latest`.
+
+**Script:** `scripts/guardrails/pg-image-check.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-023: Verify test containers use duckdb/duckdb:latest, not postgres:XX
+set -euo pipefail
+DIR="${1:-src/tests/}"
+MATCHES=$(grep -rn 'postgres:' "$DIR" --include="*.go" 2>/dev/null | grep -v 'duckdb' | grep -v '_test.go:.*// allowed' || true)
+if [ -z "$MATCHES" ]; then
+  echo "PASS: No postgres:XX image references found in test code"
+  exit 0
+else
+  echo "$MATCHES" | while IFS= read -r line; do
+    echo "FAIL: $line — use duckdb/duckdb:latest instead of postgres:XX (TS-001)"
+  done
+  exit 1
+fi
+```
+
+---
+
+### GR-024: time.Sleep Ban in Tests
+
+**What to look for:** `time.Sleep` usage in test files. Tests should use `assert.Eventually` or `require.Eventually` with polling instead of sleeping. This was HIGH finding TS-002 in the testing phase.
+
+**PASS criteria:**
+- Zero `time.Sleep` calls in `*_test.go` files
+
+**FAIL criteria:**
+- Any `time.Sleep` found in test files
+
+**Severity:** WARNING
+
+**Auto-fix suggestion:** Replace `time.Sleep(duration)` followed by assertion with `require.Eventually(t, func() bool { return <condition> }, timeout, pollInterval)`.
+
+**Script:** `scripts/guardrails/time-sleep-ban.sh`
+
+```bash
+#!/usr/bin/env bash
+# GR-024: Flag time.Sleep usage in test files
+set -euo pipefail
+DIR="${1:-src/}"
+FAIL=0
+while IFS= read -r match; do
+  if [ -n "$match" ]; then
+    echo "WARNING: $match — use assert.Eventually or require.Eventually instead of time.Sleep (TS-002)"
+    FAIL=1
+  fi
+done < <(grep -rn 'time\.Sleep' "$DIR" --include="*_test.go" 2>/dev/null || true)
+if [ "$FAIL" -eq 0 ]; then
+  echo "PASS: No time.Sleep found in test files"
+  exit 0
+else
+  exit 1
+fi
+```
 
 ### Rule #15 Frontend Guardrails (BLOCKING)
 

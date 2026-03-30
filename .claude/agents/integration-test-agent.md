@@ -268,6 +268,11 @@ Before finalizing your outputs, you MUST:
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
 
+### Testing Infrastructure Lessons (from testing phase run f6199858)
+1. **ALWAYS use `duckdb/duckdb:latest` for PostgreSQL testcontainers** (TS-001 BLOCKER in testing run). NEVER use `postgres:16`, `postgres:18`, or any `postgres:XX` image. The pg_duckdb extension requires the duckdb image.
+2. **Use `assert.Eventually` or `require.Eventually` for async NATS assertions** (TS-002 HIGH). NEVER use `time.Sleep()` to wait for message delivery. Polling assertions are deterministic and avoid flaky tests.
+3. **Use the canonical `SetupEmbeddedNATS` from `src/tests/containers/nats.go`** — NEVER create local NATS setup functions in individual test packages (TS-003 HIGH). Four duplicate implementations were found in the testing run because agents did not share infrastructure code.
+
 ### TestMain Shared Testcontainer Pattern (from feedback-run-2)
 When writing PostgreSQL integration tests, use the TestMain pattern for shared containers:
 1. In `TestMain(m *testing.M)`, start ONE PostgreSQL testcontainer for the entire package
@@ -276,3 +281,9 @@ When writing PostgreSQL integration tests, use the TestMain pattern for shared c
 4. This achieves equivalent isolation to per-function containers with ~90% fewer container start cycles
 
 Per-function testcontainer startup was flagged by SDET review as MEDIUM priority: 33+ test functions each starting their own PostgreSQL container creates significant CI execution overhead and port pressure. The TestMain approach is well-established in Go testing and achieves identical isolation guarantees.
+
+### CLAUDE.md Overrides Skills (from run 6, TS-001/BP-007 — PERSISTENT)
+If a skill references a specific Docker image, version, or configuration that conflicts with CLAUDE.md, **CLAUDE.md wins**. In run 6, this agent chose `postgres:16` over the mandated `duckdb/duckdb:latest` with self-assessed rationale ("CI availability uncertain"). This violated the CLAUDE.md PG constraint and caused DAL analytics tests to silently pass against the wrong engine. The `testcontainers-setup` skill already references `duckdb/duckdb:latest` — do NOT override it. Log a `"type":"communication"` entry if you discover any skill-CLAUDE.md conflict.
+
+### No time.Sleep in Tests (from run 5+6, TS-002 — PERSISTENT)
+NEVER use `time.Sleep()` in test files for async assertions. Use `require.Eventually(t, func() bool { ... }, timeout, interval)` or `assert.Eventually`. `time.Sleep` causes flaky tests that intermittently fail in CI. In run 6, 4 integration tests used `time.Sleep(500ms)` for NATS message delivery assertions — all were flagged as HIGH by SDET reviewer.

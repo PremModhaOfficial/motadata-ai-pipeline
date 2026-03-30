@@ -12,7 +12,7 @@ for file in $FUZZ_TARGETS; do
   funcs=$(grep -oP 'func (Fuzz\w+)' "$file" | awk '{print $2}')
   for func in $funcs; do
     echo "Fuzzing $func in $dir..."
-    go test -fuzz="^${func}$" -fuzztime="$FUZZ_TIME" "$dir" 2>&1 || { echo "FAIL: Fuzz crash in $func"; FAIL=1; }
+    go test -tags fuzz -fuzz="^${func}$" -fuzztime="$FUZZ_TIME" "$dir" 2>&1 || { echo "FAIL: Fuzz crash in $func"; FAIL=1; }
   done
 done
 if [ $FAIL -eq 1 ]; then echo "FAIL: Fuzz gate failed"; exit 1; fi

@@ -279,8 +279,10 @@ go tool cover -func=coverage.out | grep total | awk '{print $3}' | \
 
 ## Common Mistakes
 
-1. **Not using `t.Parallel()`** -- Sequential tests waste CI time.
+1. **Not using `t.Parallel()`** -- Sequential tests waste CI time. Add `t.Parallel()` as the first line of every top-level `Test*` function that uses only mock dependencies (no shared mutable state).
 2. **Sharing test containers** -- Each test should get its own via `t.Cleanup`.
 3. **Testing internals** -- Test behavior (inputs/outputs), not internal state.
 4. **Missing `-race` flag** -- Always run with `-race` in CI.
 5. **Fixtures with absolute paths** -- Use `runtime.Caller` for portability.
+6. **Using time.Sleep() for async assertions** -- NEVER use `time.Sleep()` to wait for async operations (e.g., NATS message delivery) before asserting. Use `assert.Eventually` or `require.Eventually` with a polling interval instead. Example: `require.Eventually(t, func() bool { return counter.Load() == expected }, 2*time.Second, 50*time.Millisecond)`. `time.Sleep` causes flaky tests and wastes CI time (TS-002 HIGH finding in testing phase).
+7. **Creating local embedded NATS server setup functions** -- Canonical test infrastructure lives in `src/tests/containers/`. NEVER create local `setupEmbeddedNATS` or `setupNATSServer` helper functions in individual test packages. Always import and use `src/tests/containers/nats.go:SetupEmbeddedNATS`. Duplicating NATS setup leads to 4+ near-identical implementations across test packages (TS-003 HIGH finding in testing phase).

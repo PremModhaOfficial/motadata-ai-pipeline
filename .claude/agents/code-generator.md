@@ -320,6 +320,9 @@ Before generating ANY PostgreSQL adapter/repository code, you MUST read and foll
 
 **How to apply:** Before writing `internal/adapters/postgres/`, invoke `/pg-repository-crud` and follow its patterns exactly. Every `List()` must go through QueryStruct→Compile→scanToMaps→EncodeColumnar pipeline.
 
+### LP-6: API Gateway Security Middleware (CRITICAL)
+API Gateway MUST include SecurityHeaders middleware (CSP, X-Frame-Options, HSTS, X-Content-Type-Options) and RateLimiter middleware for auth endpoints (10 req/min/IP for login, 3 req/min/IP for password reset). These are new files (`security_middleware.go`, `rate_limiter.go`) in `src/gateway/internal/adapters/http/` — they do NOT modify protected `proxy.go` or `router.go`. Wire them in `router.go` (ADD-ONLY — wrap the existing mux). Missing security headers was a P0 defect (DEF-001) and missing rate limiting was P0 (DEF-002) in the testing phase.
+
 ### LP-4: No Unused Imports
 After generating code, verify no unused imports remain. The Go compiler rejects unused imports as errors, not warnings. If you refactor code that removes usage of an import, remove the import statement too.
 
@@ -358,3 +361,12 @@ Before finalizing your outputs, you MUST:
 4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### LP-7: No Empty Collection Stubs (CRITICAL — from run 6, DEF-007)
+NEVER return hardcoded empty collections (`[]string{}`, `[]Type{}`) as placeholder implementations. If a function's data source is not yet available, return an error: `fmt.Errorf("not implemented: requires NATS RPC to <service>")`. Empty-result stubs are worse than `ErrNotImplemented` because they silently pass all guardrails and produce valid-looking but non-functional behavior. In run 6, `tenantIDsFn` returning `[]string{}` broke the entire SLA breach detection system (DEF-003/BP-006). The `ErrNotImplemented` guardrail does not catch this pattern.
+
+### LP-8: Event Publish Error Handling (from run 5+6, DEF-015 — PERSISTENT)
+Event publication errors MUST NOT be discarded with `_`. Use: `if err := s.pub.PublishEvent(...); err != nil { s.logger.Warn("event publication failed", "subject", subject, "error", err) }`. For critical events (breach, escalation, password reset), return the error to the caller. In run 6, 98 occurrences of `_ = s.pub.PublishEvent(...)` were found across SLA and notification services — silent event loss. This was flagged in run 5 (errcheck) and NOT resolved.
+
+### LP-9: L1 Freecache Mandatory for All Entity Services (from run 5+6, DEF-008/DEF-009 — PERSISTENT)
+Every entity service `main.go` MUST initialize L1 freecache: `l1Cache := cache.NewCache(cfg.L1CacheSize)`. Pass the cache to all repositories. Subscribe to `tenant.*.dal.cache.event.invalidated` to clear stale L1 entries. No exceptions — even scaffold services with 0 user stories need L1 cache wiring. In run 6, notification-service and tenant-service were missing L1 cache — all template/tenant lookups bypassed cache and hit DAL on every request.
