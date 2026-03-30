@@ -111,6 +111,7 @@
 | `/i18n-patterns` | Translation keys, pluralization, formatting, lazy loading | i18n-generator |
 | `/playwright-e2e-patterns` | POM pattern, fixtures, network mocking | frontend-test-generator |
 | `/frontend-review-criteria` | Review checklist, scoring rubric, verdict rules | simulated-ux-reviewer, simulated-frontend-lead |
+| `/frontend-page-assembly` | 6-step incremental page building (API hooks → library → forms → i18n → states → verify) | page-generator, component-generator, form-generator, frontend-code-reviewer |
 
 ## Unified Testing Phase Skills
 

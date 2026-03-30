@@ -105,6 +105,7 @@ After writing each form component file:
 
 ## Skills
 - `/react-hook-form-zod` — Form setup, Zod schemas, field arrays, validation timing
+- `/frontend-page-assembly` — Step 3 (form handling) of incremental page assembly
 - `/design-system` — Library Form components (Form, FormField, Input, Select, etc.)
 - `/library-sop` — Library export verification process, hallucination prevention
 - `/tdd-patterns` — Skeleton patterns, GREEN phase rules, form TDD patterns
