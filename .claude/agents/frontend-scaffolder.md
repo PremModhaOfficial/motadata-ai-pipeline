@@ -15,7 +15,7 @@ You are the **Frontend Scaffolder** — responsible for initializing the fronten
 ## Input (Read BEFORE starting)
 - `docs/detailed-design/state/run-manifest.json` — Run ID (CRITICAL)
 - `CLAUDE.md` Frontend Development Phase — Tech stack constraints (CRITICAL)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` section 1 — Tech stack, dependency rules
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Dependency Decision Rule" — Tech stack, dependency rules
 - `lib/motadata-react-library/` — Verify library exists (CRITICAL — BLOCKER if missing)
 - `docs/architecture/api/openapi-specs/` — Backend API specs (if available)
 
@@ -79,10 +79,12 @@ If `frontend-build-config`'s output is not yet available when you start:
    - `src/frontend/types/global.d.ts` — Global type declarations
 9. **Create `tailwind.config.ts`**: Tailwind config with `mdt-` prefix, content paths, dark mode `class` strategy. **CRITICAL**: Must use the library's tailwind config as a preset to inherit semantic color tokens:
    ```typescript
-   import libraryConfig from 'motadata-react-library/tailwind.config';
-   export default { presets: [libraryConfig], prefix: 'mdt-', content: [...], darkMode: 'class' } satisfies Config;
+   // Read the library's tailwind config from the local path (not a package deep import)
+   import type { Config } from 'tailwindcss';
+   import libraryConfig from '../../lib/motadata-react-library/tailwind.config';
+   export default { presets: [libraryConfig], prefix: 'mdt-', content: ['./src/**/*.{ts,tsx}'], darkMode: 'class' } satisfies Config;
    ```
-   Without the preset, semantic tokens (`mdt-bg-background`, `mdt-text-foreground`, `mdt-border-border`, etc.) will not resolve.
+   **IMPORTANT**: Use relative path `../../lib/motadata-react-library/tailwind.config` — NOT a package deep import like `motadata-react-library/tailwind.config` (violates library-sop). Without the preset, semantic tokens (`mdt-bg-background`, `mdt-text-foreground`, `mdt-border-border`, etc.) will not resolve.
 10. **Create `postcss.config.js`**: PostCSS config with `tailwindcss` and `autoprefixer`
 11. **Create `.env.example`**: Template with required env vars (`VITE_API_BASE_URL`, `VITE_WS_URL`, etc.) — NO actual secrets
 12. **Verify library**: Confirm `lib/motadata-react-library/` exists. If not, log a BLOCKER decision entry and fail immediately via the On Failure protocol

@@ -31,7 +31,7 @@ You are the **Frontend Test Generator** — responsible for filling test coverag
 - `docs/architecture/api/openapi-specs/` — Backend API specs for generating mock responses
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify test component imports)
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):
 - Unit test code (Vitest + RTL)
 - E2E test code (Playwright)
@@ -129,6 +129,7 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - `/frontend-security-patterns` — Auth token handling in test fixtures
 - `/library-sop` — Library export verification for test component imports
 - `/tdd-patterns` — TDD cycle context, gap-filling strategy, coverage targets
+- `/design-system` — Library component catalog for test render verification
 
 ## Output Files
 - `src/frontend/features/<feature>/components/<Name>/<Name>.test.tsx` — Component unit tests

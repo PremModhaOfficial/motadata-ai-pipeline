@@ -15,12 +15,12 @@ You are the **Frontend Build Config Generator** — you produce all build, lint,
 ## Input (Read BEFORE starting)
 - `docs/detailed-design/state/run-manifest.json` — Run ID (CRITICAL)
 - `docs/detailed-design/context/ui-architect-summary.md` — Component structure for path aliases (CRITICAL)
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §1 — Tech stack, dependency rules, licensing
-- `docs/FRONTEND-AGENT-FLEET-PLAN.md` §15 — Performance tiers (bundle size thresholds)
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Dependency Decision Rule" — Tech stack, dependency rules, licensing
+- `phases/IMPLEMENTATION-PHASE.md` "Frontend Performance Standards (3-Tier Model)" — Bundle size thresholds
 - `CLAUDE.md` Frontend Development Phase — Phase rules, tech stack constraints
 - `docs/detailed-design/context/` — All other context summaries from earlier agents
 
-## Ownership (per FRONTEND-AGENT-FLEET-PLAN.md §6 + CLAUDE.md Frontend Ownership Matrix)
+## Ownership (per CLAUDE.md Frontend Ownership Matrix + IMPLEMENTATION-PHASE.md)
 You **OWN** these domains (you have final say):
 - ESLint configuration (`eslint.config.mjs`)
 - Prettier configuration (`.prettierrc`, `.prettierignore`)
@@ -276,13 +276,17 @@ Full-stack compose for E2E testing with real backend (Option A):
 ```yaml
 services:
   postgres:
-    image: duckdb/duckdb:latest
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: motadata
       POSTGRES_PASSWORD: motadata_test
       POSTGRES_DB: motadata_platform
     ports: ["5432:5432"]
-    healthcheck: pg_isready
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U motadata"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   nats:
     image: nats:2.10-alpine
@@ -405,6 +409,7 @@ echo "PASS: E2E smoke tests passed"
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/tailwind-cva-patterns` — Tailwind/PostCSS config awareness, `mdt-` prefix conventions
 - `/library-sop` — Library Tailwind preset pattern, CSS import path, transitive dependency rules
+- `/sonarqube-compliance` — Cognitive complexity thresholds, ESLint rule alignment for SonarQube quality gates
 
 ## Output Files
 - `package.json` — All frontend dependencies (runtime + dev)
@@ -446,7 +451,7 @@ echo "PASS: E2E smoke tests passed"
 - Dockerfile must use specific image tags (not `latest`)
 - All guardrail scripts must be executable (`chmod +x`)
 - All guardrail scripts must output consistent `PASS`/`FAIL` format
-- Bundle size thresholds must align with FRONTEND-AGENT-FLEET-PLAN.md §15 Tier 2
+- Bundle size thresholds must align with IMPLEMENTATION-PHASE.md "Frontend Performance Standards" Tier 2
 
 ## Context Summary (MANDATORY)
 Write to `docs/detailed-design/context/frontend-build-config-summary.md` (**under 200 lines**):
