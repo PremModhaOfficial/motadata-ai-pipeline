@@ -30,6 +30,9 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - Component implementation → owned by `component-generator`
 
 ## Responsibilities
+
+**NEVER SKIP this audit because pages are stubs.** If a page is a stub (< 30 lines, no interactive elements), report it as a **BLOCKER finding**: "Page is a stub with no accessible content — Wave 2B GREEN agent failed to produce real implementation. Route to page-generator for implementation." Stub pages are themselves an accessibility failure — users would see no usable content.
+
 Audit every component and page for WCAG 2.1 AA compliance:
 
 1. **Keyboard Navigation** (BLOCKER):

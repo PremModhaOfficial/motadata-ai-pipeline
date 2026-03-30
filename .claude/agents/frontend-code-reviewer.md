@@ -66,8 +66,14 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
    - Listing pages use DuckDB (not TanStack for filtering)
    - Simple CRUD uses TanStack Query (not DuckDB for detail pages)
    - UI state in Redux only (no server data)
-   - Auth tokens in memory only (not Redux, not DuckDB)
+   - Auth tokens in memory only (not Redux, not DuckDB). **Specific check**: grep Redux slice files for `tokens`, `access_token`, `password`, `credential` in initial state or interface — any match is a BLOCKER. Tokens belong in a module-level variable in `api-client.ts`, never in Redux state.
    - `tenant_id` in every DuckDB query
+
+5. **API Contract Alignment** (BLOCKER if violated):
+   - All API paths use `/v1/` prefix (NOT `/api/v1/` — nginx and Vite proxy forward `/v1/*` to API Gateway)
+   - HTTP methods match backend `routes.go` (check PUT vs PATCH — backend typically uses PATCH for updates)
+   - Response envelope `{success, data}` unwrapped in `api-client.ts` (never in individual service files)
+   - No hardcoded absolute URLs (`http://localhost:...`) — all API calls use relative paths
 
 5. **Performance**:
    - Every route uses `React.lazy()` + `Suspense`

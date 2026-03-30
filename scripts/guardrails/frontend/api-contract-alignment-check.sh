@@ -61,6 +61,30 @@ else
     echo "  PASS: No localStorage/sessionStorage usage"
 fi
 
+# Check 5: No /api/v1/ prefix in service files (should be /v1/ — nginx proxies /v1/* to API Gateway)
+FRONTEND_DIR="${2:-src/frontend}"
+if [ -d "$FRONTEND_DIR" ]; then
+    API_PREFIX_ISSUES=$(grep -rn "'/api/v1\|\"\/api\/v1\|/api/v1/" "$FRONTEND_DIR" --include="*.ts" --include="*.tsx" 2>/dev/null | grep -v node_modules | grep -v "\.test\." || true)
+    if [ -n "$API_PREFIX_ISSUES" ]; then
+        echo "  FAIL: Frontend uses /api/v1/ prefix but backend routes use /v1/ (no /api prefix)"
+        echo "  Files with wrong prefix:"
+        echo "$API_PREFIX_ISSUES" | head -10
+        echo "  Fix: Remove /api prefix — nginx and Vite dev proxy forward /v1/* to API Gateway"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    else
+        echo "  PASS: No /api/v1/ prefix found — using correct /v1/ paths"
+    fi
+
+    # Check 6: HTTP method alignment — flag PUT where PATCH expected (common mismatch)
+    PUT_CALLS=$(grep -rn "\.put\b\|apiClient\.put" "$FRONTEND_DIR" --include="*.ts" --include="*.tsx" 2>/dev/null | grep -v node_modules | grep -v "\.test\." || true)
+    if [ -n "$PUT_CALLS" ]; then
+        echo "  WARN: Found PUT calls — backend typically uses PATCH for updates. Verify against routes.go:"
+        echo "$PUT_CALLS" | head -5
+    else
+        echo "  PASS: No PUT calls found (backend uses PATCH for updates)"
+    fi
+fi
+
 echo ""
 if [ "$FAIL_COUNT" -gt 0 ]; then
     echo "[api-contract-alignment] FAIL: ${FAIL_COUNT} contract alignment issues found"

@@ -50,10 +50,13 @@ After GREEN agents complete for a story, ALL checks must pass:
 1. `npx tsc --noEmit` — must compile
 2. `npx vitest run --reporter=verbose` — story tests + regression check
 3. Story-scoped guardrails: no placeholder-only components, traceability present, no hardcoded strings, valid library imports
+4. **Stub detection (BLOCKER)**: For each page file in the story, verify it has >30 lines AND contains at least one of: `useForm`, `useQuery`, `useMutation`, `useDuckDB`, `onClick`, `onSubmit`, `onChange`. A page that only renders static text or a PLACEHOLDER comment is NOT a real implementation — route back to GREEN agent. This prevents the Wave 2AF scaffold from being accepted as Wave 2B output.
+5. **API path check**: All `fetch`/`apiClient` calls in service files must use `/v1/` prefix (not `/api/v1/`). Verify paths match `routes.go` entries (method + path).
 
 **Lightweight automated review:**
 - Backend: function length < 50 lines, no panic() in library code
 - Frontend: component files < 400 lines, page files < 200 lines, forwardRef + displayName present
+- Frontend: no auth tokens/credentials in Redux state (check for `tokens` or `password` in slice initial state)
 
 If ANY check fails → route to responsible GREEN agent (max 3 retries). If all pass → story marked complete.
 
