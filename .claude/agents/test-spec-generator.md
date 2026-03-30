@@ -295,3 +295,11 @@ Before finalizing your outputs, you MUST:
 4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Test Quality Template (from run 5+6, TS-002/TS-004/TS-006/TS-009 — PERSISTENT)
+When generating test specs, enforce these rules:
+1. Add `t.Parallel()` to every test function using mock-only dependencies (not shared testcontainers)
+2. Use 3-part naming: `Test<Subject>_<Scenario>_<Expected>` (e.g., `TestUserCreate_DuplicateEmail_ReturnsConflict`)
+3. Every assertion includes a context message: `assert.Equal(t, expected, actual, "user email should match input")`
+4. NEVER use `time.Sleep` — use `require.Eventually(t, func() bool { ... }, 5*time.Second, 100*time.Millisecond)` for async assertions
+These patterns were partially addressed in run 5 (naming only) but time.Sleep and assertion context issues persisted into run 6.
