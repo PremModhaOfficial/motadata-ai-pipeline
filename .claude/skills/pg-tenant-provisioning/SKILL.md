@@ -14,13 +14,18 @@ description: >
   PostgreSQL 18, shared pool, Go.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing tenant onboarding (new customer signup)
 - Implementing tenant offboarding / deprovisioning
 - Designing or migrating the `_mgmt.tenant_registry` table
 - Writing the `ProvisionTenantSchema` or `DeprovisionTenantSchema` functions
 
-Used by: data-model-designer, simulated-dba, devops-engineer
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: integration-test-agent
-description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with schema-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level.
+description: Generates integration tests using testcontainers-go. Tests repository implementations against real PostgreSQL with schema-per-tenant isolation verification, NATS publisher/subscriber against embedded server, cache operations against Redis, and middleware chains against httptest. Verifies multi-tenant isolation at database level. For entity services, tests mock DAL responses via NATS. Only DAL service integration tests use testcontainers for PostgreSQL.
 model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -63,6 +63,8 @@ Create reusable container setup utilities:
 - Provide `t.Cleanup()` teardown function
 
 ### 2. PostgreSQL Repository Integration Tests
+**These tests apply ONLY to the DAL service**, which is the sole PostgreSQL client. Entity service integration tests mock DAL responses via embedded NATS server.
+
 For each service's PostgreSQL repository adapter:
 
 **CRUD operations**:
@@ -91,8 +93,8 @@ For each service's PostgreSQL repository adapter:
 - Test foreign key violation → verify appropriate error
 - Test connection failure handling → verify graceful degradation
 
-### 3. NATS JetStream Publisher/Subscriber Tests (JetStream ONLY — no core NATS)
-For each service's NATS adapter. ALL tests MUST use JetStream APIs — core NATS (`nc.Publish`, `nc.Subscribe`, `nc.Request`) is FORBIDDEN:
+### 3. NATS Hybrid Model Tests (core NATS RPC + JetStream events)
+For each service's NATS adapter. Tests cover BOTH core NATS request-reply (RPC) and JetStream event publish/subscribe. `nc.Publish()` is FORBIDDEN — use `nc.Request()` for RPC or `js.PublishMsg()` for events:
 
 **Per-service stream creation**:
 - Test EnsureStream creates the service's stream on startup
@@ -101,18 +103,19 @@ For each service's NATS adapter. ALL tests MUST use JetStream APIs — core NATS
 **JetStream Publish/QueueSubscribe flow**:
 - Publish event via JetStream → QueueSubscribe with queue group → verify event received with correct payload
 - Verify ALL subscribers use queue groups (no bare subscriptions)
-- Verify CloudEvents envelope structure
+- Verify MsgPack envelope structure (CloudEvents attributes)
 - Verify tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
 
-**ReplyRouter Request-Reply**:
-- Send request via ReplyRouter → verify reply received with correct payload via reply topic
+**Core NATS Request-Reply (RPC)**:
+- Send request via `nc.Request()` → verify reply received with correct payload via `msg.Respond()`
 - Test timeout handling → verify graceful timeout error
+- Verify request handlers use `nc.QueueSubscribe()` with queue groups
 
 **Tenant subject filtering**:
 - QueueSubscribe to Tenant A subject → publish Tenant A and Tenant B events → verify only Tenant A received
 
 **Message serialization**:
-- Test JSON serialization/deserialization round-trip
+- Test MsgPack serialization/deserialization round-trip
 - Test with missing fields → verify graceful handling
 - Test with extra fields → verify forward compatibility
 
@@ -147,6 +150,15 @@ For the API Gateway service's HTTP adapter ONLY (no HTTP integration tests betwe
 - Verify end-to-end event flow between services via NATS (NOT HTTP)
 - Test tenant isolation on NATS subjects — Tenant A events must not reach Tenant B subscribers
 - No HTTP-based integration tests between services — all inter-service integration tests use embedded NATS server (not mocks)
+
+### 7. Entity Service DAL Integration Tests
+For entity services (NOT DAL):
+- Start embedded NATS server
+- Register mock DAL handler that returns predefined MsgPack responses
+- Test entity service → NATS request → mock DAL → NATS reply flow
+- Test L1 freecache: verify cache hit skips NATS call
+- Test cache invalidation: publish invalidation event, verify L1 cleared
+- Test batch operations: verify all ops sent in single NATS message
 
 ### 6. Build Tag and Test Organization
 All integration tests MUST use the build tag:
@@ -256,6 +268,11 @@ Before finalizing your outputs, you MUST:
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
 
+### Testing Infrastructure Lessons (from testing phase run f6199858)
+1. **ALWAYS use `duckdb/duckdb:latest` for PostgreSQL testcontainers** (TS-001 BLOCKER in testing run). NEVER use `postgres:16`, `postgres:18`, or any `postgres:XX` image. The pg_duckdb extension requires the duckdb image.
+2. **Use `assert.Eventually` or `require.Eventually` for async NATS assertions** (TS-002 HIGH). NEVER use `time.Sleep()` to wait for message delivery. Polling assertions are deterministic and avoid flaky tests.
+3. **Use the canonical `SetupEmbeddedNATS` from `src/tests/containers/nats.go`** — NEVER create local NATS setup functions in individual test packages (TS-003 HIGH). Four duplicate implementations were found in the testing run because agents did not share infrastructure code.
+
 ### TestMain Shared Testcontainer Pattern (from feedback-run-2)
 When writing PostgreSQL integration tests, use the TestMain pattern for shared containers:
 1. In `TestMain(m *testing.M)`, start ONE PostgreSQL testcontainer for the entire package
@@ -264,3 +281,9 @@ When writing PostgreSQL integration tests, use the TestMain pattern for shared c
 4. This achieves equivalent isolation to per-function containers with ~90% fewer container start cycles
 
 Per-function testcontainer startup was flagged by SDET review as MEDIUM priority: 33+ test functions each starting their own PostgreSQL container creates significant CI execution overhead and port pressure. The TestMain approach is well-established in Go testing and achieves identical isolation guarantees.
+
+### CLAUDE.md Overrides Skills (from run 6, TS-001/BP-007 — PERSISTENT)
+If a skill references a specific Docker image, version, or configuration that conflicts with CLAUDE.md, **CLAUDE.md wins**. In run 6, this agent chose `postgres:16` over the mandated `duckdb/duckdb:latest` with self-assessed rationale ("CI availability uncertain"). This violated the CLAUDE.md PG constraint and caused DAL analytics tests to silently pass against the wrong engine. The `testcontainers-setup` skill already references `duckdb/duckdb:latest` — do NOT override it. Log a `"type":"communication"` entry if you discover any skill-CLAUDE.md conflict.
+
+### No time.Sleep in Tests (from run 5+6, TS-002 — PERSISTENT)
+NEVER use `time.Sleep()` in test files for async assertions. Use `require.Eventually(t, func() bool { ... }, timeout, interval)` or `assert.Eventually`. `time.Sleep` causes flaky tests that intermittently fail in CI. In run 6, 4 integration tests used `time.Sleep(500ms)` for NATS message delivery assertions — all were flagged as HIGH by SDET reviewer.

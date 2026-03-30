@@ -40,6 +40,7 @@ Read ALL files in:
 9. **Test Companion Readiness**: Is the code structured for easy unit testing? Are dependencies injectable?
 10. **Estimated Bug Density**: Based on code quality signals, estimate bugs per KLOC (target: <5 for Go)
 11. **Data Access Layer Conformance**: Does the repository layer follow the platform data pipeline?
+    - DAL service uses its own `internal/parser` types for deserializing inbound JSON — never imports `pkg/dal` (which is the client SDK for entity services)
     - List()/Analytics() return `([]byte, error)` — MsgPack columnar, NOT typed struct slices
     - All list queries use `querybuilder.QueryStruct` DSL — no raw SQL with hardcoded LIMIT/OFFSET
     - Cross-entity data uses `crossjoin.ResolveCrossJoins()` — no SQL JOINs across entities

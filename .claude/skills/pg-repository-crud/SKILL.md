@@ -14,13 +14,18 @@ description: >
   soft delete, PostgreSQL 18, Go.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing any repository struct or interface
 - Configuring the shared connection pool for an app-database
 - Writing Create, FindByID, Update, or SoftDelete operations
 - Managing transactions within a tenant schema
 
-Used by: component-designer, database-architect
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 
@@ -30,7 +35,7 @@ Used by: component-designer, database-architect
 The shared pool is configured once; tenant routing is done via `search_path`.
 
 ```go
-// internal/db/pool/manager.go
+// internal/pool/manager.go (inside data-access-layer service)
 package pool
 
 import (
@@ -92,7 +97,7 @@ func (m *PoolManager) GetOrCreate(ctx context.Context, appDBKey, dsn string) (*p
 Every query must acquire a connection and set `search_path` to the tenant schema.
 
 ```go
-// internal/db/schema/router.go
+// internal/pool/tenant.go (inside data-access-layer service)
 package schema
 
 import (
@@ -143,7 +148,7 @@ type IncidentRepository interface {
     Analytics(ctx context.Context, tenantSchema string, qs querybuilder.QueryStruct) ([]byte, error)
 }
 
-// internal/db/repository/incident_repo.go
+// internal/handler/handler.go (inside data-access-layer service — DAL handles all CRUD)
 var _ outbound.IncidentRepository = (*IncidentRepo)(nil)
 
 type IncidentRepo struct {

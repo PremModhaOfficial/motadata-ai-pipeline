@@ -49,8 +49,8 @@ import ("fmt"; "os"; "strconv"; "time")
 
 type Config struct {
     Port            int
-    DatabaseURL     string
     NATSUrl         string
+    DALTimeout      time.Duration
     LogLevel        string
     ShutdownTimeout time.Duration
 }
@@ -58,11 +58,10 @@ type Config struct {
 func Load() (Config, error) {
     port, err := strconv.Atoi(getEnv("PORT", "8080"))
     if err != nil { return Config{}, fmt.Errorf("invalid PORT: %w", err) }
-    dbURL := os.Getenv("DATABASE_URL")
-    if dbURL == "" { return Config{}, fmt.Errorf("DATABASE_URL is required") }
     return Config{
-        Port: port, DatabaseURL: dbURL,
+        Port: port,
         NATSUrl: getEnv("NATS_URL", "nats://localhost:4222"),
+        DALTimeout: 5 * time.Second,
         LogLevel: getEnv("LOG_LEVEL", "info"), ShutdownTimeout: 30 * time.Second,
     }, nil
 }
@@ -91,10 +90,8 @@ func main() {
     logger, _ := zap.NewProduction()
     defer logger.Sync()
 
-    // Database connection
-    pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
-    if err != nil { logger.Fatal("connecting to database", zap.Error(err)) }
-    defer pool.Close()
+    // L1 Cache (in-process, for GET-by-ID)
+    l1Cache := freecache.NewCache(100 * 1024 * 1024) // 100MB
 
     // NATS connection (primary communication transport)
     nc, err := nats.Connect(cfg.NATSUrl,
@@ -116,6 +113,9 @@ func main() {
     })
     if err != nil { logger.Fatal("creating stream", zap.Error(err)) }
 
+    // DAL client (all DB operations via NATS to data-access-layer)
+    dalClient := dal.NewClient(nc, dal.WithTimeout(5*time.Second))
+
     // Initialize core NATS request-reply for JetStream-based request-reply
     replyRouter := Newcore NATS request-reply(js, "order-service")
     if err := replyRouter.Start(ctx); err != nil {
@@ -125,7 +125,7 @@ func main() {
     // Register JetStream queue group subscription handlers (inbound adapters)
     // ALL subscriptions MUST use QueueSubscribe -- bare Subscribe is FORBIDDEN
     sub, err := js.QueueSubscribe("tenant.*.order-service.order.>", "order-service",
-        orderHandler(pool, js, logger),
+        orderHandler(dalClient, l1Cache, js, logger),
         nats.Durable("order-service-main"), nats.ManualAck(),
     )
     if err != nil { logger.Fatal("subscribing to orders", zap.Error(err)) }
@@ -133,14 +133,14 @@ func main() {
     // Register request-reply handlers via JetStream queue subscribe
     // (NOT core NATS nc.QueueSubscribe -- use JetStream js.QueueSubscribe)
     reqSub, err := js.QueueSubscribe("tenant.*.order-service.query.>", "order-service",
-        orderQueryHandler(pool, replyRouter, logger),
+        orderQueryHandler(dalClient, l1Cache, replyRouter, logger),
         nats.Durable("order-service-queries"), nats.ManualAck(),
     )
     if err != nil { logger.Fatal("subscribing to order queries", zap.Error(err)) }
 
     // HTTP only for health/readiness probes (NOT business endpoints)
     mux := http.NewServeMux()
-    mux.HandleFunc("GET /healthz", healthHandler(pool, nc))
+    mux.HandleFunc("GET /healthz", healthHandler(nc))
     srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: mux}
     go func() {
         if err := srv.ListenAndServe(); err != http.ErrServerClosed {
@@ -154,6 +154,7 @@ func main() {
     _ = sub.Drain()           // Drain JetStream subscriptions first
     _ = reqSub.Drain()        // Drain JetStream query subscriptions
     _ = replyRouter.Stop()    // Stop request handler
+    _ = dalClient.Close()     // Close DAL client
     nc.Close()                // Close NATS connection
     _ = srv.Shutdown(shutdownCtx)
 }
@@ -216,22 +217,17 @@ func main() {
 
 ## Health Check Handler
 
-Health check includes both database and NATS connectivity.
+Health check verifies NATS connectivity. Entity services do not have a database
+pool -- all DB operations go through the DAL service via NATS.
 
 ```go
-func healthHandler(pool *pgxpool.Pool, nc *nats.Conn) http.HandlerFunc {
+func healthHandler(nc *nats.Conn) http.HandlerFunc {
     return func(w http.ResponseWriter, r *http.Request) {
-        if pool != nil {
-            if err := pool.Ping(r.Context()); err != nil {
-                http.Error(w, `{"status":"unhealthy","reason":"database"}`, http.StatusServiceUnavailable)
-                return
-            }
-        }
         if nc != nil && !nc.IsConnected() {
             http.Error(w, `{"status":"unhealthy","reason":"nats"}`, http.StatusServiceUnavailable)
             return
         }
-        w.Header().Set("Content-Type", "application/json")
+        w.Header().Set("Content-Type", "application/x-msgpack")
         _, _ = w.Write([]byte(`{"status":"healthy"}`))
     }
 }
@@ -282,3 +278,4 @@ ENTRYPOINT ["/server"]
 6. **Missing NATS connection setup in service bootstrap** -- Every domain service must establish a NATS connection, JetStream context, and auto-create its per-service stream during initialization, alongside the database pool.
 7. **Using core NATS subscribe/request** -- All subscriptions MUST use JetStream `QueueSubscribe` with queue groups. Core NATS `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers (use `nc.Request()` for RPC instead). Use `js.QueueSubscribe` for subscriptions and the core NATS request-reply pattern for request-reply.
 8. **Missing per-service stream creation** -- Every service must create its own JetStream stream on startup with subjects `["tenant.*.{service}.>", ""]`. This must happen after NATS connection but before registering any subscription handlers.
+9. **Connecting entity services to PostgreSQL** -- Entity services use DAL via NATS, not pgxpool. Only the data-access-layer service imports pgxpool and manages database connections.

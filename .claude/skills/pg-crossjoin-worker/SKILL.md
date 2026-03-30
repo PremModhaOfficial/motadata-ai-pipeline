@@ -14,12 +14,17 @@ description: >
   concurrency, EntityResolver, parallel fetch, no SQL JOIN, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Implementing cross-entity data resolution after a primary SQL query
 - Building or reviewing any worker-pool pattern for parallel data fetching
 - Extending QueryStruct execution with new joinable entity types
 
-Used by: component-designer, database-architect, query-builder
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 
@@ -39,7 +44,7 @@ entity names (e.g. `["user", "asset"]`):
 ## EntityResolver Interface
 
 ```go
-// internal/db/crossjoin/resolver.go
+// internal/crossjoin/resolver.go (inside data-access-layer service)
 package crossjoin
 
 import "context"
@@ -58,7 +63,7 @@ type EntityResolver interface {
 ## ResolveCrossJoins — Bounded Worker Pool
 
 ```go
-// internal/db/crossjoin/resolver.go
+// internal/crossjoin/resolver.go (inside data-access-layer service)
 package crossjoin
 
 import (
@@ -195,7 +200,7 @@ After merging, extend the SQL columns list with the dotted cross-join fields
 that were requested in `QueryStruct.Columns`.
 
 ```go
-// internal/db/crossjoin/columns.go
+// internal/crossjoin/columns.go (inside data-access-layer service)
 package crossjoin
 
 import "strings"
@@ -223,45 +228,36 @@ func AppendCrossJoinColumns(sqlCols []string, qsColumns string, joinSpecs []stri
 
 ---
 
-## Integration: List() with Cross-Join Resolution
+## Integration: DAL Handler with Cross-Join Resolution
 
 ```go
-// Excerpt from IncidentRepo.List() showing where cross-join fits
-func (r *IncidentRepo) List(ctx context.Context, tenantSchema string, qs querybuilder.QueryStruct) ([]byte, error) {
-    querybuilder.EnforcePagination(&qs)
-    compiled, err := querybuilder.Compile(qs, tenantSchema)
-    if err != nil {
-        return nil, err
-    }
+// internal/handler/handler.go — HandleList shows where cross-join fits in the DAL pipeline
+func (h *Handler) HandleList(msg *nats.Msg) {
+    req, _ := h.parser.ParseListRequest(msg.Data)
+    h.parser.Validate(req.Query)
 
-    conn, err := schema.AcquireForTenant(ctx, r.pool, tenantSchema)
-    if err != nil {
-        return nil, err
-    }
-    defer conn.Release()
+    compiler.EnforcePagination(req.Query)
+    compiled, err := h.compiler.Compile(req.Query, req.TenantSchema)
+    if err != nil { h.replyError(msg, err); return }
 
-    rows, err := conn.Query(ctx, compiled.SQL, compiled.Args...)
-    if err != nil {
-        return nil, fmt.Errorf("list query: %w", err)
-    }
+    // Execute via OLTP or DuckDB
+    rows, err := h.executor.Execute(ctx, req.TenantSchema, compiled)
+    if err != nil { h.replyError(msg, err); return }
     defer rows.Close()
 
     results, sqlColumns, err := scanToMaps(rows)
-    if err != nil {
-        return nil, err
-    }
+    if err != nil { h.replyError(msg, err); return }
 
     // App-layer cross-join: resolve after primary query, bounded workers
     if len(compiled.CrossJoins) > 0 {
-        results, err = crossjoin.ResolveCrossJoins(ctx, results, compiled.CrossJoins, r.resolver, 4)
-        if err != nil {
-            return nil, err
-        }
-        sqlColumns = crossjoin.AppendCrossJoinColumns(sqlColumns, qs.Columns, compiled.CrossJoins)
+        results, err = h.crossjoin.Resolve(ctx, results, compiled.CrossJoins, 4)
+        if err != nil { h.replyError(msg, err); return }
+        sqlColumns = crossjoin.AppendCrossJoinColumns(sqlColumns, req.Query.Columns, compiled.CrossJoins)
     }
 
-    pagination := buildPaginationMeta(results, qs)
-    return encoding.EncodeColumnar(results, sqlColumns, pagination)
+    pagination, results := encoding.BuildCursorMeta(results, req.Query.Pagination.Limit)
+    msgpackBytes, _ := encoding.EncodeColumnar(results, sqlColumns, pagination)
+    msg.Respond(msgpackBytes)
 }
 ```
 

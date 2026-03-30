@@ -1,0 +1,82 @@
+{
+  "_comment": "Mutation testing configuration for go-mutesting. Run: go-mutesting ./... with these settings.",
+  "run_id": "f6199858-d1c6-4fa6-a795-8e09393ab42c",
+  "tool": "go-mutesting",
+  "fallback_tool": "gremlins",
+  "score_threshold_pct": 70,
+  "hard_requirement_packages": [
+    "github.com/motadata/platform/pkg/auth",
+    "github.com/motadata/platform/pkg/tenant",
+    "github.com/motadata/platform/services/identity-service/internal/domain",
+    "github.com/motadata/platform/services/data-access-layer/internal/compiler"
+  ],
+  "target_packages": [
+    {
+      "path": "github.com/motadata/platform/services/identity-service/internal/domain",
+      "tier": "CRITICAL",
+      "reason": "Password hashing (argon2id), session management, password reset token lifecycle"
+    },
+    {
+      "path": "github.com/motadata/platform/services/data-access-layer/internal/compiler",
+      "tier": "CRITICAL",
+      "reason": "QueryStruct → parameterized SQL compilation, SQL injection prevention, mass-delete guard"
+    },
+    {
+      "path": "github.com/motadata/platform/services/data-access-layer/internal/parser",
+      "tier": "CRITICAL",
+      "reason": "MsgPack deserialization of incoming query requests"
+    },
+    {
+      "path": "github.com/motadata/platform/services/data-access-layer/internal/encoding",
+      "tier": "CRITICAL",
+      "reason": "Column-oriented MsgPack encoding of query results"
+    },
+    {
+      "path": "github.com/motadata/platform/services/data-access-layer/internal/pool",
+      "tier": "CRITICAL",
+      "reason": "Tenant schema routing, search_path isolation, DSN derivation"
+    },
+    {
+      "path": "github.com/motadata/platform/services/incident-service/internal/domain",
+      "tier": "CRITICAL",
+      "reason": "Incident state machine FSM, priority/status validation"
+    },
+    {
+      "path": "github.com/motadata/platform/services/sla-service/internal/domain",
+      "tier": "HIGH",
+      "reason": "Business hours calculation, SLA threshold validation, timer arithmetic"
+    },
+    {
+      "path": "github.com/motadata/platform/pkg/auth",
+      "tier": "CRITICAL",
+      "reason": "JWT validation, JWKS caching, OPA authorization"
+    },
+    {
+      "path": "github.com/motadata/platform/pkg/middleware",
+      "tier": "HIGH",
+      "reason": "NATS middleware chain: tenant extraction, auth, panic recovery"
+    },
+    {
+      "path": "github.com/motadata/platform/pkg/tenant",
+      "tier": "CRITICAL",
+      "reason": "Schema name derivation (tenant isolation), tenant context propagation"
+    }
+  ],
+  "mutation_operators": [
+    "conditional_boundary",
+    "negate_conditionals",
+    "remove_conditionals",
+    "math_operators",
+    "return_values",
+    "void_method_calls"
+  ],
+  "excluded_patterns": [
+    "**/*_test.go",
+    "**/testutil/**",
+    "**/mocks/**",
+    "**/cmd/**",
+    "**/*.pb.go"
+  ],
+  "timeout_per_mutant_seconds": 30,
+  "parallel_workers": 4
+}

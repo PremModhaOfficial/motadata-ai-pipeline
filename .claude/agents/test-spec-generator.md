@@ -17,15 +17,16 @@ You write tests for ONE story at a time that:
 
 Your tests are the **specification for one story**. They are the contract that the story's implementation must satisfy.
 
-## JetStream-Only NATS Communication Testing (NON-NEGOTIABLE)
-Write tests for JetStream message handlers, NOT HTTP handlers, for all inter-service communication. Core NATS APIs (`nc.Publish`, `nc.Subscribe`, `nc.Request`) are FORBIDDEN in all test code and tested code:
-- Test JetStream QueueSubscribe handlers with expected message payloads (all subscribers use queue groups)
-- Test event publishing assertions on state-changing operations (via JetStream publish)
-- Test ReplyRouter request-reply patterns with expected request/response pairs (NOT core NATS request-reply)
-- Test EnsureStream per-service stream creation on startup
+## Hybrid NATS Communication Testing (NON-NEGOTIABLE)
+Write tests for the hybrid NATS model: Core NATS `nc.Request()` for synchronous RPC and JetStream WorkQueue streams for durable async events. `nc.Publish()` is FORBIDDEN (no ack, no response):
+- Test Core NATS request handlers registered via `nc.QueueSubscribe()` with expected request/response pairs
+- Test JetStream event subscribers registered via `js.QueueSubscribe()` with expected message payloads
+- Test event publishing assertions on state-changing operations (via `js.PublishMsg()`)
+- Test EnsureStream per-service event stream creation on startup
 - `httptest` is ONLY for API Gateway HTTP handler tests
-- Test CloudEvents envelope serialization
-- Verify subject naming follows `tenant.{tenant_id}.{service}.{entity}.{action}` pattern
+- Test MsgPack envelope serialization (CloudEvents attributes)
+- Verify subject naming follows `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}` pattern
+- All subscribers MUST use queue groups — request handlers via `nc.QueueSubscribe()`, event handlers via `js.QueueSubscribe()`
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
@@ -172,7 +173,7 @@ For the assigned **story**, generate tests in these categories (only the categor
 - NOT-FOUND scenarios returning appropriate errors
 
 ### 4. NATS Adapter Tests — `internal/adapters/nats/*_test.go`
-- Publish tests: verify message envelope format (CloudEvents)
+- Publish tests: verify message envelope format (MsgPack with CloudEvents attributes)
 - Subscribe handler tests: verify correct handler invocation with parsed payload
 - Request-reply tests: verify request sends and response parsing
 - Tenant-scoped subject construction verification
@@ -294,3 +295,11 @@ Before finalizing your outputs, you MUST:
 4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Test Quality Template (from run 5+6, TS-002/TS-004/TS-006/TS-009 — PERSISTENT)
+When generating test specs, enforce these rules:
+1. Add `t.Parallel()` to every test function using mock-only dependencies (not shared testcontainers)
+2. Use 3-part naming: `Test<Subject>_<Scenario>_<Expected>` (e.g., `TestUserCreate_DuplicateEmail_ReturnsConflict`)
+3. Every assertion includes a context message: `assert.Equal(t, expected, actual, "user email should match input")`
+4. NEVER use `time.Sleep` — use `require.Eventually(t, func() bool { ... }, 5*time.Second, 100*time.Millisecond)` for async assertions
+These patterns were partially addressed in run 5 (naming only) but time.Sleep and assertion context issues persisted into run 6.

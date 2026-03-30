@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "redis-absence-check",
+  "description": "Verifies architecture artifacts do not contain Redis/ElastiCache/Valkey references when NATS KV is the resolved caching strategy.",
+  "rationale": "Infrastructure-architect shipped Redis in architecture artifacts in 4 consecutive runs despite pattern-advisor resolving caching to NATS KV every time. Prompt patches were ineffective (3 attempts). This guardrail provides a hard automated gate.",
+  "source_evidence": ["CTO B1 (run #4)", "Phase-retro pattern #1 (4 runs)", "IMP-R3-004 ineffective"],
+  "confidence": "high",
+  "check_logic": "Step 1: Check if decision log contains a decision resolving caching to NATS KV. Step 2: If yes, grep all files in docs/architecture/ for patterns: redis, elasticache, valkey, memcached (case-insensitive). Step 3: Exclude decision log entries and review files (they may reference Redis in the 'rejected alternative' context). Step 4: FAIL if any non-excluded file contains these patterns.",
+  "pass_criteria": "Zero Redis/ElastiCache/Valkey references in architecture design artifacts when NATS KV is resolved.",
+  "fail_criteria": "Any architecture design artifact (not review, not decision log) contains redis/elasticache/valkey reference.",
+  "phase": "architecture",
+  "run_id": "92660620-7a32-435f-bdfa-f59a047fc9eb"
+}

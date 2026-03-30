@@ -41,6 +41,7 @@ Layer 0 (no SDK deps):  pkg/errors, pkg/config
 Layer 1 (uses Layer 0): pkg/tenant, pkg/logging
 Layer 2 (uses 0-1):     pkg/auth, pkg/observability
 Layer 3 (uses 0-2):     pkg/nats (Publisher, Subscriber, core NATS request-reply, EnsureStream), pkg/middleware
+Layer 4 (uses 0-3):     pkg/dal (DAL NATS client), pkg/cache (freecache L1 wrapper)
 ```
 
 **NATS SDK is the primary communication abstraction.** The SDK must provide
@@ -488,14 +489,14 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("starting request handler: %w", err)
 	}
 
-	// Layer 3c: Database pool
-	pool, err := pgxpool.New(ctx, config.MustEnv("DATABASE_URL"))
-	if err != nil {
-		return fmt.Errorf("initializing database: %w", err)
-	}
+	// Layer 4: DAL client (all DB operations via NATS to data-access-layer)
+	dalClient := dal.NewClient(nc, dal.WithTimeout(5*time.Second))
+
+	// Layer 4a: L1 cache (freecache, in-process)
+	l1Cache := cache.NewL1(cache.WithSize(100 * 1024 * 1024))
 
 	// Shutdown in reverse order.
-	defer pool.Close()
+	defer dalClient.Close()
 	defer replyRouter.Stop()
 	defer nc.Close()
 	defer tracer.Shutdown(ctx)
@@ -563,7 +564,7 @@ import "github.com/yourorg/order-service/internal/domain/model" // FORBIDDEN
 
 4. **Not defining an interface for the SDK's primary behavior** -- Without an interface, services cannot mock the SDK in unit tests. Every SDK must export an interface that its concrete type implements, with a compile-time `var _ Interface = (*ConcreteType)(nil)` check.
 
-5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> EnsureStream -> core NATS request-reply -> database.
+5. **Initializing SDKs in the wrong order** -- The observability SDK must be ready before the NATS SDK so that NATS operations are traced. Follow the layer order: config -> logging -> observability -> auth -> NATS -> EnsureStream -> core NATS request-reply -> DAL client -> L1 cache.
 
 6. **Using core NATS instead of JetStream** -- `nc.Publish()`, `nc.Subscribe() without queue group is FORBIDDEN — use nc.QueueSubscribe() for request handlers or js.QueueSubscribe() for event subscribers — use nc.Request() for RPC, js.PublishMsg() for events. All publishing uses `js.PublishMsg`, all subscriptions use JetStream `QueueSubscribe` with queue groups, and all request-reply uses the hybrid model: nc.Request() for RPC, js.PublishMsg() for events.
 

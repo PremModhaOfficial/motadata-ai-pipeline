@@ -293,7 +293,7 @@ authorization:
 // GOOD: Validate event schema before processing
 func (h *Handler) onEntityCreated(msg *nats.Msg) {
     var event CloudEvent
-    if err := json.Unmarshal(msg.Data, &event); err != nil {
+    if err := msgpack.Unmarshal(msg.Data, &event); err != nil {
         h.logger.Warn("malformed event", "error", err, "subject", msg.Subject)
         if termErr := msg.Term(); termErr != nil {
             h.logger.Error("failed to term message", "error", termErr)

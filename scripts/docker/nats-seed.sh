@@ -78,12 +78,21 @@ create_stream() {
         || log "  Already exists: ${name} (skipped)"
 }
 
-create_stream "IDENTITY"       "tenant.*.identity.*.event.>"
-create_stream "AUTHORIZATION"  "tenant.*.authorization.*.event.>"
-create_stream "NOTIFICATION"   "tenant.*.notification.*.event.>"
-create_stream "INCIDENT"       "tenant.*.incident.*.event.>"
-create_stream "TENANT"         "tenant.*.tenant.*.event.>"
-create_stream "API_GATEWAY"    "tenant.*.api-gateway.*.event.>"
+create_stream "IDENTITY"         "tenant.*.identity.*.event.>"
+create_stream "AUTHORIZATION"    "tenant.*.authorization.*.event.>"
+create_stream "NOTIFICATION"     "tenant.*.notification.*.event.>"
+create_stream "INCIDENT"         "tenant.*.incident.*.event.>"
+create_stream "TENANT"           "tenant.*.tenant.*.event.>"
+create_stream "API_GATEWAY"      "tenant.*.api-gateway.*.event.>"
+
+# Incident module streams (BC-1 through BC-4)
+# Per-service streams follow: name=INCIDENT_{SERVICE}, subjects=["tenant.*.incident-{service}.*.event.>"]
+# WorkQueue retention: messages removed after ack (at-least-once delivery)
+# Max-age=168h (7 days) for event replay during service restarts
+create_stream "INCIDENT_CORE"    "tenant.*.incident-core.*.event.>"
+create_stream "INCIDENT_COLLAB"  "tenant.*.incident-collab.*.event.>"
+create_stream "INCIDENT_CONFIG"  "tenant.*.incident-config.*.event.>"
+create_stream "INCIDENT_SLA"     "tenant.*.incident-sla.*.event.>"
 
 # ---------------------------------------------------------------------------
 # 3. Create KV bucket: tenant-connections

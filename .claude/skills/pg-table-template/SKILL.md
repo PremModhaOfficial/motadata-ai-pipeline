@@ -13,13 +13,18 @@ description: >
   partitioning, optimistic locking, soft delete, PostgreSQL 18, schema-per-tenant.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Writing a `CREATE TABLE` migration
 - Adding or reviewing indexes on any table
 - Deciding whether to partition a table
 - Implementing optimistic locking UPDATE queries
 
-Used by: database-architect, data-model-designer, simulated-dba
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 

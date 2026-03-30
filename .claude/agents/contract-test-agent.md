@@ -71,7 +71,7 @@ For EACH NATS event defined in AsyncAPI specs. All tests verify JetStream-only p
 - **Tenant subject test**: Verify events are published to correct tenant-scoped subjects: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - **Per-service stream test**: Verify each service publishes only to its owned stream
 - **Reply topic contract test**: For request-reply interactions, verify ReplyRouter reply topic pattern matches AsyncAPI spec
-- **CloudEvents envelope test**: Verify all events include required CloudEvents attributes
+- **MsgPack envelope test**: Verify all events include required CloudEvents attributes in MsgPack-serialized envelope
 - One test file per event type: `<event_name>_contract_test.go`
 
 ### 3. OpenAPI Spec Compliance Tests — `src/tests/contracts/openapi/`
@@ -98,7 +98,7 @@ Contract tests verify **AsyncAPI 2.6 compliance** for ALL NATS message schemas. 
 - Provider state handler registry
 - Contract test fixture builders
 - Multi-tenant context builders for contract tests
-- Schema validation utilities (JSON Schema validation for event payloads)
+- Schema validation utilities (MsgPack schema validation for event payloads)
 
 ## Build Tag Requirement
 ALL contract test files MUST include the build tag:

@@ -67,8 +67,9 @@ All rules from CLAUDE.md (#1–#16) apply equally to testing agents, with these 
     - **Optimistic locking**: Tests verify concurrent update conflict detection (`version` mismatch → 409 Conflict)
     - **Soft delete**: Tests verify `is_deleted` filtering, no hard DELETEs in SQL
     - **Schema-per-tenant isolation**: Cross-tenant isolation tests verify one tenant cannot access another's data
-    - **QueryStruct DSL**: Tests verify parameterized SQL generation, no SQL injection via DSL
+    - **QueryStruct MsgPack DSL**: Tests verify parameterized SQL generation, no SQL injection via DSL. Tests verify QueryStruct payloads are MsgPack-encoded (not JSON)
     - **MsgPack columnar encoding**: Tests verify `EncodeColumnar()` / `DecodeColumnar()` round-trip fidelity
+    - **MsgPack-only NATS payloads**: Tests verify all NATS message handlers use `msgpack.Unmarshal` (not `json.Unmarshal`). Tests verify all NATS publishers use `msgpack.Marshal` (not `json.Marshal`). `encoding/json` is forbidden in NATS adapter code
     - **pg_duckdb analytics**: Tests verify GROUP BY queries route to DuckDB engine
 
 ### Testing Ownership Matrix

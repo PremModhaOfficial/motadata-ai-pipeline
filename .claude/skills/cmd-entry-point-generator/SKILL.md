@@ -2,10 +2,10 @@
 name: cmd-entry-point-generator
 description: >
   Templates and guidance for generating cmd/{service}/main.go entry points
-  for Go microservices. Covers NATS JetStream connection, PostgreSQL pool,
-  OTel setup, graceful shutdown, health check, and DI wiring.
+  for Go microservices. Covers NATS JetStream connection, DAL client,
+  freecache L1, OTel setup, graceful shutdown, health check, and DI wiring.
   Keywords: cmd, main.go, entry point, scaffold, graceful shutdown,
-  NATS, PostgreSQL, OTel, health check, DI, microservice.
+  NATS, DAL, freecache, OTel, health check, DI, microservice.
 ---
 
 # cmd Entry Point Generator
@@ -106,11 +106,14 @@ func main() {
     publisher := natspkg.NewPublisher(js)
     subscriber := natspkg.NewSubscriber(js)
 
-    // 8. TODO: Initialize database connection manager
-    // connManager := tenant.NewConnectionManager(cfg.ControlPlaneDBURL)
+    // 8. Initialize L1 cache (freecache, in-process)
+    l1Cache := freecache.NewCache(100 * 1024 * 1024) // 100MB
+
+    // 8a. Initialize DAL client (all DB operations via NATS)
+    dalClient := dal.NewClient(nc, dal.WithTimeout(5*time.Second))
 
     // 9. TODO: Wire application services and handlers
-    // svc := application.NewService(connManager, publisher)
+    // svc := application.NewService(dalClient, l1Cache, publisher)
     // handlers := buildHandlers(logger, svc, publisher)
 
     // 10. TODO: Register NATS subscriptions
@@ -146,6 +149,94 @@ func main() {
     logger.Info("stopped", "service", serviceName)
 }
 ```
+
+## DAL Service main.go Template (data-access-layer ONLY)
+
+The DAL service is the ONLY service that connects to PostgreSQL and Dragonfly.
+Use this template for `services/data-access-layer/cmd/server/main.go`:
+
+```go
+package main
+
+import (
+    "context"
+    "log/slog"
+    "os"
+    "os/signal"
+    "syscall"
+    "time"
+
+    "github.com/jackc/pgx/v5/pgxpool"
+    "github.com/nats-io/nats.go"
+    "github.com/redis/go-redis/v9"
+)
+
+const serviceName = "data-access-layer"
+
+func main() {
+    logger := slog.Default()
+    ctx, stop := signal.NotifyContext(context.Background(),
+        os.Interrupt, syscall.SIGTERM)
+    defer stop()
+
+    // 1. Connect to PostgreSQL (DAL is the SOLE pgxpool client)
+    pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+    if err != nil {
+        logger.Error("connecting to PostgreSQL", "error", err)
+        os.Exit(1)
+    }
+    defer pool.Close()
+
+    // 2. Connect to Dragonfly (L2 shared cache)
+    dragonfly := redis.NewClient(&redis.Options{
+        Addr:     os.Getenv("DRAGONFLY_URL"),
+        PoolSize: 50,
+    })
+    defer dragonfly.Close()
+
+    // 3. Connect to NATS
+    nc, err := nats.Connect(os.Getenv("NATS_URL"))
+    if err != nil {
+        logger.Error("connecting to NATS", "error", err)
+        os.Exit(1)
+    }
+    defer nc.Close()
+    js, _ := nc.JetStream()
+
+    // 4. Ensure DAL event stream (cache invalidation events)
+    js.AddStream(&nats.StreamConfig{
+        Name:      "DATA_ACCESS_LAYER",
+        Subjects:  []string{"tenant.*.dal.*.event.>"},
+        Retention: nats.WorkQueuePolicy,
+        Storage:   nats.FileStorage,
+    })
+
+    // 5. Wire DAL handlers
+    handler := NewDALHandler(pool, dragonfly, js, logger)
+
+    // 6. Register NATS request handlers
+    nc.QueueSubscribe("tenant.*.dal.*.request.get",       "dal-get",       handler.HandleGet)
+    nc.QueueSubscribe("tenant.*.dal.*.request.list",      "dal-list",      handler.HandleList)
+    nc.QueueSubscribe("tenant.*.dal.*.request.analytics", "dal-analytics", handler.HandleAnalytics)
+    nc.QueueSubscribe("tenant.*.dal.*.request.create",    "dal-create",    handler.HandleCreate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.update",    "dal-update",    handler.HandleUpdate)
+    nc.QueueSubscribe("tenant.*.dal.*.request.delete",    "dal-delete",    handler.HandleDelete)
+    nc.QueueSubscribe("tenant.*.dal.request.batch",       "dal-batch",     handler.HandleBatch)
+
+    logger.Info("DAL service started", "service", serviceName)
+    <-ctx.Done()
+    logger.Info("shutting down", "service", serviceName)
+    nc.Drain()
+}
+```
+
+**Key differences from entity services:**
+- Has `pgxpool.New()` — entity services use `dal.NewClient()` instead
+- Has `redis.NewClient()` for Dragonfly L2 — entity services use `freecache` for L1 only
+- Registers handlers on `tenant.*.dal.*.request.*` subjects
+- No freecache (L1 is entity-service-side only)
+
+---
 
 ## Checklist for Each Service
 

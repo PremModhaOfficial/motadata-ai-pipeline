@@ -1,0 +1,62 @@
+{
+  "title": "घटनाएँ",
+  "description": "घटनाओं का प्रबंधन और ट्रैकिंग करें",
+  "create_incident": "घटना बनाएँ",
+  "edit_incident": "घटना संपादित करें",
+  "incident_details": "घटना विवरण",
+  "search_placeholder": "घटनाएँ खोजें...",
+  "columns": {
+    "title": "शीर्षक",
+    "status": "स्थिति",
+    "priority": "प्राथमिकता",
+    "assignee": "सौंपा गया",
+    "created_at": "बनाया गया"
+  },
+  "fields": {
+    "title": "शीर्षक",
+    "description": "विवरण",
+    "priority": "प्राथमिकता",
+    "status": "स्थिति",
+    "category": "श्रेणी",
+    "assignee": "सौंपा गया",
+    "reporter": "रिपोर्टर",
+    "group": "समूह"
+  },
+  "status": {
+    "open": "खुला",
+    "in_progress": "प्रगति में",
+    "pending": "लंबित",
+    "resolved": "समाधान किया गया",
+    "closed": "बंद"
+  },
+  "priority": {
+    "critical": "गंभीर",
+    "high": "उच्च",
+    "medium": "मध्यम",
+    "low": "निम्न"
+  },
+  "sla": {
+    "response_due": "प्रतिक्रिया देय",
+    "resolution_due": "समाधान देय",
+    "breached": "उल्लंघन",
+    "on_track": "समय पर"
+  },
+  "transition_status": "स्थिति बदलें",
+  "created_successfully": "घटना सफलतापूर्वक बनाई गई",
+  "updated_successfully": "घटना सफलतापूर्वक अपडेट की गई",
+  "empty": {
+    "title": "कोई घटना नहीं मिली",
+    "description": "आरंभ करने के लिए अपनी पहली घटना बनाएँ"
+  },
+  "errors": {
+    "title_required": "शीर्षक आवश्यक है",
+    "description_required": "विवरण आवश्यक है",
+    "body_required": "संदेश का मुख्य भाग आवश्यक है",
+    "worklog_description_required": "कार्य विवरण आवश्यक है",
+    "time_positive": "समय सकारात्मक होना चाहिए",
+    "task_title_required": "कार्य शीर्षक आवश्यक है",
+    "preset_name_required": "प्रीसेट नाम आवश्यक है",
+    "load_failed": "घटनाएँ लोड करने में विफल",
+    "create_failed": "घटना बनाने में विफल"
+  }
+}

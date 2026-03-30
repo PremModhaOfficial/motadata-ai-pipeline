@@ -1,6 +1,6 @@
 ---
 name: code-generator
-description: Generates compilable Go service code for each microservice from detailed designs. Produces hexagonal architecture packages including domain models, application services, ports, adapters for PostgreSQL/NATS/HTTP, and DI wiring with graceful shutdown.
+description: Generates compilable Go service code for each microservice from detailed designs. Produces hexagonal architecture packages including domain models, application services, ports, adapters for DAL-client/NATS/HTTP, and DI wiring with graceful shutdown. Entity services communicate with the centralized DAL via NATS for all database operations.
 model: opus
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
@@ -44,14 +44,14 @@ When instructed to **fix failing tests for a story**, you:
 
 The implementation MUST pass all tests written by test-spec-generator for the assigned story.
 
-## JetStream-Only NATS Communication (NON-NEGOTIABLE)
-Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS **JetStream only** — core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN**:
-- **Per-service stream creation**: Every service MUST call `EnsureStream` on startup to create its owned JetStream stream
-- All inbound inter-service handlers use **JetStream QueueSubscribe** with queue groups (no bare subscriptions)
-- All outbound inter-service calls use **JetStream publish** or **ReplyRouter** (reply-topic pattern) via `pkg/nats` SDK
+## Hybrid NATS Communication (NON-NEGOTIABLE)
+Generated services MUST NOT import `net/http` for inter-service communication. ALL inter-service communication uses NATS with a **hybrid model** — core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response):
+- **Synchronous RPC**: Use core NATS `nc.Request()` / `nc.RequestMsg()` for request-reply. Request handlers register via `nc.QueueSubscribe()` with queue groups. API Gateway uses `nc.RequestMsg()` with timeout
+- **Async domain events**: Use JetStream `js.PublishMsg()` for durable events. Event handlers register via `js.QueueSubscribe()` with queue groups
+- **Per-service event stream creation**: Every service MUST call `EnsureStream` on startup to create its owned JetStream stream for domain events
+- Subject naming: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}` — request subjects use core NATS, event subjects go through JetStream
 - The ONLY HTTP handler code permitted is for the **API Gateway service** (external client-facing endpoints)
 - Every service MUST publish domain events on state changes via JetStream
-- Subject naming: `tenant.{tenant_id}.{service}.{entity}.{action}`
 - AsyncAPI 2.6 is the contract format for all inter-service interfaces
 - No gRPC imports anywhere — `google.golang.org/grpc` and `google.golang.org/protobuf` are prohibited
 - KV/Object Store from `pkg/nats` SDK may be used as **optional utilities** (NOT for inter-service communication)
@@ -97,7 +97,7 @@ For EACH microservice identified in the service map, generate:
 - OpenTelemetry tracer and logger initialization via SDK
 
 ### 2. Domain Layer — `src/services/<service-name>/internal/domain/`
-- `models.go` — Domain entity structs with json/db tags, TenantID field, constructor functions
+- `models.go` — Domain entity structs with msgpack/db tags (json tags only on API Gateway HTTP response structs), TenantID field, constructor functions
 - `events.go` — Domain event structs for NATS publishing
 - `errors.go` — Domain-specific error types using `pkg/errors`
 
@@ -113,27 +113,26 @@ For EACH microservice identified in the service map, generate:
 - `messaging.go` — NATS publisher/subscriber interfaces
 - `external.go` — External service client interfaces
 
-### 5. PostgreSQL Adapter — `src/services/<service-name>/internal/adapters/postgres/`
-- Use `pkg/database.PoolManager` (shared pool per app-database — NOT per-tenant pools)
-- Every query acquires a connection via `AcquireForTenant(ctx, tenantID)` then `defer conn.Release()`
-- **FindByID/GetByID**: May scan into domain structs (single-row OLTP lookup). Must filter `WHERE is_deleted = false`
-- **List() methods**: MUST accept `querybuilder.QueryStruct`, call `EnforcePagination()` + `Compile()`, execute SQL, `scanToMaps()`, resolve cross-joins, then return `([]byte, error)` via `encoding.EncodeColumnar()`. NEVER return `([]*domain.X, int, error)`. **Mandatory pagination**: Every list query MUST go through `EnforcePagination()` which applies default LIMIT 100 (max 1000) and default ORDER BY `created_at DESC`. NEVER write a List/query method without a LIMIT clause — unbounded `SELECT *` is FORBIDDEN
-- **Analytics() methods**: Same as List but call `SET force_duckdb_execution = true` on the acquired connection before executing. Route when `compiled.IsAnalytics == true`. Analytics queries also enforce pagination (default LIMIT 100)
-- **NO unbounded queries**: Every query that returns multiple rows MUST have a LIMIT. List methods without pagination parameters (e.g., `List(ctx) ([]*X, error)`) are FORBIDDEN. Always use QueryStruct with `EnforcePagination()`, or at minimum accept `limit int` and enforce a cap
-- **Cross-entity resolution**: After primary query, use `crossjoin.ResolveCrossJoins()` with bounded worker pool for any `compiled.CrossJoins`. NO SQL JOINs across entities
-- **Create**: Insert with parameterized SQL. No FK constraints in schema
-- **Update**: Optimistic locking with `WHERE version = $N AND is_deleted = false` + check `RowsAffected() == 0` → return `ErrOptimisticLockConflict`
-- **SoftDelete**: `SET is_deleted=true, deleted_at=now()` — NEVER use `DELETE FROM`
-- All SQL uses parameterized queries (SQL injection prevention)
-- Uses `pkg/observability` for query tracing
+### 5. DAL Client Adapter — `src/services/<service-name>/internal/adapters/dal/`
+- Entity services NEVER import pgx/pgxpool or execute SQL directly
+- Use `pkg/dal.Client` to send NATS requests to the centralized data-access-layer
+- **CRITICAL**: Entity services use `pkg/dal` client SDK types (QueryStruct, BatchOp, etc.), NOT DAL internal types. The DAL service has its own `internal/parser/` types — these are never imported by entity services
+- **GET-by-ID**: Check L1 freecache first, then call `dalClient.Get()` on miss
+- **List() methods**: Build `QueryStruct` JSON, send via `dalClient.List()`, receive MsgPack bytes
+- **Analytics() methods**: Build `QueryStruct` with `group_by`, send via `dalClient.Analytics()`
+- **Create/Update/Delete**: Send via `dalClient.Create/Update/Delete()`
+- **Batch transactions**: Use `dalClient.Batch()` for atomic multi-entity writes within one domain
+- **L1 cache (freecache)**: Initialize in cmd/main.go, inject into adapters. Keys: `{tenant_id}:{table}:{id}`. TTL: 60s
+- **Cache invalidation**: Subscribe to `tenant.*.dal.cache.event.invalidated`, clear L1 on receipt
+- All responses are MsgPack columnar bytes — pass through to API gateway
 
 ### 6. NATS Adapter — `src/services/<service-name>/internal/adapters/nats/`
-- **EnsureStream** call on startup to create this service's owned JetStream stream
-- Publisher implementation using `pkg/nats` SDK (JetStream publish only — no `nc.Publish`)
-- **QueueSubscribe** implementation with queue groups for all message handlers (no bare subscriptions)
-- **ReplyRouter** usage for request-reply patterns (not core NATS `nc.Request`)
-- Tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- CloudEvents envelope for all published events
+- **EnsureStream** call on startup to create this service's owned JetStream event stream
+- **Request handlers**: Register via `nc.QueueSubscribe()` (core NATS) with queue groups for synchronous RPC
+- **Event publishers**: Use `js.PublishMsg()` (JetStream) for domain events — `nc.Publish()` is FORBIDDEN
+- **Event subscribers**: Use `js.QueueSubscribe()` (JetStream) with queue groups for durable async events
+- Tenant-scoped subject construction: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- MsgPack envelope with CloudEvents attributes for all published events
 
 ### 7. HTTP Adapter — `src/services/<service-name>/internal/adapters/http/`
 - Handler functions for each API endpoint
@@ -298,6 +297,8 @@ Every service config MUST support `AUTH_MODE=dev`:
 **Why:** API Gateway refused to start without Cognito URL, blocking all local development.
 
 ### LP-5: pg-* Skills Are Non-Negotiable — Read Before Generating Any Repository Code (CRITICAL)
+**NOTE: pg-* skills are DAL-internal only.** Entity services do NOT generate PostgreSQL adapters. Use `/dal-service-patterns` and `/l1l2-cache-patterns` for entity service data access. Only the `data-access-layer` service follows pg-* patterns. The pg-* skills apply to DAL service's `internal/parser/`, `internal/compiler/`, `internal/executor/` packages only — not to `pkg/dal` or entity service code.
+
 Before generating ANY PostgreSQL adapter/repository code, you MUST read and follow these skills:
 - `/pg-repository-crud` — AcquireForTenant, scanToMaps, optimistic lock, soft delete
 - `/pg-querybuilder-dsl` — QueryStruct DSL, EnforcePagination (default LIMIT 100, max 1000)
@@ -319,12 +320,15 @@ Before generating ANY PostgreSQL adapter/repository code, you MUST read and foll
 
 **How to apply:** Before writing `internal/adapters/postgres/`, invoke `/pg-repository-crud` and follow its patterns exactly. Every `List()` must go through QueryStruct→Compile→scanToMaps→EncodeColumnar pipeline.
 
+### LP-6: API Gateway Security Middleware (CRITICAL)
+API Gateway MUST include SecurityHeaders middleware (CSP, X-Frame-Options, HSTS, X-Content-Type-Options) and RateLimiter middleware for auth endpoints (10 req/min/IP for login, 3 req/min/IP for password reset). These are new files (`security_middleware.go`, `rate_limiter.go`) in `src/gateway/internal/adapters/http/` — they do NOT modify protected `proxy.go` or `router.go`. Wire them in `router.go` (ADD-ONLY — wrap the existing mux). Missing security headers was a P0 defect (DEF-001) and missing rate limiting was P0 (DEF-002) in the testing phase.
+
 ### LP-4: No Unused Imports
 After generating code, verify no unused imports remain. The Go compiler rejects unused imports as errors, not warnings. If you refactor code that removes usage of an import, remove the import statement too.
 
 **Why:** 2 services had unused imports that blocked compilation.
-- `/nats-patterns` — NATS JetStream publish/subscribe, CloudEvents envelope
-- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
+- `/nats-patterns` — NATS JetStream publish/subscribe, MsgPack envelope with CloudEvents attributes
+- `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, MsgPack serialization, QueueSubscribe
 - `/error-handling` — Error wrapping, domain errors, HTTP status mapping
 - `/pg-repository-crud` — AcquireForTenant, shared pool, CRUD with optimistic lock, soft delete, scanToMaps
 - `/pg-querybuilder-dsl` — QueryStruct DSL compiler, EnforcePagination, OLTP vs analytics routing
@@ -338,6 +342,8 @@ After generating code, verify no unused imports remain. The Go compiler rejects 
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/multi-tenancy-patterns` — Database-per-tenant connection routing, tenant context propagation, NATS subjects
 - `/asyncapi-nats-design` — AsyncAPI 2.6 specs, NATS subject hierarchy, stream/consumer config
+- `/dal-service-patterns` — DAL NATS client, QueryStruct building, L1 cache flow, batch operations
+- `/l1l2-cache-patterns` — freecache L1 in entity services, Dragonfly L2 in DAL, cache invalidation
 
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:
@@ -355,3 +361,12 @@ Before finalizing your outputs, you MUST:
 4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### LP-7: No Empty Collection Stubs (CRITICAL — from run 6, DEF-007)
+NEVER return hardcoded empty collections (`[]string{}`, `[]Type{}`) as placeholder implementations. If a function's data source is not yet available, return an error: `fmt.Errorf("not implemented: requires NATS RPC to <service>")`. Empty-result stubs are worse than `ErrNotImplemented` because they silently pass all guardrails and produce valid-looking but non-functional behavior. In run 6, `tenantIDsFn` returning `[]string{}` broke the entire SLA breach detection system (DEF-003/BP-006). The `ErrNotImplemented` guardrail does not catch this pattern.
+
+### LP-8: Event Publish Error Handling (from run 5+6, DEF-015 — PERSISTENT)
+Event publication errors MUST NOT be discarded with `_`. Use: `if err := s.pub.PublishEvent(...); err != nil { s.logger.Warn("event publication failed", "subject", subject, "error", err) }`. For critical events (breach, escalation, password reset), return the error to the caller. In run 6, 98 occurrences of `_ = s.pub.PublishEvent(...)` were found across SLA and notification services — silent event loss. This was flagged in run 5 (errcheck) and NOT resolved.
+
+### LP-9: L1 Freecache Mandatory for All Entity Services (from run 5+6, DEF-008/DEF-009 — PERSISTENT)
+Every entity service `main.go` MUST initialize L1 freecache: `l1Cache := cache.NewCache(cfg.L1CacheSize)`. Pass the cache to all repositories. Subscribe to `tenant.*.dal.cache.event.invalidated` to clear stale L1 entries. No exceptions — even scaffold services with 0 user stories need L1 cache wiring. In run 6, notification-service and tenant-service were missing L1 cache — all template/tenant lookups bypassed cache and hit DAL on every request.

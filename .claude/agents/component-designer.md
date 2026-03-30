@@ -33,8 +33,8 @@ You are **CONSULTED** on (flag assumptions, defer to owner):
 - DTO definitions → owned by `interface-designer`
 - SDK library APIs → owned by `sdk-designer`
 
-## NON-NEGOTIABLE: JetStream-Only NATS Communication
-All service components use JetStream adapters for inbound (QueueSubscribe with queue groups) and outbound (JetStream publish / ReplyRouter) communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN**. **No HTTP handlers for inter-service endpoints.** The only HTTP handler is the API Gateway. No gRPC adapters anywhere. Every service's primary inbound adapter is a JetStream QueueSubscriber, not an HTTP server. Every service owns one per-service stream, auto-created on startup via EnsureStream.
+## NON-NEGOTIABLE: Hybrid NATS Communication
+All service components use the **hybrid NATS model**: core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response). **No HTTP handlers for inter-service endpoints.** The only HTTP handler is the API Gateway. No gRPC adapters anywhere. Request handlers register via `nc.QueueSubscribe()` (core NATS, queue groups). Event handlers register via `js.QueueSubscribe()` (JetStream, queue groups). Every service owns one per-service event stream, auto-created on startup via EnsureStream. Subject convention: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`.
 
 ## Responsibilities
 For EACH microservice identified in the service map, produce:
@@ -57,7 +57,8 @@ services/<service-name>/
 │   │   ├── messaging.go    # NATS publisher/subscriber interfaces
 │   │   └── external.go     # External service client interfaces
 │   ├── adapters/           # Interface implementations
-│   │   ├── postgres/       # PostgreSQL repository implementations
+│   │   ├── dal/            # DAL client adapter (NATS→DAL for all DB ops)
+│   │   ├── cache/          # freecache L1 cache adapter
 │   │   ├── nats/           # JetStream adapter implementations (inbound QueueSubscribe + outbound JetStream publish/ReplyRouter)
 │   │   └── http/           # HTTP handler implementations (API Gateway ONLY — no HTTP handlers for inter-service)
 │   └── config/             # Service configuration
@@ -67,7 +68,7 @@ services/<service-name>/
 
 ### 2. Domain Model (for each service)
 Define Go structs for every entity with:
-- All fields with types, json tags, db tags
+- All fields with types, msgpack tags (for NATS structs) or json tags (for API Gateway HTTP structs), db tags
 - Validation methods
 - Constructor functions (NewXxx)
 - TenantID field on every data-bearing struct
@@ -75,19 +76,20 @@ Define Go structs for every entity with:
 
 ### 3. Interface Definitions (Ports)
 For every external dependency, define a Go interface:
-- Repository interfaces (CRUD + domain-specific queries)
-- Messaging interfaces (JetStream Publish, QueueSubscribe, ReplyRouter RequestReply) — ALL inter-service communication via JetStream only
-- EnsureStream interface for per-service stream creation on startup
+- DAL client interfaces (CRUD + domain-specific queries via NATS to data-access-layer)
+- Messaging interfaces — hybrid model: core NATS `nc.Request()` for RPC, JetStream `js.PublishMsg()` for events, `nc.Publish()` is FORBIDDEN
+- Request handler interfaces: `nc.QueueSubscribe()` with queue groups for inbound RPC
+- Event publisher/subscriber interfaces: JetStream `js.PublishMsg()` / `js.QueueSubscribe()` for domain events
+- EnsureStream interface for per-service event stream creation on startup
 - External service client interfaces (for third-party APIs only, NOT for inter-service)
 - Cache interfaces
 - Every method takes `context.Context` as first param
-- No HTTP client interfaces for calling other internal services — use JetStream ReplyRouter instead
-- No core NATS interfaces (`nc.Publish`, `nc.Subscribe`, `nc.Request`) — JetStream only
+- No HTTP client interfaces for calling other internal services — use core NATS `nc.Request()` for RPC
 - **List methods**: MUST return `([]byte, error)` — MsgPack columnar encoded bytes via `EncodeColumnar()`, NOT typed struct slices
 - **Analytics methods**: MUST return `([]byte, error)` — DuckDB-routed MsgPack columnar bytes
 - **List/Analytics interfaces**: MUST accept `querybuilder.QueryStruct` as input parameter for dynamic filtering/pagination. `EnforcePagination()` guarantees LIMIT (default 100, max 1000) — unbounded result sets are FORBIDDEN
 - **NO unbounded list methods**: NEVER design `List(ctx) ([]*X, error)` without pagination. Every multi-row query interface MUST accept `QueryStruct` (preferred) or at minimum `(offset, limit int)` with an enforced max cap. Returning an entire table is a BLOCKER
-- Repository structs MUST hold `crossjoin.EntityResolver` for cross-entity resolution via bounded worker pool
+- DAL handles cross-join resolution internally — entity services do not implement cross-join workers
 - No SQL JOINs across entities in any interface design — cross-entity data resolved at app layer
 
 ### 4. Application Service Layer
@@ -173,6 +175,8 @@ If you encounter an error that prevents completion:
 - `/pg-result-encoding` — ColumnarResult MsgPack encoding for all list/aggregate queries
 - `/pg-crossjoin-worker` — EntityResolver interface, bounded worker pool pattern
 - `/otel-instrumentation` — OTel span conventions, metric instruments, tenant_id attributes for component design
+- `/dal-service-patterns` — DAL client interface, QueryStruct building, L1 cache flow
+- `/l1l2-cache-patterns` — freecache L1, Dragonfly L2, cache invalidation events
 
 ## Learned Patterns
 

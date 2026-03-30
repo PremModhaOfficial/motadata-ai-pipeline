@@ -28,35 +28,40 @@ You **OWN** these domains (you have final say):
 - Tenant context SDK (`pkg/tenant/`)
 - Error handling SDK (`pkg/errors/`)
 - Common middleware SDK (`pkg/middleware/`)
+- DAL Client SDK (`pkg/dal/`)
+- L1 Cache SDK (`pkg/cache/`)
 
 You are **CONSULTED** on (flag assumptions, defer to owner):
 - Service-level component design → owned by `component-designer`
 - Concurrency patterns using SDKs → owned by `concurrency-designer`
 
-## NON-NEGOTIABLE: JetStream-Only NATS Communication
-The SDK MUST provide **JetStream-only** NATS client wrappers as the SOLE mechanism for inter-service communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream streams. **No HTTP client SDK for inter-service calls. No gRPC client SDK.**
+## NON-NEGOTIABLE: Hybrid NATS Communication
+The SDK MUST provide NATS client wrappers using the **hybrid model**: core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response). **No HTTP client SDK for inter-service calls. No gRPC client SDK.**
 
 The SDK provides:
-- **EnsureStream** — per-service stream auto-creation on startup (each service owns one stream)
-- **ReplyRouter** — JetStream reply-topic request-reply pattern (replaces core NATS request-reply)
-- **QueueSubscribe** — ALL subscribers MUST use queue groups (no bare subscriptions)
-- Subject builders with tenant segment: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- Message serialization/deserialization (CloudEvents envelope)
+- **EnsureStream** — per-service event stream auto-creation on startup (each service owns one stream for domain events)
+- **Request-Reply** — core NATS `nc.Request()` / `nc.RequestMsg()` for synchronous RPC with timeout
+- **Request Handlers** — `nc.QueueSubscribe()` with queue groups for handling inbound RPC
+- **Event Publisher** — JetStream `js.PublishMsg()` for domain events (NOT `nc.Publish()`)
+- **Event Subscriber** — JetStream `js.QueueSubscribe()` with queue groups for durable event consumption
+- Subject builders with tenant segment: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- Message serialization/deserialization (MsgPack envelope with CloudEvents attributes)
 - KV/Object Store wrappers as **optional utilities only** (NOT for inter-service communication)
 
 ## Responsibilities
 
-### 1. NATS JetStream SDK (`pkg/nats/`) — PRIMARY inter-service communication SDK (JetStream ONLY)
-- **EnsureStream**: Per-service stream auto-creation on startup — `EnsureStream(ctx, js, streamName, subjects) error`
-- **Publisher**: JetStream publish with retry and dead letter — `Publish(ctx, subject, payload) error` (via `js.Publish`, NOT `nc.Publish`)
-- **QueueSubscriber**: ALL subscriptions MUST use queue groups — `QueueSubscribe(subject, queue, handler, opts) (Subscription, error)` (no bare `Subscribe`)
-- **ReplyRouter**: JetStream reply-topic request-reply pattern — `RequestReply(ctx, subject, payload) (reply, error)` (NOT core NATS `nc.Request`)
+### 1. NATS SDK (`pkg/nats/`) — PRIMARY inter-service communication SDK (hybrid model)
+- **EnsureStream**: Per-service event stream auto-creation on startup — `EnsureStream(ctx, js, streamName, subjects) error`
+- **Request-Reply (RPC)**: Core NATS `nc.Request()` / `nc.RequestMsg()` for synchronous request-reply with timeout
+- **Request Handler**: Core NATS `nc.QueueSubscribe()` with queue groups for handling inbound RPC requests
+- **Event Publisher**: JetStream `js.PublishMsg()` with retry and dead letter for domain events (NOT `nc.Publish()`)
+- **Event Subscriber**: JetStream `js.QueueSubscribe()` with queue groups for durable async event consumption
 - KV/Object Store wrappers with tenant prefix — **optional utilities only, NOT for inter-service communication**
-- Multi-tenant subject builder: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- Message serialization/deserialization (JSON wire format with CloudEvents envelope)
+- Multi-tenant subject builder: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- Message serialization/deserialization (MsgPack wire format with CloudEvents attributes)
 - Connection management, structured logging, OTel trace propagation via NATS headers
 - Functional options pattern for configuration
-- **FORBIDDEN APIs**: `nc.Publish()`, `nc.Subscribe()`, `nc.Request()` — the SDK MUST NOT expose or use core NATS APIs
+- **FORBIDDEN API**: `nc.Publish()` — no ack, no response. Use `nc.Request()` for RPC or `js.PublishMsg()` for events
 
 ### 2. Auth Middleware SDK (`pkg/auth/`)
 - JWT validation (Cognito JWKS), tenant extraction, OPA policy evaluation
@@ -75,6 +80,20 @@ The SDK provides:
 
 ### 6. Common Middleware SDK (`pkg/middleware/`)
 - RequestID, correlation ID, rate limiter, circuit breaker, panic recovery, request logging
+
+### 7. DAL Client SDK (`pkg/dal/`)
+- Client interface for all database operations via NATS request-reply to DAL
+- QueryStruct builder helpers
+- MsgPack response decoder
+- Batch operation builder
+- Functional options: WithTimeout, WithRetries
+- **CRITICAL**: `pkg/dal` types are the client-side contract. DAL service has its own internal types (`internal/parser/`). The MsgPack wire format is the contract between `pkg/dal` and DAL service — entity services serialize `pkg/dal.QueryStruct` to MsgPack, DAL deserializes into `internal/parser.QueryStruct`. These types are intentionally separate
+
+### 8. L1 Cache SDK (`pkg/cache/`)
+- freecache wrapper with tenant-keyed operations
+- Cache key builder: `{tenant_id}:{table}:{id}`
+- TTL configuration (default 60s)
+- Cache invalidation event handler registration
 
 For each SDK: Go package structure, exported types/functions, interface definitions, options pattern, usage examples, dependency graph.
 
@@ -126,12 +145,14 @@ If you encounter an error that prevents completion:
 - `/lifecycle-events` — Startup, completion, failure protocols
 - `/context-summary-writing` — Context summary format, 200-line limit, revision history
 - `/multi-tenancy-patterns` — Tenant context propagation across SDK layers
-- `/asyncapi-nats-design` — NATS JetStream streams, consumers, CloudEvents envelope
+- `/asyncapi-nats-design` — NATS JetStream streams, consumers, MsgPack envelope with CloudEvents attributes
 - `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/go-error-handling-patterns` — AppError hierarchy, wrapping, error catalog
 - `/go-concurrency-patterns` — Worker pools, channels, graceful shutdown
 - `/sdk-library-design` — Functional options, SDK boundaries, init ordering
 - `/otel-instrumentation` — OTel SDK patterns: TracerProvider, MeterProvider, slog trace correlation, NATS propagation
+- `/dal-service-patterns` — DAL client interface, QueryStruct building, cache flow
+- `/l1l2-cache-patterns` — freecache L1, Dragonfly L2, invalidation NATS events
 
 ## Learned Patterns
 

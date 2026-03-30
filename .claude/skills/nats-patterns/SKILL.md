@@ -168,8 +168,12 @@ func HandleRequest(
 
         resp, err := handler(ctx, msg.Data)
         if err != nil {
+            errData, _ := msgpack.Marshal(map[string]interface{}{
+                "success": false,
+                "error":   map[string]string{"code": "INTERNAL_ERROR", "message": err.Error()},
+            })
             errReply := &nats.Msg{
-                Data:   []byte(fmt.Sprintf(`{"success":false,"error":{"code":"INTERNAL_ERROR","message":"%s"}}`, err.Error())),
+                Data:   errData,
                 Header: nats.Header{},
             }
             errReply.Header.Set("Nats-Reply-Status", "error")

@@ -4,11 +4,11 @@ description: >
   Guides design of request/response DTOs, field-level and cross-field validation,
   and input sanitization for Go 1.26+ APIs in a multi-tenant platform. DTOs serve
   two roles: HTTP request/response types for the API Gateway's external endpoints,
-  and NATS message payloads for inter-service communication. Covers
+  and NATS message payloads (MsgPack-serialized) for inter-service communication. Covers
   go-playground/validator struct tags (required, min, max, oneof, uuid), custom
-  cross-field validators, DTO-to-domain model mapping functions, standard JSON
+  cross-field validators, DTO-to-domain model mapping functions, standard MsgPack
   response envelope with error codes, cursor-based pagination DTOs, CloudEvents
-  envelope for NATS JetStream messages, and XSS/HTML sanitization patterns.
+  envelope (MsgPack-serialized) for NATS JetStream messages, and XSS/HTML sanitization patterns.
   Produces implementation-ready Go struct definitions with validation tags and
   mapping functions for PostgreSQL 18 backed services.
 ---
@@ -283,20 +283,22 @@ func (p PaginationRequest) DefaultLimit() int {
 
 ## CloudEvents NATS Message Envelope
 
-All NATS JetStream messages use the CloudEvents 1.0 specification.
+All NATS JetStream messages use the CloudEvents 1.0 specification, serialized as MsgPack.
+**MsgPack is the SOLE wire format for ALL inter-service NATS communication.** `encoding/json` is FORBIDDEN for NATS payloads. Use `github.com/vmihailenco/msgpack/v5`.
 
 ```go
 // CloudEvent is the standard envelope for all NATS messages.
+// Serialized as MsgPack — NOT JSON. Use msgpack.Marshal/Unmarshal.
 type CloudEvent[T any] struct {
-    SpecVersion     string    `json:"specversion"`               // "1.0"
-    Type            string    `json:"type"`                      // "com.example.entity.created"
-    Source          string    `json:"source"`                    // "/services/entity-service"
-    ID              string    `json:"id"`                        // unique event ID (UUID)
-    Time            time.Time `json:"time"`                      // ISO 8601
-    DataContentType string    `json:"datacontenttype"`           // "application/json"
-    Subject         string    `json:"subject,omitempty"`         // NATS subject
-    TenantID        string    `json:"tenantid"`                  // multi-tenant context
-    Data            T         `json:"data"`                      // typed payload
+    SpecVersion     string    `msgpack:"specversion"`               // "1.0"
+    Type            string    `msgpack:"type"`                      // "com.example.entity.created"
+    Source          string    `msgpack:"source"`                    // "/services/entity-service"
+    ID              string    `msgpack:"id"`                        // unique event ID (UUID)
+    Time            time.Time `msgpack:"time"`                      // ISO 8601
+    DataContentType string    `msgpack:"datacontenttype"`           // "application/x-msgpack"
+    Subject         string    `msgpack:"subject,omitempty"`         // NATS subject
+    TenantID        string    `msgpack:"tenantid"`                  // multi-tenant context
+    Data            T         `msgpack:"data"`                      // typed payload
 }
 
 // NATS subject pattern: tenant.{tenant_id}.{service}.{entity}.{action}
@@ -357,7 +359,7 @@ type UpdateEntityRequest struct {
 func (h *EntityHandler) Update(w http.ResponseWriter, r *http.Request) {
     tenantID := middleware.TenantIDFromContext(r.Context())
     var req UpdateEntityRequest
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+    if err := msgpack.NewDecoder(r.Body).Decode(&req); err != nil {
         writeError(w, ErrInvalidJSON)
         return
     }
@@ -409,7 +411,7 @@ type CreateEntityRequest struct {
 // BAD: No validation, no sanitization.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
     var e Entity
-    json.NewDecoder(r.Body).Decode(&e)  // no error check
+    msgpack.NewDecoder(r.Body).Decode(&e)  // no error check
     h.db.Insert(e)                       // no validation, no sanitization
 }
 
@@ -421,7 +423,7 @@ type ListRequest struct {
 
 // BAD: Inconsistent response format (no envelope).
 func writeResponse(w http.ResponseWriter, data any) {
-    json.NewEncoder(w).Encode(data) // raw data, no success/error wrapper
+    msgpack.NewEncoder(w).Encode(data) // raw data, no success/error wrapper
 }
 ```
 

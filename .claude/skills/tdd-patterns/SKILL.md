@@ -293,7 +293,7 @@ func TestUserCreatedHandler_PublishesEvent(t *testing.T) {
     select {
     case msg := <-received:
         var envelope cloudevents.Event
-        err := json.Unmarshal(msg.Data, &envelope)
+        err := msgpack.Unmarshal(msg.Data, &envelope)
         require.NoError(t, err)
         assert.Equal(t, "identity.user.created", envelope.Type())
         assert.Equal(t, "t1", envelope.Extensions()["tenantid"])

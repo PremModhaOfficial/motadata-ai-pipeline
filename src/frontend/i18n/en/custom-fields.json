@@ -1,0 +1,52 @@
+{
+  "title": "Custom Field Management",
+  "description": "Configure custom fields for incidents",
+  "create_field": "Create Field",
+  "edit_field": "Edit Field",
+  "columns": {
+    "name": "Name",
+    "type": "Type",
+    "label": "Label",
+    "required": "Required",
+    "visibility": "Visibility"
+  },
+  "fields": {
+    "name": "Field Name",
+    "type": "Field Type",
+    "label": "Display Label",
+    "required": "Required",
+    "visibility": "Visibility",
+    "hint_text": "Hint Text",
+    "default_value": "Default Value",
+    "options": "Options"
+  },
+  "types": {
+    "text": "Text",
+    "number": "Number",
+    "dropdown": "Dropdown",
+    "checkbox": "Checkbox",
+    "date": "Date",
+    "textarea": "Text Area",
+    "email": "Email",
+    "url": "URL"
+  },
+  "visibility_options": {
+    "visible": "Visible",
+    "hidden": "Hidden",
+    "read_only": "Read Only"
+  },
+  "add_option": "Add Option",
+  "delete_confirm": "Are you sure you want to delete this custom field?",
+  "created_successfully": "Custom field created successfully",
+  "updated_successfully": "Custom field updated successfully",
+  "deleted_successfully": "Custom field deleted successfully",
+  "empty": {
+    "title": "No custom fields found",
+    "description": "Create your first custom field"
+  },
+  "errors": {
+    "name_required": "Field name is required",
+    "label_required": "Display label is required",
+    "load_failed": "Failed to load custom fields"
+  }
+}

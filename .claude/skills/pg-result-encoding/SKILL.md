@@ -12,13 +12,18 @@ description: >
   application/x-msgpack, query result, PostgreSQL 18.
 ---
 
+> **SCOPE: DAL SERVICE ONLY** — These patterns run INSIDE the `data-access-layer` service.
+> Entity services NEVER use pgxpool, AcquireForTenant, or execute SQL directly.
+> Entity services use the `/dal-service-patterns` skill to communicate with DAL via NATS.
+> If you are implementing an entity service (identity, incident-core, etc.), STOP and use `/dal-service-patterns` instead.
+
 ## When to Activate
 - Encoding any query result for HTTP or NATS transport
 - Implementing or reviewing List() / Analytics() repository methods
 - Decoding MsgPack responses in a consuming service
 - Adding pagination metadata to query results
 
-Used by: component-designer, query-builder, service-implementer
+Used by: database-architect, code-generator (DAL service only)
 
 ---
 
@@ -66,7 +71,7 @@ Column-oriented means values are grouped by column, not by row:
 ## Go Types
 
 ```go
-// internal/db/encoding/columnar.go
+// internal/encoding/columnar.go (inside data-access-layer service)
 package encoding
 
 import (
@@ -188,7 +193,7 @@ func (r ColumnarResult) ToRows() []map[string]any {
 ## Building PaginationMeta
 
 ```go
-// internal/db/encoding/pagination.go
+// internal/encoding/pagination.go (inside data-access-layer service)
 package encoding
 
 import "fmt"
@@ -244,29 +249,32 @@ result, err := encoding.DecodeColumnar(msg.Data)
 
 ---
 
-## Integration in Repository Methods
+## Integration in DAL Handler
+
+Encoding happens inside the DAL service handler, after SQL execution:
 
 ```go
-// GOOD: List() returns MsgPack bytes, not structs or JSON
-func (r *IncidentRepo) List(...) ([]byte, error) {
-    // ... query, scan, cross-join resolve ...
-    pagination, rows := encoding.BuildCursorMeta(results, qs.Pagination.Limit)
-    return encoding.EncodeColumnar(rows, columns, pagination)
+// internal/handler/handler.go — HandleList encodes result after execution
+func (h *Handler) HandleList(msg *nats.Msg) {
+    // ... parse, compile, execute ...
+    results, columns := scanToMaps(rows)
+
+    // Resolve cross-joins if needed
+    if len(compiled.CrossJoins) > 0 {
+        results, _ = h.crossjoin.Resolve(ctx, results, compiled.CrossJoins, 4)
+        columns = crossjoin.AppendCrossJoinColumns(columns, req.Query.Columns, compiled.CrossJoins)
+    }
+
+    // GOOD: Encode as MsgPack columnar
+    pagination, results := encoding.BuildCursorMeta(results, req.Query.Pagination.Limit)
+    msgpackBytes, _ := encoding.EncodeColumnar(results, columns, pagination)
+    msg.Respond(msgpackBytes)
 }
 
-// GOOD: Analytics() returns MsgPack bytes
-func (r *IncidentRepo) Analytics(...) ([]byte, error) {
-    // ... query, scan ...
-    pagination := encoding.PaginationMeta{TotalReturned: len(results), HasMore: false}
-    return encoding.EncodeColumnar(results, columns, pagination)
-}
-
-// BAD: Returning structs (caller must do its own encoding — breaks contract)
-func (r *IncidentRepo) List(...) ([]model.Incident, error) { ... }
-
-// BAD: Returning JSON
-func (r *IncidentRepo) List(...) ([]byte, error) {
-    return json.Marshal(rows) // FORBIDDEN
+// BAD: Returning row-based JSON from DAL
+func (h *Handler) HandleList(msg *nats.Msg) {
+    jsonBytes, _ := json.Marshal(rows) // FORBIDDEN — must use EncodeColumnar
+    msg.Respond(jsonBytes)
 }
 ```
 

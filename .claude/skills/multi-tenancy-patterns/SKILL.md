@@ -46,69 +46,40 @@ type Order struct {
 - `TenantID` is never omitted from JSON serialization (no `json:"-"` tag)
 - `TenantID` is populated from context (JWT claim) at the application layer, not from the database
 
-### Repository Interface Pattern
+### DAL Client Interface Pattern
 
-Every repository method that touches tenant data MUST accept tenant context. The tenant context is used for connection routing to the correct database:
+Entity services use a DAL client adapter that sends NATS requests to the data-access-layer service. The tenant_id is passed via NATS headers (set by middleware), and DAL handles schema routing:
 
 ```go
-// EntityRepository defines data access for a tenant-scoped entity.
-type EntityRepository interface {
-    FindByID(ctx context.Context, tenantID, entityID uuid.UUID) (*Entity, error)
-    FindAll(ctx context.Context, tenantID uuid.UUID, filter EntityFilter) ([]Entity, error)
-    Create(ctx context.Context, entity Entity) (*Entity, error)
-    Update(ctx context.Context, entity Entity) (*Entity, error)
-    Delete(ctx context.Context, tenantID, entityID uuid.UUID) error
+// EntityQuerier defines data access operations routed through DAL.
+// Every method sends a NATS request to the data-access-layer service.
+type EntityQuerier interface {
+    GetByID(ctx context.Context, id string) ([]byte, error)
+    List(ctx context.Context, qs dal.QueryStruct) ([]byte, error)
+    Create(ctx context.Context, data map[string]any) ([]byte, error)
+    Update(ctx context.Context, id string, data map[string]any, version int) error
+    Delete(ctx context.Context, id string) error
 }
 ```
 
-The `ctx` parameter carries the tenant context (set upstream by middleware). The explicit `tenantID` parameter is used to route to the correct tenant database via the TenantRouter.
+The `ctx` parameter carries the tenant context (set upstream by middleware). The DAL client extracts tenant_id from context and includes it in the NATS request header.
 
 ## Schema-Per-Tenant Isolation
 
 Every tenant gets its own PostgreSQL database. Tenant isolation is enforced at the database level -- there is no possibility of cross-tenant data leakage because each tenant's data lives in a physically separate database.
 
-### Connection Routing Pattern
+### Connection Routing (Handled by DAL)
 
-```go
-// TenantRouter manages per-tenant database connection pools.
-// Middleware extracts tenant from JWT and routes to the correct database.
-type TenantRouter struct {
-    mu       sync.RWMutex
-    pools    map[uuid.UUID]*pgxpool.Pool
-    registry TenantRegistry
-}
+Entity services do NOT manage database connections or tenant routing.
+The DAL service handles all tenant isolation:
+1. Entity service sends NATS request with tenant_id in headers
+2. DAL extracts tenant_id, computes schema name `t_{8hex}`
+3. DAL calls `AcquireForTenant()` to set `search_path`
+4. DAL executes query in the correct tenant schema
+5. DAL returns MsgPack result via NATS reply
 
-// GetPool returns the connection pool for the given tenant's database.
-func (r *TenantRouter) GetPool(ctx context.Context, tenantID uuid.UUID) (*pgxpool.Pool, error) {
-    r.mu.RLock()
-    pool, ok := r.pools[tenantID]
-    r.mu.RUnlock()
-    if ok {
-        return pool, nil
-    }
-
-    r.mu.Lock()
-    defer r.mu.Unlock()
-
-    // Double-check after acquiring write lock
-    if pool, ok := r.pools[tenantID]; ok {
-        return pool, nil
-    }
-
-    connStr, err := r.registry.GetConnectionString(ctx, tenantID)
-    if err != nil {
-        return nil, fmt.Errorf("getting connection string for tenant %s: %w", tenantID, err)
-    }
-
-    pool, err = pgxpool.New(ctx, connStr)
-    if err != nil {
-        return nil, fmt.Errorf("creating pool for tenant %s: %w", tenantID, err)
-    }
-
-    r.pools[tenantID] = pool
-    return pool, nil
-}
-```
+See `/dal-service-patterns` for the full flow.
+See `/pg-repository-crud` for DAL-internal connection routing.
 
 ### Table Definition Pattern (Per-Tenant Schema)
 
@@ -184,7 +155,7 @@ Cross-service consumers subscribe from another service's stream subjects.
 func (p *Publisher) PublishEntityCreated(ctx context.Context, entity Entity) error {
     subject := fmt.Sprintf("tenant.%s.%s.%s.created", entity.TenantID.String(), entity.ServiceName, entity.Domain)
 
-    data, err := json.Marshal(entity)
+    data, err := msgpack.Marshal(entity)
     if err != nil {
         return fmt.Errorf("marshaling entity event: %w", err)
     }
@@ -214,7 +185,7 @@ JWT (Cognito)
     -> Go context.Context (set by API Gateway auth middleware)
       -> NATS message header (Tenant-ID, for ALL inter-service calls)
         -> Go context.Context (extracted by NATS subscriber middleware)
-          -> Database connection routing (select tenant-specific database pool)
+          -> DAL service (AcquireForTenant sets search_path to tenant schema)
             -> Log fields (tenant_id in structured log)
               -> Trace attributes (tenant.id in OpenTelemetry span)
 ```
@@ -382,33 +353,37 @@ func RateLimitMiddleware(limiter RateLimiter, action string) func(http.Handler) 
 
 ## Examples
 
-### GOOD -- Complete Tenant-Aware Service Method
+### GOOD -- Complete Tenant-Aware Service Method (DAL-based)
 
 ```go
-func (s *ProductService) FindByID(ctx context.Context, productID uuid.UUID) (*Product, error) {
+func (s *ProductService) FindByID(ctx context.Context, productID uuid.UUID) ([]byte, error) {
     tenantID, err := TenantIDFromContext(ctx)
     if err != nil {
         return nil, fmt.Errorf("extracting tenant: %w", err)
     }
 
-    // Route to tenant-specific database
-    pool, err := s.router.GetPool(ctx, tenantID)
-    if err != nil {
-        return nil, fmt.Errorf("getting tenant pool: %w", err)
+    // Check L1 cache first (freecache, in-process)
+    cacheKey := fmt.Sprintf("%s:products:%s", tenantID, productID)
+    if cached, err := s.l1Cache.Get([]byte(cacheKey)); err == nil {
+        return cached, nil
     }
 
-    product, err := s.repo.FindByID(ctx, pool, productID)
+    // Send request to DAL via NATS (DAL handles tenant schema routing)
+    result, err := s.dalQuerier.GetByID(ctx, productID.String())
     if err != nil {
         return nil, fmt.Errorf("finding product %s for tenant %s: %w",
             productID, tenantID, err)
     }
+
+    // Populate L1 cache
+    _ = s.l1Cache.Set([]byte(cacheKey), result, 60) // 60s TTL
 
     s.logger.Info("product retrieved",
         zap.String("tenant_id", tenantID.String()),
         zap.String("product_id", productID.String()),
     )
 
-    return product, nil
+    return result, nil
 }
 ```
 

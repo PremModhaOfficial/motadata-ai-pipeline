@@ -1,0 +1,46 @@
+{
+  "title": "User Management",
+  "description": "Manage user accounts and access",
+  "create_user": "Create User",
+  "edit_user": "Edit User",
+  "user_details": "User Details",
+  "search_placeholder": "Search users...",
+  "columns": {
+    "name": "Name",
+    "email": "Email",
+    "status": "Status",
+    "roles": "Roles",
+    "last_login": "Last Login"
+  },
+  "fields": {
+    "email": "Email",
+    "password": "Password",
+    "first_name": "First Name",
+    "last_name": "Last Name",
+    "phone": "Phone",
+    "status": "Status",
+    "location": "Location",
+    "department": "Department"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "locked": "Locked"
+  },
+  "deactivate": "Deactivate User",
+  "deactivate_confirm": "Are you sure you want to deactivate this user?",
+  "created_successfully": "User created successfully",
+  "updated_successfully": "User updated successfully",
+  "deactivated_successfully": "User deactivated successfully",
+  "empty": {
+    "title": "No users found",
+    "description": "Create your first user to get started"
+  },
+  "errors": {
+    "first_name_required": "First name is required",
+    "last_name_required": "Last name is required",
+    "load_failed": "Failed to load users",
+    "create_failed": "Failed to create user",
+    "update_failed": "Failed to update user"
+  }
+}

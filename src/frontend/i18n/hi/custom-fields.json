@@ -1,0 +1,52 @@
+{
+  "title": "कस्टम फ़ील्ड प्रबंधन",
+  "description": "घटनाओं के लिए कस्टम फ़ील्ड कॉन्फ़िगर करें",
+  "create_field": "फ़ील्ड बनाएँ",
+  "edit_field": "फ़ील्ड संपादित करें",
+  "columns": {
+    "name": "नाम",
+    "type": "प्रकार",
+    "label": "लेबल",
+    "required": "आवश्यक",
+    "visibility": "दृश्यता"
+  },
+  "fields": {
+    "name": "फ़ील्ड का नाम",
+    "type": "फ़ील्ड का प्रकार",
+    "label": "प्रदर्शन लेबल",
+    "required": "आवश्यक",
+    "visibility": "दृश्यता",
+    "hint_text": "संकेत पाठ",
+    "default_value": "डिफ़ॉल्ट मान",
+    "options": "विकल्प"
+  },
+  "types": {
+    "text": "टेक्स्ट",
+    "number": "संख्या",
+    "dropdown": "ड्रॉपडाउन",
+    "checkbox": "चेकबॉक्स",
+    "date": "दिनांक",
+    "textarea": "टेक्स्ट एरिया",
+    "email": "ईमेल",
+    "url": "यूआरएल"
+  },
+  "visibility_options": {
+    "visible": "दृश्यमान",
+    "hidden": "छिपा हुआ",
+    "read_only": "केवल पढ़ने के लिए"
+  },
+  "add_option": "विकल्प जोड़ें",
+  "delete_confirm": "क्या आप इस कस्टम फ़ील्ड को हटाना चाहते हैं?",
+  "created_successfully": "कस्टम फ़ील्ड सफलतापूर्वक बनाई गई",
+  "updated_successfully": "कस्टम फ़ील्ड सफलतापूर्वक अपडेट की गई",
+  "deleted_successfully": "कस्टम फ़ील्ड सफलतापूर्वक हटाई गई",
+  "empty": {
+    "title": "कोई कस्टम फ़ील्ड नहीं मिली",
+    "description": "अपनी पहली कस्टम फ़ील्ड बनाएँ"
+  },
+  "errors": {
+    "name_required": "फ़ील्ड का नाम आवश्यक है",
+    "label_required": "प्रदर्शन लेबल आवश्यक है",
+    "load_failed": "कस्टम फ़ील्ड लोड करने में विफल"
+  }
+}

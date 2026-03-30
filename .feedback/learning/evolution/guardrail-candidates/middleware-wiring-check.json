@@ -1,0 +1,12 @@
+{
+  "guardrail_name": "middleware-wiring-check",
+  "description": "Verifies all NATS handler registrations use middleware chain (OTel, Tenant, Auth). Fails if raw handlers are registered without middleware wrapping.",
+  "rationale": "In run #4, all 4 services registered raw NATS handlers without middleware, resulting in zero distributed tracing, zero auth enforcement, and lost context propagation. This is the top cross-cutting implementation gap.",
+  "source_evidence": ["IM-001 (BLOCKER)", "IM-007", "IM-008", "IM-M04"],
+  "confidence": "high",
+  "check_logic": "For each handler.go file in src/services/*/internal/adapters/nats/: (1) Find all QueueSubscribeRequest/QueueSubscribe calls. (2) Verify the handler argument references middleware.Chain or a variable assigned from middleware.Chain. (3) Grep for context.Background() in handler files — WARN if found (should use middleware-derived context).",
+  "pass_criteria": "All handler registrations use middleware.Chain. Zero context.Background() in handler files.",
+  "fail_criteria": "Any QueueSubscribeRequest call passes a raw function without middleware.Chain wrapping.",
+  "phase": "implementation",
+  "run_id": "92660620-7a32-435f-bdfa-f59a047fc9eb"
+}

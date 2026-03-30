@@ -1,0 +1,15 @@
+{
+  "skill_name": "otel-middleware-wiring",
+  "description": "Canonical NATS handler middleware chain pattern: OTel tracing, tenant context extraction, auth middleware. Provides copy-paste-ready RegisterAll() wiring code.",
+  "rationale": "In run #4 (incident module), all 4 services registered raw NATS handlers without any middleware chain. Zero distributed tracing, zero auth enforcement, context.Background() everywhere. The pattern is known (SDK provides all middleware) but never applied by code-generator.",
+  "source_evidence": ["IM-001 (BLOCKER: OTel not wired)", "IM-007 (no auth middleware)", "IM-008 (context.Background)", "IM-M04 (no authorization)"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "Middleware Chain Pattern",
+    "Handler Table with Loop Registration",
+    "Context Propagation from Middleware to Handler",
+    "Dev Mode AuthMiddleware Bypass"
+  ],
+  "primary_users": ["code-generator", "sdk-implementor"],
+  "run_id": "92660620-7a32-435f-bdfa-f59a047fc9eb"
+}

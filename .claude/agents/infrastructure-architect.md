@@ -33,20 +33,22 @@ If `api-designer`'s NATS subject design is not yet available:
 - Design stream/consumer config based on the decomposition summary's event flows
 - Mark subject-dependent decisions as `<!-- ASSUMPTION — pending api-designer confirmation -->`
 
-## NON-NEGOTIABLE: JetStream-Only NATS Communication
-NATS JetStream is the sole inter-service transport. **No HTTP between services. No gRPC anywhere. No core NATS** — only JetStream APIs. Do NOT design gRPC load balancing or HTTP routing between services. All inter-service traffic flows through JetStream streams.
+## NON-NEGOTIABLE: Hybrid NATS Communication
+NATS is the sole inter-service transport using a **hybrid model**: Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. **No HTTP between services. No gRPC anywhere.** `nc.Publish()` is FORBIDDEN (no ack, no response). Do NOT design gRPC load balancing or HTTP routing between services.
 
-Key infrastructure implications of the per-service stream model:
-- **Per-service streams**: Each service owns one JetStream stream, auto-created on startup via EnsureStream
+Key infrastructure implications of the hybrid NATS model:
+- **Core NATS RPC**: Request handlers use `nc.QueueSubscribe()` for load-balanced synchronous request-reply
+- **JetStream events**: Event subscribers use `js.QueueSubscribe()` for durable async event processing
+- **Per-service event streams**: Each service owns one JetStream stream for its domain events, auto-created on startup via EnsureStream. Stream subjects: `["tenant.*.{service}.*.event.>"]`. Request subjects do NOT go through JetStream
 - **Infrastructure provisions NATS cluster only** — individual streams are NOT pre-provisioned by infrastructure
-- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- **All subscribers use queue groups** — infrastructure must support queue group consumers
+- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- **All subscribers use queue groups** — request handlers via `nc.QueueSubscribe()`, event handlers via `js.QueueSubscribe()`
 - Use Kubernetes NetworkPolicy for pod-level network isolation and cert-manager for TLS certificates
 
 ## Responsibilities
 1. Design AWS EKS cluster topology (node groups, instance types, autoscaling policies, spot vs on-demand)
 2. Design Kubernetes networking (NetworkPolicy for pod isolation, cert-manager for TLS certificates, Ingress/Gateway API for external traffic routing)
-3. Design NATS JetStream deployment as the sole inter-service transport (cluster sizing, retention policies). Note: per-service streams are auto-created by services on startup via EnsureStream — infrastructure only provisions the NATS cluster itself, not individual streams
+3. Design NATS deployment for hybrid communication model (cluster sizing, retention policies for JetStream event streams). Note: per-service event streams are auto-created by services on startup via EnsureStream — infrastructure only provisions the NATS cluster itself, not individual streams. Core NATS RPC requires no stream provisioning
 4. Design PostgreSQL deployment (RDS vs Aurora, read replicas, connection pooling with PgBouncer)
 5. Design Redis/Valkey deployment (ElastiCache, cluster mode, eviction policies)
 6. Design networking (VPC layout, subnets, security groups, NACLs, NAT gateways, ingress)

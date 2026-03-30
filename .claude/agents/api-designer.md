@@ -33,20 +33,21 @@ If `database-architect`'s context summary (`data-summary.md`) is not yet availab
 - Proceed with your best judgment based on the decomposition summary
 - When `data-summary.md` becomes available, reconcile your DTOs
 
-## NON-NEGOTIABLE: JetStream-Only NATS Communication
-ALL inter-service communication MUST use NATS **JetStream only**. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream streams. **No HTTP between services. No gRPC anywhere.** HTTP is ONLY for API Gateway to external clients. AsyncAPI 2.6 is the primary contract format. OpenAPI is only for the API Gateway.
+## NON-NEGOTIABLE: Hybrid NATS Communication
+ALL inter-service communication MUST use the **hybrid NATS model**: Core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response). **No HTTP between services. No gRPC anywhere.** HTTP is ONLY for API Gateway to external clients. AsyncAPI 2.6 is the primary contract format. OpenAPI is only for the API Gateway.
 
-Key JetStream model rules:
-- **Per-service streams**: Each service owns one JetStream stream, auto-created on startup
-- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- **Request-reply**: Uses JetStream reply topics via ReplyRouter pattern (NOT core NATS request-reply)
-- **All subscribers MUST use queue groups** for load balancing
+Key hybrid NATS model rules:
+- **Core NATS RPC**: `nc.Request()` for synchronous request-reply. Request handlers use `nc.QueueSubscribe()` for load balancing
+- **JetStream events**: `js.PublishMsg()` for durable async domain events. Event subscribers use `js.QueueSubscribe()`
+- **Per-service event streams**: Each service owns one JetStream stream for its domain events, auto-created on startup. Subjects: `["tenant.*.{service}.*.event.>"]`. Request subjects do NOT go through JetStream
+- **Subject naming**: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- **All subscribers MUST use queue groups** — request handlers via `nc.QueueSubscribe()`, event handlers via `js.QueueSubscribe()`
 - **KV/Object Store**: Optional utilities only — NOT for inter-service communication
-- AsyncAPI specs MUST document per-service stream ownership and reply topic patterns
+- AsyncAPI specs MUST document per-service stream ownership and request-reply subject patterns
 
 ## Responsibilities
-1. Design NATS JetStream message contracts (AsyncAPI 2.6) for ALL inter-service communication — this is your PRIMARY deliverable
-2. Design JetStream request-reply contracts specifying reply topic patterns via ReplyRouter (NOT core NATS request-reply)
+1. Design NATS message contracts (AsyncAPI 2.6) for ALL inter-service communication — this is your PRIMARY deliverable
+2. Design hybrid NATS contracts: Core NATS `nc.Request()` for synchronous RPC, JetStream `js.PublishMsg()` for domain events
 3. Define NATS subject hierarchy using per-service model: `tenant.{tenant_id}.{service}.{entity}.{action}`
 4. Design OpenAPI 3.1 specs ONLY for the API Gateway's external-facing REST endpoints (the only HTTP surface)
 5. Define message payload schemas with validation rules for NATS messages
@@ -105,7 +106,7 @@ If you encounter an error that prevents completion:
 - `/conflict-resolution` — Ownership matrix lookup, escalation for DTO/subject conflicts
 - `/multi-tenancy-patterns` — Tenant scoping in APIs, NATS subjects, headers
 - `/openapi-spec-design` — OpenAPI 3.1 patterns, response envelope, pagination
-- `/asyncapi-nats-design` — AsyncAPI 2.6, NATS subjects, CloudEvents envelope
+- `/asyncapi-nats-design` — AsyncAPI 2.6, NATS subjects, MsgPack envelope with CloudEvents attributes
 - `/nats-jetstream-impl` — Concrete Go JetStream patterns: EnsureStream, ReplyRouter, QueueSubscribe
 - `/dto-validation-design` — DTO structs, validation tags, response format
 

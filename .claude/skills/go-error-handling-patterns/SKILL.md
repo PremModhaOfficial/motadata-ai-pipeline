@@ -44,13 +44,15 @@ const (
 )
 
 // AppError is the standard error type for all services.
+// Uses msgpack tags for NATS inter-service communication (MsgPack is the sole wire format).
+// json tags retained only for external API responses at the API Gateway boundary.
 type AppError struct {
-	Code       Code   `json:"code"`
-	Message    string `json:"message"`              // User-safe (no PII)
-	Detail     string `json:"-"`                     // Internal detail (may contain PII, never serialized)
-	HTTPStatus int    `json:"-"`                     // Mapped HTTP status code
-	Cause      error  `json:"-"`                     // Wrapped underlying error
-	Stack      string `json:"-"`                     // Captured call stack
+	Code       Code   `json:"code"    msgpack:"code"`
+	Message    string `json:"message" msgpack:"message"`    // User-safe (no PII)
+	Detail     string `json:"-"       msgpack:"-"`           // Internal detail (may contain PII, never serialized)
+	HTTPStatus int    `json:"-"       msgpack:"-"`           // Mapped HTTP status code
+	Cause      error  `json:"-"       msgpack:"-"`           // Wrapped underlying error
+	Stack      string `json:"-"       msgpack:"-"`           // Captured call stack
 }
 
 // Error implements the error interface.
@@ -218,18 +220,19 @@ if errors.Is(err, model.ErrAlreadyClosed) {
 package http
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
+	"github.com/vmihailenco/msgpack/v5"
 	apperrors "github.com/yourorg/shared/pkg/errors"
 	"go.uber.org/zap"
 )
 
-// ErrorResponse is the JSON envelope for error responses.
+// ErrorResponse is the envelope for error responses.
+// Uses msgpack tags for NATS inter-service communication, json tags for HTTP responses.
 type ErrorResponse struct {
-	Code    apperrors.Code `json:"code"`
-	Message string         `json:"message"`
+	Code    apperrors.Code `json:"code"    msgpack:"code"`
+	Message string         `json:"message" msgpack:"message"`
 }
 
 // WriteError translates an AppError to an HTTP response.
@@ -242,9 +245,9 @@ func WriteError(w http.ResponseWriter, logger *zap.Logger, err error) {
 
 	logError(logger, appErr)
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(appErr.HTTPStatus)
-	json.NewEncoder(w).Encode(ErrorResponse{
+	msgpack.NewEncoder(w).Encode(ErrorResponse{
 		Code:    appErr.Code,
 		Message: appErr.Message,
 	})

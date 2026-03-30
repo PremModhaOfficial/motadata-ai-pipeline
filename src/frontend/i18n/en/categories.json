@@ -1,0 +1,22 @@
+{
+  "title": "Category Management",
+  "description": "Organize incidents with categories",
+  "add_category": "Add Category",
+  "edit_category": "Edit Category",
+  "delete_category": "Delete Category",
+  "category_name": "Category Name",
+  "parent_category": "Parent Category",
+  "no_parent": "No Parent (Root)",
+  "delete_confirm": "Are you sure you want to delete this category?",
+  "saved_successfully": "Category saved successfully",
+  "deleted_successfully": "Category deleted successfully",
+  "empty": {
+    "title": "No categories found",
+    "description": "Create your first category to organize incidents"
+  },
+  "errors": {
+    "name_required": "Category name is required",
+    "load_failed": "Failed to load categories",
+    "save_failed": "Failed to save category"
+  }
+}

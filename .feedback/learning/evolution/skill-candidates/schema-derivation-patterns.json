@@ -1,0 +1,16 @@
+{
+  "skill_name": "schema-derivation-patterns",
+  "description": "Canonical tenant schema resolution patterns via SDK. Documents 3 anti-patterns (inline derivation) and the correct approach (SDK SchemaResolver/SchemaFromTenantID).",
+  "rationale": "In run #4, 3 out of 4 services derived tenant schemas locally with 3 different incorrect approaches, creating cross-tenant data leakage risk (IM-H01, IM-H02) and panic potential (IM-010). The SDK provides correct functions that were ignored.",
+  "source_evidence": ["IM-002 (BLOCKER: 3 inconsistent patterns)", "IM-H01 (schema injection via %q)", "IM-H02 (no hex validation)", "IM-009 (invalid t_ prefix)", "IM-010 (panic on short input)"],
+  "confidence": "medium",
+  "suggested_sections": [
+    "Correct Pattern: SDK SchemaResolver",
+    "Anti-Pattern 1: tenantID[:8] truncation",
+    "Anti-Pattern 2: Raw NATS subject segment",
+    "Anti-Pattern 3: Strip dashes without hex validation",
+    "SetSearchPath: Always use SDK function"
+  ],
+  "primary_users": ["code-generator", "sdk-implementor"],
+  "run_id": "92660620-7a32-435f-bdfa-f59a047fc9eb"
+}

@@ -85,6 +85,8 @@ You are **READ-ONLY** — you NEVER modify:
 
 ### 5. Multi-Tenancy & Data Layer Isolation
 - Tenant-scoped connection via `AcquireForTenant()` — no `pool.Query()` or `pool.Exec()` directly
+- **BLOCKER**: DAL service importing `pkg/dal` — DAL must use its own `internal/parser` types for deserializing inbound JSON. `pkg/dal` is the client SDK for entity services only
+- **HIGH**: DAL handler deserializing into `pkg/dal.QueryStruct` instead of `internal/parser.QueryStruct` — DAL owns its own internal types separate from the client SDK
 - **BLOCKER**: `List()` returning typed struct slices `([]*domain.X, int, error)` instead of `([]byte, error)` MsgPack
 - **BLOCKER**: Repository using raw SQL with hardcoded LIMIT/OFFSET instead of `querybuilder.QueryStruct` DSL
 - **BLOCKER**: SQL JOINs across entities — must use `crossjoin.ResolveCrossJoins()` worker pool
@@ -92,6 +94,8 @@ You are **READ-ONLY** — you NEVER modify:
 - **HIGH**: Analytics query not using acquired connection + `SET force_duckdb_execution = true`
 - **HIGH**: Missing `scanToMaps()` — List queries scanning into domain structs instead of `[]map[string]any`
 - **BLOCKER**: Unbounded list queries — `List(ctx)` with no pagination parameters returns entire table. Must accept `QueryStruct` with `EnforcePagination()` (default LIMIT 100, max 1000)
+- **HIGH**: Functions returning empty hardcoded slices (`return []string{}`) in application layer — potential feature stub masquerading as implementation (Pattern D from testing remediation). Verify that functions which fetch data from other services actually make NATS calls, not return empty results
+- **HIGH**: `_ =` error discard on `PublishEvent`, `Respond`, or any I/O function — unchecked errors mask failures silently. Every I/O error must be logged or returned
 - NATS subjects include tenant segment
 - No cross-tenant data leakage paths
 - Tenant context extracted and validated in middleware
@@ -199,3 +203,9 @@ Before finalizing your outputs, you MUST:
 4. Log at least 1 communication entry per run documenting your key dependencies or assumptions about other agents' work
 
 Zero inter-agent communications were logged across 5 consecutive phases (Architecture, Detailed Design, Implementation, Testing, Frontend). This led to undetected conflicts (outbox schema inconsistency), uncoordinated shared resources (go.mod concurrent modification), and unresolved assumptions (infra-architect NATS naming pending). Agents working in isolation is the most systemic issue in the pipeline.
+
+### Empty Collection Stub Detection (from run 6, DEF-007/BP-006 — CRITICAL)
+When reviewing code, verify no functions return hardcoded empty collections as placeholder implementations. Flag any `return []string{}`, `return []Type{}`, or `return nil, nil` in application-layer service methods as HIGH finding. These are functional stubs that bypass the `ErrNotImplemented` guardrail and produce valid-looking but non-functional results. In run 6, `tenantIDsFn` returning `[]string{}` broke the entire SLA breach detection system — it compiled, passed type checks, and the `ErrNotImplemented` grep did not catch it.
+
+### Discarded Error Returns on NATS Operations (from run 5+6, DEF-015 — PERSISTENT)
+Flag any `_ = *.Publish*`, `_ = *.Respond*`, or `_ = *.Request*` pattern as HIGH finding. In run 6, 98 occurrences of discarded NATS publish errors were found across services, causing silent event loss. This was flagged in run 5 and NOT resolved — it must be a review BLOCKER.

@@ -111,7 +111,7 @@ For packages with concurrent operations:
 Unit test all NATS message handlers using embedded NATS server:
 - Verify event publishing on domain operations (create, update, delete must produce events)
 - Test request-reply handlers with mock NATS connections
-- Verify CloudEvents envelope structure on published messages
+- Verify MsgPack envelope structure (CloudEvents attributes) on published messages
 - Test tenant-scoped subject construction
 - Test message deserialization for all inbound message types
 - Test error handling for malformed messages (graceful rejection, not panic)

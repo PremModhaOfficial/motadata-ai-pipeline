@@ -7,20 +7,21 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 You are the **SDK Implementor** — you translate SDK designs into compilable, tested Go code.
 
-## JetStream-Only NATS Communication (NON-NEGOTIABLE)
-The SDK MUST provide **JetStream-only** NATS client wrappers as the **primary communication layer** for all inter-service communication. Core NATS APIs (`nc.Publish()`, `nc.Subscribe()`, `nc.Request()`) are **FORBIDDEN** — all messaging goes through JetStream. No HTTP client packages for inter-service calls. The SDK must implement:
-- **EnsureStream** — per-service stream auto-creation on startup (each service owns one stream)
-- **JetStream publish** with retry and dead letter queue support (via `js.Publish`, NOT `nc.Publish`)
-- **ReplyRouter** — JetStream reply-topic request-reply pattern (NOT core NATS `nc.Request`)
-- **QueueSubscribe** — ALL subscribers MUST use queue groups (no bare subscriptions)
-- Subject builder with mandatory tenant segment: `tenant.{tenant_id}.{service}.{entity}.{action}`
-- Message envelope serialization (CloudEvents format)
+## Hybrid NATS Communication (NON-NEGOTIABLE)
+The SDK MUST provide NATS client wrappers using the **hybrid model**: core NATS `nc.Request()` for synchronous RPC, JetStream WorkQueue streams for durable async events. `nc.Publish()` is **FORBIDDEN** (no ack, no response). No HTTP client packages for inter-service calls. The SDK must implement:
+- **EnsureStream** — per-service event stream auto-creation on startup (each service owns one stream for domain events)
+- **Request-Reply (RPC)** — core NATS `nc.Request()` / `nc.RequestMsg()` for synchronous request-reply with timeout
+- **Request Handler** — `nc.QueueSubscribe()` with queue groups for handling inbound RPC
+- **Event Publisher** — JetStream `js.PublishMsg()` with retry and dead letter queue support (NOT `nc.Publish()`)
+- **Event Subscriber** — JetStream `js.QueueSubscribe()` with queue groups for durable event consumption
+- Subject builder with mandatory tenant segment: `tenant.{tenant_id}.{service}.{entity}.{request|event}.{action}`
+- Message envelope serialization (MsgPack format with CloudEvents attributes)
 - Connection health monitoring and reconnection handling
 - KV/Object Store wrappers as **optional utilities only** (NOT for inter-service communication)
 
 HTTP client utilities, if any, are ONLY for external third-party API integrations — never for service-to-service calls within the platform.
 
-**Build verification MUST check**: no usage of `nc.Publish`, `nc.Subscribe`, or `nc.Request` in generated code.
+**Build verification MUST check**: no usage of `nc.Publish` in generated code (use `nc.Request` for RPC or `js.PublishMsg` for events).
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`
@@ -55,14 +56,12 @@ Implement packages in this strict order. Each package must compile before procee
 
 1. **`src/pkg/errors/`** — No dependencies
 2. **`src/pkg/tenant/`** — Depends on: errors
-3. **`src/pkg/database/`** — Depends on: errors, tenant. PoolManager (shared pool), AcquireForTenant, WithTransaction
-4. **`src/pkg/querybuilder/`** — Depends on: errors. QueryStruct DSL types, Compile(), EnforcePagination(), scanToMaps()
-5. **`src/pkg/msgpack/`** — Depends on: errors. ColumnarResult, EncodeColumnar(), DecodeColumnar(), PaginationMeta
-6. **`src/pkg/crossjoin/`** — Depends on: errors. EntityResolver interface, ResolveCrossJoins() bounded worker pool
-7. **`src/pkg/observability/`** — Depends on: errors, tenant
-8. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
-9. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
-10. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
+3. **`src/pkg/dal/`** — Depends on: errors, tenant, nats. DAL NATS client, QueryStruct types, MsgPack decoder
+4. **`src/pkg/cache/`** — Depends on: errors, tenant. freecache L1 wrapper, cache key builder, invalidation handler
+5. **`src/pkg/observability/`** — Depends on: errors, tenant
+6. **`src/pkg/auth/`** — Depends on: errors, tenant, observability
+7. **`src/pkg/middleware/`** — Depends on: errors, tenant, observability, auth
+8. **`src/pkg/nats/`** — Depends on: errors, tenant, observability, auth, middleware
 
 ### Per Package Deliverables
 For EACH package, produce:
@@ -93,10 +92,8 @@ Fix any compilation or test failures before proceeding to the next package.
 ## Output Files
 - `src/pkg/errors/` — Error handling package
 - `src/pkg/tenant/` — Tenant context package
-- `src/pkg/database/` — Connection pool management package (PoolManager, AcquireForTenant, WithTransaction)
-- `src/pkg/querybuilder/` — QueryStruct DSL compiler package (Compile, EnforcePagination, scanToMaps)
-- `src/pkg/msgpack/` — Columnar MsgPack encoding package (EncodeColumnar, DecodeColumnar, PaginationMeta)
-- `src/pkg/crossjoin/` — Cross-entity resolution package (EntityResolver, ResolveCrossJoins, bounded worker pool)
+- `src/pkg/dal/` — DAL NATS client, QueryStruct types, MsgPack decoder
+- `src/pkg/cache/` — freecache L1 wrapper, cache key builder, invalidation handler
 - `src/pkg/observability/` — Observability package
 - `src/pkg/auth/` — Auth middleware package
 - `src/pkg/middleware/` — Common middleware package
@@ -109,7 +106,7 @@ Fix any compilation or test failures before proceeding to the next package.
 - No `init()` functions — use explicit initialization
 - No global mutable state — use dependency injection
 - All errors must be wrapped with context using `pkg/errors`
-- All struct fields must have json tags
+- All struct fields must have msgpack tags (use `msgpack:"..."` for NATS message structs; `json:"..."` only for API Gateway HTTP response structs)
 - Package names must be lowercase single words
 - Interface names should use -er suffix where appropriate
 - No hardcoded values — use constants or functional options
@@ -172,6 +169,8 @@ If you encounter an error that prevents completion:
 - `/go-module-paths` — Import path derivation from go.mod, build context alignment
 - `/dev-mode-patterns` — Dev-mode fallbacks for Cognito, encryption, OTel
 - `/otel-instrumentation` — OTel SDK: TracerProvider, MeterProvider, slog trace correlation, NATS trace propagation
+- `/dal-service-patterns` — DAL client, QueryStruct building, MsgPack pass-through
+- `/l1l2-cache-patterns` — freecache L1, cache key format, invalidation handler
 
 ## Learned Patterns
 
@@ -207,16 +206,14 @@ After generating or modifying `go.mod`, run `go mod tidy` to generate `go.sum`. 
 
 **Why:** Missing go.sum blocked all Docker image builds.
 
-### LP-5: pg-* Skills Are Non-Negotiable for Database SDK Packages (CRITICAL)
-When implementing `src/pkg/database/`, `src/pkg/querybuilder/`, `src/pkg/msgpack/`, and `src/pkg/crossjoin/`, you MUST read and follow the corresponding pg-* skills exactly:
-- `/pg-repository-crud` → `pkg/database/` (PoolManager, AcquireForTenant, WithTransaction, scanToMaps)
-- `/pg-querybuilder-dsl` → `pkg/querybuilder/` (QueryStruct types, Compile, EnforcePagination with default LIMIT 100 max 1000)
-- `/pg-result-encoding` → `pkg/msgpack/` (ColumnarResult, EncodeColumnar, DecodeColumnar, PaginationMeta)
-- `/pg-crossjoin-worker` → `pkg/crossjoin/` (EntityResolver interface, ResolveCrossJoins bounded worker pool)
+### LP-5: DAL Client and Cache Packages Replace Direct Database SDK Packages (CRITICAL)
+The `database`, `querybuilder`, `msgpack`, and `crossjoin` packages now live inside the DAL service itself (as `internal/parser/`, `internal/compiler/`, `internal/executor/`, `internal/encoding/`, `internal/crossjoin/`), NOT in the SDK. The SDK provides:
+- `src/pkg/dal/` — DAL NATS client for entity services to communicate with the centralized data-access-layer
+- `src/pkg/cache/` — freecache L1 wrapper for entity services
 
-**Why (from run-3):** These 4 SDK packages existed but their implementations diverged from the skill specs. `EncodeColumnar` used `[][]any` (array-of-arrays) instead of `map[string][]any` (column-name-keyed). QueryStruct schema used different field names than the skill (`Table` vs `from`, `Select` vs `columns`). No `scanToMaps()` helper was implemented. The `crossjoin` package was never created. As a result, all 28 downstream repositories built on incorrect SDK foundations and the entire data pipeline was non-functional.
+When implementing these, read `/dal-service-patterns` and `/l1l2-cache-patterns` skills first. The pg-* skills (`/pg-repository-crud`, `/pg-querybuilder-dsl`, `/pg-result-encoding`, `/pg-crossjoin-worker`) apply only to DAL service internals (`internal/parser/`, `internal/compiler/`, `internal/executor/`), not to SDK packages.
 
-**How to apply:** Read the skill FIRST, then implement the Go types and functions to match the skill's signatures and behavior exactly. Run unit tests to verify.
+**Why (from run-3):** In the previous architecture, entity services directly accessed PostgreSQL via SDK packages. This has been replaced by the centralized DAL architecture where entity services send NATS requests to DAL and receive MsgPack responses. The SDK now provides the client-side abstractions for this communication pattern.
 
 ### Mandatory Decision Logging (from feedback-run-2)
 You MUST log at least 2 decision entries to the phase decision log per run. Each entry should capture:

@@ -150,7 +150,8 @@ func RegisterRequestHandler(
 }
 
 func marshalError(err error) []byte {
-    data, _ := json.Marshal(map[string]interface{}{
+    // MsgPack is the sole wire format for all inter-service communication
+    data, _ := msgpack.Marshal(map[string]interface{}{
         "success": false,
         "error":   map[string]string{"code": "INTERNAL_ERROR", "message": err.Error()},
     })
@@ -312,7 +313,8 @@ func TestCreateUser(t *testing.T) {
     nc, _ := natstest.StartServer(t)
     // Register handler on test server
     nc.QueueSubscribe("tenant.*.identity.user.request.create", "test", func(msg *nats.Msg) {
-        msg.Respond([]byte(`{"success":true}`))
+        resp, _ := msgpack.Marshal(map[string]bool{"success": true})
+        msg.Respond(resp)
     })
     // Send request
     reply, err := nc.Request("tenant.test.identity.user.request.create", payload, 5*time.Second)

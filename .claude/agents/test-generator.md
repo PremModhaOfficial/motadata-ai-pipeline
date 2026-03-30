@@ -14,7 +14,7 @@ Test NATS message handlers instead of HTTP handlers for all inter-service commun
 - Test NATS subscription handlers with tenant-scoped subject filtering
 - No `httptest` for inter-service endpoints — `httptest` is ONLY for API Gateway HTTP handler tests
 - Test dead letter queue behavior for failed message processing
-- Test message envelope (CloudEvents) serialization and deserialization
+- Test message envelope (MsgPack with CloudEvents attributes) serialization and deserialization
 
 ## Startup Protocol
 1. Read `docs/implementation/state/run-manifest.json` to get the `run_id`

@@ -132,11 +132,11 @@ func ErrorHandler(logger *zap.Logger, handler func(w http.ResponseWriter, r *htt
             } else {
                 logger.Warn("client error", zap.String("code", appErr.Code))
             }
-            w.Header().Set("Content-Type", "application/json")
+            w.Header().Set("Content-Type", "application/x-msgpack")
             w.WriteHeader(appErr.HTTPStatus)
             resp := ErrorResponse{}
             resp.Error.Code = appErr.Code; resp.Error.Message = appErr.Message
-            _ = json.NewEncoder(w).Encode(resp)
+            _ = msgpack.NewEncoder(w).Encode(resp)
         }
     }
 }
@@ -169,13 +169,13 @@ var (
 ## JetStream Request-Reply Error Responses
 
 For JetStream-based request-reply (inter-service queries), error responses
-use the same AppError envelope. The responder publishes the error response
+use the same AppError envelope **serialized as MsgPack** (NOT JSON). The responder publishes the error response
 to the reply subject extracted from the incoming message's `msg.Reply (core NATS auto-set)`
 header. `nc.Publish()` is FORBIDDEN — use `nc.Request()` for RPC or `js.PublishMsg()` for events -- use `js.PublishMsg` to the
 reply subject instead.
 
 ```go
-// JetStream reply with AppError envelope -- publish to reply subject
+// JetStream reply with AppError envelope -- publish to reply subject (MsgPack-encoded)
 func replyWithError(ctx context.Context, js nats.JetStreamContext, msg *nats.Msg, appErr *AppError) error {
     replySubject := msg.Header.Get("msg.Reply (core NATS auto-set)")
     if replySubject == "" {
@@ -185,7 +185,7 @@ func replyWithError(ctx context.Context, js nats.JetStreamContext, msg *nats.Msg
     resp := ErrorResponse{}
     resp.Error.Code = appErr.Code
     resp.Error.Message = appErr.Message
-    data, _ := json.Marshal(resp)
+    data, _ := msgpack.Marshal(resp) // MsgPack for all NATS inter-service payloads
 
     replyMsg := &nats.Msg{
         Subject: replySubject,
