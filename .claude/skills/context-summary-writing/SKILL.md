@@ -210,7 +210,7 @@ DTOs map 1:1 to table columns for CRUD endpoints; custom projections for list en
 ## Downstream Guidance
 - All queries MUST use TenantRouter.GetPool(tenantID) to obtain the correct tenant database pool
 - Use `pkg/db.TenantRouter` helper (to be designed by sdk-designer)
-- Foreign keys reference entity IDs directly (no tenant_id needed in per-tenant databases)
+- Reference columns (`_id` suffix) hold entity IDs as plain UUID values — no FOREIGN KEY constraints exist. DAL resolves cross-entity references at runtime via batch queries.
 ```
 
 ### BAD

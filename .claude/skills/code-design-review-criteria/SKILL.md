@@ -173,9 +173,9 @@ dba_checklist:
     severity: BLOCKER
     detail: "Use JOINs or batch queries instead of loop-per-row"
   - id: DBA-004
-    check: "All foreign keys have matching indexes"
+    check: "All _id reference columns have indexes for query performance (no FOREIGN KEY constraints exist — platform uses app-layer referential integrity)"
     severity: CONCERN
-    detail: "Unindexed FKs cause full table scans on JOINs and cascades"
+    detail: "Unindexed reference columns cause full table scans on cross-join batch queries"
   - id: DBA-005
     check: "Migration files exist as up/down pairs"
     severity: BLOCKER
@@ -204,23 +204,18 @@ func (r *Repo) ListWithOwners(ctx context.Context, tenantID uuid.UUID) ([]Entity
     return results, nil
 }
 
-// GOOD: Single JOIN query (no tenant_id in WHERE -- database is per-tenant)
-func (r *Repo) ListWithOwners(ctx context.Context, tenantID uuid.UUID) ([]EntityWithOwner, error) {
-    pool, err := r.router.GetPool(ctx, tenantID)
-    if err != nil {
-        return nil, fmt.Errorf("getting tenant pool: %w", err)
+// GOOD: Use DAL cross-join (no SQL JOIN, no N+1 — DAL resolves via batch query)
+func (s *EntityService) ListWithOwners(ctx context.Context, filter EntityFilter) ([]byte, error) {
+    qs := dal.QueryStruct{
+        Operation: "select",
+        From:      "entities",
+        Columns:   "id,name,status,owner.name,owner.email",
+        CrossJoin: []string{"owner"},
+        OrderBy:   map[string]string{"created_at": "desc"},
     }
-    rows, err := pool.Query(ctx, `
-        SELECT e.id, e.name, e.status, u.id, u.name, u.email
-        FROM entities e
-        LEFT JOIN users u ON u.id = e.owner_id
-        ORDER BY e.created_at DESC`)
-    if err != nil {
-        return nil, fmt.Errorf("listing entities with owners: %w", err)
-    }
-    defer rows.Close()
-    // ... scan rows
-    return results, nil
+    // DAL runs primary query, then batch-resolves owner_id → users table
+    // No SQL JOIN, no FOREIGN KEY — just WHERE id = ANY($1) batch query
+    return s.dal.List(ctx, "entities", qs)
 }
 ```
 

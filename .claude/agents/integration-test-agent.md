@@ -90,7 +90,7 @@ For each service's PostgreSQL repository adapter:
 
 **Error conditions**:
 - Test duplicate key insertion → verify appropriate error
-- Test foreign key violation → verify appropriate error
+- Test referencing a non-existent entity ID (e.g., `assignee_id` pointing to deleted user) → verify DAL returns the row with the dangling reference (no FK error — platform has no FK constraints). Cross-join resolution returns nil for unresolved references.
 - Test connection failure handling → verify graceful degradation
 
 ### 3. NATS Hybrid Model Tests (core NATS RPC + JetStream events)

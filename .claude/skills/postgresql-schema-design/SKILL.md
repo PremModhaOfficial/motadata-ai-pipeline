@@ -18,6 +18,11 @@ description: >
 > **DEPRECATED** — Superseded by `pg-schema-conventions` and `pg-table-template`.
 > Those skills define the authoritative naming, type, and constraint rules for PostgreSQL 18.
 
+> **PLATFORM OVERRIDE**: This platform does NOT use FOREIGN KEY constraints.
+> All `_id` columns are plain UUID columns with no REFERENCES clause.
+> Referential integrity is enforced at runtime by DAL.
+> See `/pg-schema-conventions` and `/pg-crossjoin-worker` for platform-specific patterns.
+
 ## When to Activate
 
 Activate when designing database schemas, writing migrations, choosing data
@@ -37,7 +42,7 @@ Used by: database-architect, data-model-designer, simulated-dba.
 | Index | `idx_{table}_{columns}` | `idx_orders_status_created` |
 | Unique constraint | `uq_{table}_{columns}` | `uq_products_sku` |
 | Check constraint | `chk_{table}_{description}` | `chk_orders_status_valid` |
-| Foreign key constraint | `fk_{table}_{referenced_table}` | `fk_line_items_orders` |
+| Foreign key constraint | NOT USED — platform has no FK constraints | `_id` columns are plain UUIDs, DAL enforces referential integrity at runtime |
 
 Rules:
 - No abbreviations unless universally understood (`id`, `url`, `ip`).
@@ -152,7 +157,8 @@ CREATE INDEX idx_orders_status_created
     ON ordering.orders (status, created_at DESC)
     WHERE is_deleted = false;
 
--- GOOD: Foreign key index (PostgreSQL does NOT auto-create these)
+-- GOOD: Reference column index (needed for DAL cross-join batch queries)
+-- No FOREIGN KEY constraint exists — but indexes on _id columns are essential
 CREATE INDEX idx_line_items_order_id
     ON ordering.line_items (order_id);
 ```
@@ -201,7 +207,7 @@ CREATE INDEX idx_orders_priority
 ### Index Rules
 
 1. Per-tenant databases do NOT need `tenant_id` indexes (isolation is at DB level).
-2. Every foreign key column has an index (PostgreSQL does not auto-create).
+2. Every reference `_id` column has an index (no FK constraints exist, but indexes are needed for cross-join batch queries).
 3. Use partial indexes with `WHERE is_deleted = false` everywhere.
 4. GIN indexes for any JSONB column that participates in WHERE clauses.
 5. No more than 6 indexes per table without DBA review.
@@ -389,10 +395,11 @@ SELECT * FROM ordering.orders WHERE status = 'pending';
    no timezone information. When the application server timezone changes,
    all timestamps silently shift. Always use TIMESTAMPTZ.
 
-2. **Forgetting foreign key indexes.** PostgreSQL does NOT automatically
-   create indexes on foreign key columns. Without them, DELETE on the
-   parent table causes a sequential scan of the child table, leading to
-   lock contention and timeouts.
+2. **Forgetting indexes on reference (`_id`) columns.** PostgreSQL does NOT
+   automatically create indexes on `_id` columns. Without them, DAL cross-join
+   batch queries (`WHERE id = ANY($1)`) cause sequential scans, leading to
+   slow resolution and timeouts. Note: this platform has NO FOREIGN KEY
+   constraints — but indexes on `_id` columns are still essential for performance.
 
 3. **Creating indexes inside transactions.** `CREATE INDEX` acquires a
    SHARE lock on the table, blocking all writes for the duration. Use

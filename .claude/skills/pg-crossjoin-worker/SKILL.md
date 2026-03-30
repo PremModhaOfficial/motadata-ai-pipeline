@@ -306,3 +306,58 @@ Pass `maxWorkers` from service config — do not hardcode beyond defaults.
 3. **Not appending cross-join columns to the output column list** — MsgPack encoder skips fields not in the column list.
 4. **Ignoring missing IDs in entity cache** — `FetchByIDs` may return fewer records than requested (deleted/missing refs). Merge must handle absent entries gracefully.
 5. **Passing `maxWorkers = 0`** — defaults to 4 in the implementation, but callers should always pass an explicit configured value.
+6. **Using FOREIGN KEY constraints** — the platform has NO FK constraints anywhere. `assignee_id` is a plain UUID column. The batch query uses `WHERE id = ANY($1)`, not a JOIN. Missing references return nil, not an error.
+
+---
+
+## Implemented Cross-Join Pipeline (DAL Internal)
+
+The cross-join is now fully wired in the DAL service. Here is the actual implementation flow:
+
+### Client SDK (`pkg/dal`)
+```go
+// Entity service builds QueryStruct with cross-join
+qs := dal.NewSelect("incidents", "id", "status", "assignee.user_name", "assignee.email").
+    WithCrossJoin("assignee").
+    Where("status", "eq", "open")
+result, err := dalClient.Execute(ctx, tenantID, qs)
+```
+
+### DAL Compiler (`internal/compiler/compiler.go`)
+`splitColumns()` separates dotted columns from SQL columns:
+- Input columns: `["id", "status", "assignee.user_name", "assignee.email"]`
+- CrossJoin entities: `["assignee"]`
+- Output SQL columns: `["id", "status", "assignee_id"]` (FK field auto-added)
+- Output CrossJoinSpecs: `[{Entity:"assignee", FKField:"assignee_id", Table:"users", Columns:["user_name","email"]}]`
+
+Entity-to-table mapping:
+```go
+var entityTableMap = map[string]string{
+    "user": "users", "assignee": "users", "requester": "users",
+    "created_by": "users", "updated_by": "users",
+    "category": "categories", "group": "groups",
+    "location": "locations", "department": "departments",
+}
+```
+
+### DAL Handler (`internal/handler/handler.go`)
+After primary query returns rows, `resolveCrossJoins()`:
+1. Finds FK column index in result (e.g., `assignee_id` at index 2)
+2. Collects unique FK values from all rows
+3. Acquires tenant-scoped connection
+4. Calls `resolver.ResolveBatch()` — single `SELECT id, user_name, email FROM users WHERE id = ANY($1)`
+5. Merges: `row["assignee.user_name"] = refData[assigneeID]["user_name"]`
+6. Appends dotted columns to output column list
+
+### DAL Resolver (`internal/crossjoin/resolver.go`)
+`ResolveBatch()` executes ONE query per cross-join entity:
+```sql
+SELECT id, user_name, email FROM t_{8hex}.users WHERE id = ANY($1) AND is_deleted = false
+```
+Returns `map[id]map[column]value` — NO SQL JOIN, NO FOREIGN KEY.
+
+### Key Invariants
+- `assignee_id` is a plain UUID column — NO FK CONSTRAINT in the database
+- The batch query uses `WHERE id = ANY($1)` — a simple IN-list, NOT a JOIN
+- Missing references (dangling IDs) return nil in the merged result — no error
+- One query per cross-join entity, NOT per row (avoids N+1)
