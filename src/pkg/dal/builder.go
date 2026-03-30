@@ -128,3 +128,10 @@ func (qs *QueryStruct) WithGroupBy(cols ...string) *QueryStruct {
 	qs.GroupBy = cols
 	return qs
 }
+
+// WithCrossJoin declares cross-entity references to resolve after the primary query.
+// Entities listed here correspond to dotted column prefixes (e.g., "assignee" for "assignee.user_name").
+func (qs *QueryStruct) WithCrossJoin(entities ...string) *QueryStruct {
+	qs.CrossJoin = append(qs.CrossJoin, entities...)
+	return qs
+}

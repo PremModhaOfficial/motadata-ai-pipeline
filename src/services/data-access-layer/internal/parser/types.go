@@ -18,6 +18,7 @@ type QueryStruct struct {
 	ForceDuckDB bool                  `msgpack:"force_duckdb"`
 	GroupBy    []string               `msgpack:"group_by"`
 	Aggregates []Aggregate            `msgpack:"aggregates"`
+	CrossJoin  []string               `msgpack:"cross_join,omitempty"`
 }
 
 // Filter represents a WHERE condition in internal representation.

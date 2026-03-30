@@ -15,6 +15,7 @@ import (
 	"github.com/motadata/platform/pkg/observability"
 	dalcache "github.com/motadata/platform/services/data-access-layer/internal/cache"
 	"github.com/motadata/platform/services/data-access-layer/internal/config"
+	"github.com/motadata/platform/services/data-access-layer/internal/crossjoin"
 	"github.com/motadata/platform/services/data-access-layer/internal/executor"
 	"github.com/motadata/platform/services/data-access-layer/internal/handler"
 	"github.com/motadata/platform/services/data-access-layer/internal/pool"
@@ -71,8 +72,11 @@ func main() {
 	// Initialize query router
 	router := executor.NewRouter(poolMgr)
 
+	// Initialize cross-join resolver
+	cjResolver := crossjoin.NewResolver(cfg.MaxCrossJoinWorkers, poolMgr)
+
 	// Register NATS handlers
-	h := handler.NewHandler(router, l2Cache, invalidator)
+	h := handler.NewHandler(router, l2Cache, invalidator, cjResolver)
 
 	mw := []natspkg.MiddlewareFunc{
 		middleware.TenantExtractor(),
