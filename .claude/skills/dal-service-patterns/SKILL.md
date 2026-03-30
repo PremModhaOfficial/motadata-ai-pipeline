@@ -562,3 +562,39 @@ services/<entity-service>/
 7. **Using batch for cross-service operations** — batch is for multi-entity writes within ONE service's domain tables. Cross-service coordination uses NATS events (saga pattern).
 8. **Returning domain structs from application layer** — return MsgPack `[]byte` from DAL pass-through. Only decode when business logic needs individual fields.
 9. **DAL handler parsing into pkg/dal types** — DAL must use its own internal parser types, keeping the NATS boundary clean.
+
+---
+
+## Cross-Join Usage in Entity Services
+
+Entity services request cross-entity data via `CrossJoin` in QueryStruct. DAL resolves it
+using batch queries (NOT SQL JOINs — see `/pg-crossjoin-worker` for DAL internals).
+
+```go
+// Entity service: list incidents with assignee name resolved
+func (s *IncidentService) ListWithAssignee(ctx context.Context, filter IncidentFilter) ([]byte, error) {
+    qs := dal.QueryStruct{
+        Operation: "select",
+        From:      "incidents",
+        Columns:   "id,title,status,assignee.user_name,assignee.email",
+        CrossJoin: []string{"assignee"},
+        Where:     buildWhereFromFilter(filter),
+        OrderBy:   map[string]string{"created_at": "desc"},
+        Pagination: dal.Pagination{Type: "cursor", Limit: filter.PageSize},
+    }
+    return s.dal.List(ctx, "incidents", qs)
+}
+```
+
+**How it works end-to-end:**
+1. Entity service builds QueryStruct with dotted columns (`assignee.user_name`) and `CrossJoin: ["assignee"]`
+2. DAL compiler splits columns: SQL gets `[id, title, status, assignee_id]`, cross-join gets `[assignee.user_name, assignee.email]`
+3. DAL runs primary query: `SELECT id, title, status, assignee_id FROM incidents WHERE ...`
+4. DAL runs batch resolution: `SELECT id, user_name, email FROM users WHERE id = ANY($1)` (NOT a JOIN)
+5. DAL merges in Go memory and returns MsgPack columnar with all columns including dotted ones
+6. Entity service passes MsgPack through to caller — no decoding needed
+
+**Key rules:**
+- `assignee_id` is a plain UUID column — NO FOREIGN KEY constraint in the database
+- Missing references (e.g., deleted user) return nil for the dotted columns — no error
+- Entity services never see the resolution logic — they just add `CrossJoin` to QueryStruct
