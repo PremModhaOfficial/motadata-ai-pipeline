@@ -22,6 +22,7 @@ void i18n
       'categories',
       'custom-fields',
       'notifications',
+      'dashboard',
     ],
     defaultNS: 'common',
     backend: {

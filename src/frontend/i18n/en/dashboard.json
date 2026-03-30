@@ -1,0 +1,43 @@
+{
+  "title": "Dashboard",
+  "description": "Overview of incidents and SLA compliance",
+  "stats": {
+    "open": "Open",
+    "in_progress": "In Progress",
+    "resolved": "Resolved",
+    "overdue": "Overdue"
+  },
+  "sla": {
+    "title": "SLA Compliance",
+    "response_sla": "Response SLA",
+    "resolution_sla": "Resolution SLA"
+  },
+  "charts": {
+    "by_priority": "Incidents by Priority",
+    "by_status": "Incidents by Status",
+    "total": "Total"
+  },
+  "priority": {
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "status": {
+    "open": "Open",
+    "in_progress": "In Progress",
+    "pending": "Pending",
+    "resolved": "Resolved",
+    "closed": "Closed"
+  },
+  "recent": {
+    "title": "Recent Incidents",
+    "col_title": "Title",
+    "col_status": "Status",
+    "col_assignee": "Assignee",
+    "col_created": "Created",
+    "empty": "No recent incidents",
+    "empty_desc": "Incidents will appear here once created",
+    "unassigned": "Unassigned"
+  }
+}

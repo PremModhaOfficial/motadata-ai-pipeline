@@ -1,0 +1,43 @@
+{
+  "title": "डैशबोर्ड",
+  "description": "घटनाओं और SLA अनुपालन का अवलोकन",
+  "stats": {
+    "open": "खुला",
+    "in_progress": "प्रगति में",
+    "resolved": "हल किया गया",
+    "overdue": "अतिदेय"
+  },
+  "sla": {
+    "title": "SLA अनुपालन",
+    "response_sla": "प्रतिक्रिया SLA",
+    "resolution_sla": "समाधान SLA"
+  },
+  "charts": {
+    "by_priority": "प्राथमिकता के अनुसार घटनाएं",
+    "by_status": "स्थिति के अनुसार घटनाएं",
+    "total": "कुल"
+  },
+  "priority": {
+    "critical": "गंभीर",
+    "high": "उच्च",
+    "medium": "मध्यम",
+    "low": "निम्न"
+  },
+  "status": {
+    "open": "खुला",
+    "in_progress": "प्रगति में",
+    "pending": "लंबित",
+    "resolved": "हल किया गया",
+    "closed": "बंद"
+  },
+  "recent": {
+    "title": "हाल की घटनाएं",
+    "col_title": "शीर्षक",
+    "col_status": "स्थिति",
+    "col_assignee": "सौंपा गया",
+    "col_created": "बनाया गया",
+    "empty": "कोई हाल की घटनाएं नहीं",
+    "empty_desc": "घटनाएं बनाने पर यहां दिखाई देंगी",
+    "unassigned": "असौंपित"
+  }
+}

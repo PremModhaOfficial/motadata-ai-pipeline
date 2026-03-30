@@ -1,10 +1,36 @@
 {
   "title": "Account Settings",
   "description": "Manage your account preferences",
+  "tab_account": "Account Info",
   "branding": "Branding",
   "branding_desc": "Customize your organization's appearance",
+  "branding_colors": "Colors",
+  "branding_accent_color": "Accent Color",
   "locale": "Locale & Regional",
   "locale_desc": "Configure timezone, date format, and language",
+  "locale_number_format": "Number Format",
+  "locale_currency": "Currency",
+  "logo_heading": "Logo",
+  "logo_alt": "Organization logo",
+  "no_logo": "No logo",
+  "logo_drag_hint": "Drag and drop your logo here, or click to browse",
+  "logo_requirements": "PNG or JPG, max 2MB",
+  "logo_uploaded": "Logo uploaded successfully",
+  "account": {
+    "title": "Account Settings",
+    "description": "Manage your account preferences",
+    "logo_heading": "Logo",
+    "logo_alt": "Organization logo",
+    "no_logo": "No logo",
+    "upload_logo": "Upload Logo",
+    "branding_heading": "Branding",
+    "account_name": "Account Name",
+    "primary_color": "Primary Color",
+    "locale_heading": "Locale",
+    "timezone": "Timezone",
+    "date_format": "Date Format",
+    "language": "Language"
+  },
   "fields": {
     "account_name": "Account Name",
     "primary_color": "Primary Color",
@@ -15,14 +41,25 @@
   },
   "upload_logo": "Upload Logo",
   "remove_logo": "Remove Logo",
-  "logo_requirements": "PNG or JPG, max 2MB",
+  "status": {
+    "saving": "Saving...",
+    "uploading": "Uploading..."
+  },
+  "actions": {
+    "save": "Save",
+    "save_branding": "Save Branding",
+    "save_locale": "Save Locale"
+  },
   "saved_successfully": "Settings saved successfully",
   "errors": {
     "name_required": "Account name is required",
-    "invalid_color": "Invalid color format",
+    "invalid_color": "Invalid color format (use #RRGGBB)",
     "timezone_required": "Timezone is required",
     "date_format_required": "Date format is required",
     "language_required": "Language is required",
-    "save_failed": "Failed to save settings"
+    "number_format_required": "Number format is required",
+    "currency_required": "Currency is required",
+    "save_failed": "Failed to save settings",
+    "load_failed": "Failed to load settings"
   }
 }
