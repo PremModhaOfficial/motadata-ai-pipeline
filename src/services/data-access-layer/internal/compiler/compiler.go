@@ -9,11 +9,35 @@ import (
 	"github.com/motadata/platform/services/data-access-layer/internal/parser"
 )
 
+// CrossJoinSpec describes a cross-entity reference to resolve after the primary query.
+type CrossJoinSpec struct {
+	Entity  string   // "assignee" — the dotted prefix from columns
+	FKField string   // "assignee_id" — auto-derived as entity + "_id"
+	Table   string   // looked up from entityTableMap
+	Columns []string // ["user_name", "email"] — fields to fetch from referenced table
+}
+
 // CompiledQuery holds the SQL statement and its parameter values.
 type CompiledQuery struct {
-	SQL      string
-	Args     []interface{}
-	IsDuckDB bool
+	SQL           string
+	Args          []interface{}
+	IsDuckDB      bool
+	CrossJoins    []CrossJoinSpec // cross-entity specs for post-query resolution
+	DottedColumns []string        // original dotted column names for output
+}
+
+// entityTableMap maps entity name prefixes to their database table names.
+var entityTableMap = map[string]string{
+	"user":       "users",
+	"assignee":   "users",
+	"requester":  "users",
+	"created_by": "users",
+	"updated_by": "users",
+	"asset":      "assets",
+	"category":   "categories",
+	"group":      "groups",
+	"location":   "locations",
+	"department": "departments",
 }
 
 // EnforcePagination sets default and max limits on a QueryStruct.
@@ -69,9 +93,24 @@ func compileSelect(qs *parser.QueryStruct) (*CompiledQuery, error) {
 	}
 	EnforcePagination(qs)
 
+	var crossJoins []CrossJoinSpec
+	var dottedColumns []string
+	sqlColumns := qs.Columns
+
+	// If cross_join entities are declared, split dotted columns from SQL columns
+	if len(qs.CrossJoin) > 0 && len(qs.Columns) > 0 {
+		sqlColumns, crossJoins = splitColumns(qs.Columns, qs.CrossJoin)
+		// Collect original dotted column names for output
+		for _, cj := range crossJoins {
+			for _, col := range cj.Columns {
+				dottedColumns = append(dottedColumns, cj.Entity+"."+col)
+			}
+		}
+	}
+
 	cols := "*"
-	if len(qs.Columns) > 0 {
-		cols = quoteColumns(qs.Columns)
+	if len(sqlColumns) > 0 {
+		cols = quoteColumns(sqlColumns)
 	}
 
 	var sb strings.Builder
@@ -108,10 +147,65 @@ func compileSelect(qs *parser.QueryStruct) (*CompiledQuery, error) {
 	}
 
 	return &CompiledQuery{
-		SQL:      sb.String(),
-		Args:     args,
-		IsDuckDB: qs.ForceDuckDB || len(qs.GroupBy) > 0,
+		SQL:           sb.String(),
+		Args:          args,
+		IsDuckDB:      qs.ForceDuckDB || len(qs.GroupBy) > 0,
+		CrossJoins:    crossJoins,
+		DottedColumns: dottedColumns,
 	}, nil
+}
+
+// splitColumns separates dotted cross-join columns from regular SQL columns.
+// It also ensures FK fields (e.g., assignee_id) are present in the SQL columns.
+func splitColumns(columns []string, crossJoinEntities []string) (sqlCols []string, specs []CrossJoinSpec) {
+	entitySet := make(map[string]struct{})
+	for _, e := range crossJoinEntities {
+		entitySet[e] = struct{}{}
+	}
+
+	specMap := make(map[string]*CrossJoinSpec)
+
+	for _, col := range columns {
+		if idx := strings.IndexByte(col, '.'); idx > 0 {
+			entity := col[:idx]
+			field := col[idx+1:]
+			if _, ok := entitySet[entity]; ok {
+				if spec, exists := specMap[entity]; exists {
+					spec.Columns = append(spec.Columns, field)
+				} else {
+					table := entityTableMap[entity]
+					if table == "" {
+						table = entity + "s" // fallback convention
+					}
+					specMap[entity] = &CrossJoinSpec{
+						Entity:  entity,
+						FKField: entity + "_id",
+						Table:   table,
+						Columns: []string{field},
+					}
+				}
+				continue // don't add dotted column to SQL
+			}
+		}
+		sqlCols = append(sqlCols, col)
+	}
+
+	// Ensure FK fields are in SQL columns
+	for _, spec := range specMap {
+		fkFound := false
+		for _, c := range sqlCols {
+			if c == spec.FKField {
+				fkFound = true
+				break
+			}
+		}
+		if !fkFound {
+			sqlCols = append(sqlCols, spec.FKField)
+		}
+		specs = append(specs, *spec)
+	}
+
+	return sqlCols, specs
 }
 
 func compileInsert(qs *parser.QueryStruct) (*CompiledQuery, error) {
