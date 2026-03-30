@@ -57,11 +57,29 @@ Generate `package.json` with all frontend dependencies. The component library is
 
 ```json
 {
+  "name": "motadata-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "type-check": "tsc --noEmit"
+  },
   "dependencies": {
     "motadata-react-library": "file:lib/motadata-react-library"
   }
 }
 ```
+
+**Scripts are MANDATORY** — without `"dev": "vite"`, `npm run dev` fails and the project cannot run in browser during development.
 
 Include all other dependencies: React, React DOM, React Router, Redux Toolkit, TanStack Query, React Hook Form, Zod, react-i18next, clsx, tailwind-merge, @duckdb/duckdb-wasm, etc.
 
@@ -135,6 +153,23 @@ Strict mode with:
 ### 4. Vite Configuration — `vite.config.ts`
 - React plugin (`@vitejs/plugin-react`)
 - Path alias resolution matching tsconfig `@/*` alias
+- **Dev server proxy (CRITICAL for `npm run dev` to work)**:
+  ```typescript
+  server: {
+    port: 3000,
+    proxy: {
+      '/v1': {
+        target: 'http://localhost:8080',  // API Gateway
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'http://localhost:8080',  // WebSocket via API Gateway
+        ws: true,
+      },
+    },
+  },
+  ```
+  Without this proxy, all API calls from the frontend fail during local development.
 - Build chunk splitting strategy:
   - `vendor` — React, React DOM, React Router
   - `router` — React Router chunks
@@ -240,7 +275,7 @@ Production nginx config for serving the SPA:
 - Cache headers:
   - Hashed assets (`/assets/`): `Cache-Control: public, max-age=31536000, immutable`
   - `index.html`: `Cache-Control: no-cache, no-store, must-revalidate`
-- API proxy: `/api/` → upstream API Gateway (configurable via env var)
+- API proxy: `/v1/` → upstream API Gateway (configurable via env var). **MUST be `/v1/` not `/api/`** — matches DEPLOYMENT-PHASE.md and OpenAPI `/v1/` path versioning
 - WebSocket proxy: `/ws/` → upstream WebSocket server (configurable via env var)
 - Health check: `/health` returns 200 OK
 - Access/error log paths
@@ -360,7 +395,7 @@ Document for backend/DevOps integration:
   - `API_UPSTREAM` — Backend API Gateway URL
   - `WS_UPSTREAM` — WebSocket server URL
 - Reverse proxy paths:
-  - `/api/*` → API Gateway
+  - `/v1/*` → API Gateway (matches OpenAPI `/v1/` path versioning)
   - `/ws/*` → WebSocket server
   - `/*` → SPA (index.html fallback)
 - Docker image: `Dockerfile.frontend` (multi-stage, ~25MB final)

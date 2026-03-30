@@ -133,6 +133,7 @@ Review ALL generated code against these 7 categories (per `/frontend-review-crit
 - `/frontend-security-patterns` — XSS, token handling, input validation
 - `/library-sop` — Library export verification for import validation
 - `/sonarqube-compliance` — Cognitive complexity (max 15), code smells, duplication, security hotspots
+- `/design-system` — Library component catalog to flag raw HTML where library component should be used
 
 ## Output Files
 - `docs/implementation/reviews/code-review-<story-id>.md` — Review report with scores (human-readable)
