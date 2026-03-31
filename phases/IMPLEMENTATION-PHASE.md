@@ -366,7 +366,8 @@ Wave 4 (Guardrails — automated, all parallel):
     frontend-stub-detection-check (no stub/placeholder pages with TODO comments),
     i18n-completeness-check (EN + HI JSON files exist for all namespaces),
     frontend-test-coverage-check (every feature directory has tests),
-    sonarqube-check (cognitive complexity ≤15, function length ≤50 lines, no duplication >3 lines)
+    sonarqube-check (cognitive complexity ≤15, function length ≤50 lines, no duplication >3 lines),
+    behavioral-test-check (every test file must have interaction tests, not just render checks)
 
   Full-stack enforcement guardrails (Rule #15 — BLOCKING):
     frontend-existence-check (designs exist → code must exist with tests),
