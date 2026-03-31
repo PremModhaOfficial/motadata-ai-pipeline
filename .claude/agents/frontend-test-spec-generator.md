@@ -40,14 +40,21 @@ You are **CONSULTED** on:
 
 ## How to Generate Test Specs
 
-### Step 1: Read the Test Contract
-Read `docs/implementation/test-plan/per-story/<story-id>.md`. Extract:
+### Step 1: Read the Story Spec AND Test Contract
+Read `docs/implementation/specs/<story-id>.json` — specifically the `frontend` section. Extract:
+- `frontend.api_calls` — exact method, path, request/response shapes for mock setup
+- `frontend.form_fields` — fields, validation rules, error messages for form tests
+- `frontend.frontend_test_scenarios` — PRE-WRITTEN behavioral test scenarios (FTS-XX) with user_actions and assertions
+- `frontend.library_components` — components to verify in render
+- `frontend.states_to_handle` — loading/error/empty states to test
+
+Then read `docs/implementation/test-plan/per-story/<story-id>.md`. Extract:
 - Test function names and their mapped acceptance criteria
-- Test scenario mappings (TS-XX to test functions)
-- Validation rule tests
+- Validation rule tests (V-XX)
 - Mock data shapes
 - Accessibility requirements
-- i18n key requirements
+
+**CRITICAL**: The `frontend_test_scenarios` in the story spec are your PRIMARY test source. Each FTS-XX maps to a user action sequence + behavioral assertion. Generate tests from these FIRST, then add validation, a11y, and i18n tests.
 
 ### Step 2: Read Skeleton Components
 Read the skeleton files in `src/frontend/features/<feature>/`. Understand:
@@ -55,8 +62,12 @@ Read the skeleton files in `src/frontend/features/<feature>/`. Understand:
 - Export names (must match exactly in imports)
 - Which components are pages vs forms vs common
 
-### Step 3: Write Test Files
-For each component/page/form that the story touches, write a test file:
+### Step 3: Write Behavioral Test Files (INTERACTION FIRST, NOT RENDER FIRST)
+For each component/page/form, write tests that verify USER BEHAVIOR, not just rendering.
+
+**RULE: Every test file MUST have at least one interaction test** (userEvent.type, userEvent.click, userEvent.selectOptions) with a behavioral assertion (toHaveBeenCalledWith, navigation check, toast verification). Render-only tests (`toBeInTheDocument` without user action) are INSUFFICIENT and will be rejected by the `behavioral-test-check` guardrail.
+
+Generate tests from the story spec's `frontend_test_scenarios` (FTS-XX):
 
 ```typescript
 // src/frontend/features/<feature>/components/__tests__/<Component>.test.tsx
@@ -66,26 +77,66 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { <Component> } from '../<Component>';
-// Import test utilities, providers, mock data as needed
+
+// Mock API hooks with exact paths from story spec
+const mockCreateUser = vi.fn();
+vi.mock('@/features/users/services/users-api', () => ({
+  useCreateUser: () => ({ mutate: mockCreateUser, isPending: false }),
+}));
+
+// Mock navigation
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => ({
+  ...(await vi.importActual('react-router-dom')),
+  useNavigate: () => mockNavigate,
+}));
 
 describe('<Component> — <story-id>', () => {
-  // [traces-to: <story-id>/AC-1]
-  it('should render <expected element> when <condition>', () => {
-    render(<Component {...mockProps} />);
-    expect(screen.getByRole('<role>', { name: '<accessible name>' })).toBeInTheDocument();
+  // [traces-to: <story-id>/FTS-01] — BEHAVIORAL TEST (PRIMARY)
+  it('should submit form with valid data and navigate on success', async () => {
+    const user = userEvent.setup();
+    mockCreateUser.mockImplementation((data, opts) => opts.onSuccess());
+    render(<Component />);
+
+    await user.type(screen.getByLabelText(/full name/i), 'John Doe');
+    await user.type(screen.getByLabelText(/email/i), 'john@example.com');
+    await user.click(screen.getByRole('button', { name: /save/i }));
+
+    await waitFor(() => {
+      expect(mockCreateUser).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: 'John Doe', email: 'john@example.com' }),
+        expect.any(Object)
+      );
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/users');
   });
 
-  // [traces-to: <story-id>/TS-01]
-  it('should <behavior> when user <action>', async () => {
+  // [traces-to: <story-id>/FTS-02] — ERROR HANDLING TEST
+  it('should show error toast when server returns error', async () => {
     const user = userEvent.setup();
-    render(<Component {...mockProps} />);
-    await user.click(screen.getByRole('button', { name: '<label>' }));
+    mockCreateUser.mockImplementation((data, opts) => opts.onError(new Error('Email taken')));
+    render(<Component />);
+
+    await user.type(screen.getByLabelText(/full name/i), 'John');
+    await user.type(screen.getByLabelText(/email/i), 'john@example.com');
+    await user.click(screen.getByRole('button', { name: /save/i }));
+
     await waitFor(() => {
-      expect(screen.getByText('<expected text>')).toBeInTheDocument();
+      expect(screen.getByText(/email taken/i)).toBeInTheDocument();
     });
+  });
+
+  // [traces-to: <story-id>/AC-1] — RENDER + STRUCTURE TEST (SECONDARY)
+  it('should render form with required fields', () => {
+    render(<Component />);
+    expect(screen.getByLabelText(/full name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save/i })).toBeInTheDocument();
   });
 });
 ```
+
+**Why behavioral tests come first**: A stub page with `<div>TODO</div>` will PASS render-only tests but FAIL behavioral tests (no form fields to type in, no button to click, no mutation to call). This forces the GREEN phase to produce real implementations.
 
 ### Step 4: Write Form Validation Tests
 For stories with forms, write validation tests:

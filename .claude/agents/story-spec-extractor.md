@@ -82,7 +82,17 @@ For each test scenario (TS-XX) in the story:
 - Extract steps as test actions
 - Extract expected results as assertions
 
-### Step 6: Compute Story Dependencies
+### Step 6: Extract Frontend Specification
+For each story, determine the frontend implementation needs:
+1. **Page type**: Is this a form (create/edit), listing (table with sort/filter), detail (single record view), dashboard, or settings page?
+2. **API calls**: Map EACH backend api_endpoint to a frontend TanStack Query hook. Copy the EXACT method and path from api_endpoints — NEVER invent paths. Determine success/error handling per call.
+3. **Form fields**: For form pages, extract EVERY field from the story's functional description. For each field determine: HTML input type, Zod validation rule (from validation_rules), error message i18n key, label i18n key, which library component to use (Input, Select, Textarea, Checkbox, MotadataSwitch).
+4. **Library components**: List ALL motadata-react-library components this page needs. Read `/design-system` skill catalog. Use library components for EVERY UI element — Button not `<button>`, Input not `<input>`, Table not `<table>`.
+5. **Data source**: Listing pages (50+ records) → `duckdb`. Detail/form pages → `tanstack_query`. UI state → `redux`.
+6. **States**: Every page must handle loading (Skeleton), error (retry button), empty (EmptyState), and success (toast/navigate).
+7. **Frontend test scenarios**: For EACH acceptance criterion, write a frontend test scenario that describes USER ACTIONS (type, click, select) and BEHAVIORAL ASSERTIONS (mutation called, navigation happened, toast shown). NOT render-only assertions.
+
+### Step 7: Compute Story Dependencies
 From the Dependencies section AND implicit entity dependencies:
 - Which stories must be implemented before this one?
 - Which entities must exist before this story's operations work?
@@ -178,7 +188,67 @@ For each story, produce: `docs/implementation/specs/<story-id>.json`
   ],
   "acceptance_criteria": [
     {"id": "AC-<N>", "criterion": "<text>", "testable": true, "mapped_test": "<TS-XX>"}
-  ]
+  ],
+
+  "frontend": {
+    "page_type": "form|listing|detail|dashboard|settings",
+    "target_feature": "<feature-name>",
+    "page_file": "src/frontend/features/<feature>/pages/<PageName>.tsx",
+    "api_calls": [
+      {
+        "hook_name": "useCreateUser",
+        "type": "mutation|query",
+        "method": "<HTTP method from api_endpoints above>",
+        "path": "<URL path from api_endpoints above — MUST match exactly>",
+        "request_shape": {"<field>": "<ts-type>"},
+        "response_shape": {"<field>": "<ts-type>"},
+        "on_success": "navigate|toast|refetch|invalidate",
+        "on_error": "toast|inline|redirect"
+      }
+    ],
+    "form_fields": [
+      {
+        "name": "<field>",
+        "type": "text|email|password|select|checkbox|textarea|date|number",
+        "required": true,
+        "validation_rule": "<Zod rule — e.g., z.string().min(1).email()>",
+        "validation_timing": "on_blur|on_submit",
+        "error_message_key": "<i18n key for error — e.g., validation.emailRequired>",
+        "i18n_label_key": "<i18n key for label — e.g., users.email>",
+        "library_component": "Input|Select|Textarea|Checkbox|MotadataSwitch|OTPInput",
+        "default_value": "<default or empty>",
+        "options": [{"value": "<val>", "label_key": "<i18n key>"}]
+      }
+    ],
+    "library_components": ["Button", "Form", "FormField", "Input", "Table", "Dialog"],
+    "data_source": "tanstack_query|duckdb|redux",
+    "duckdb_table": "<table_name if listing page>",
+    "states_to_handle": ["loading", "error", "empty", "success"],
+    "navigation": {
+      "on_success": "<route to navigate after success>",
+      "back_link": "<route for cancel/back button>",
+      "breadcrumbs": ["<parent>", "<current>"]
+    },
+    "i18n_namespace": "<feature namespace — e.g., users>",
+    "i18n_keys": {
+      "page_title": "<key>",
+      "page_description": "<key>",
+      "submit_button": "<key>",
+      "success_toast": "<key>",
+      "error_toast": "<key>"
+    },
+    "a11y_requirements": ["<specific a11y need from story — e.g., form errors announced via aria-live>"],
+    "frontend_test_scenarios": [
+      {
+        "id": "FTS-<N>",
+        "description": "submitting valid form calls POST /v1/users with correct payload",
+        "test_type": "interaction",
+        "user_actions": ["type full_name", "type email", "click submit"],
+        "assertions": ["mutation called with payload", "navigate to /users", "success toast shown"],
+        "mapped_ac": "AC-<N>"
+      }
+    ]
+  }
 }
 ```
 
@@ -196,6 +266,11 @@ When assigned multiple stories, process them in the dependency order provided by
 - Every validation rule from the story MUST appear in validation_rules
 - Every audit event MUST appear in audit_events
 - Every error message from failure flows MUST appear in error_responses or errors
+- **Frontend section MUST NOT be empty** — every story that has UI (form, page, dialog) MUST have a complete frontend section
+- Every api_call in frontend MUST reference an exact path from api_endpoints (no invented paths)
+- Every form_field MUST have a validation_rule and error_message_key
+- Every frontend_test_scenario MUST have user_actions (not just render checks) and behavioral assertions
+- Library components list MUST only include components verified in `/design-system` skill catalog
 - Cross-service contracts MUST specify both publisher and subscriber details
 - Story dependencies MUST be consistent with `implementation-planner`'s story order
 

@@ -47,15 +47,42 @@ Every form file you create or modify MUST include:
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"form-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
-- `docs/implementation/context/ui-architect-summary.md` — Component hierarchy with form requirements (CRITICAL)
-- The user story from `docs/requirements/` — Field definitions and validation rules (CRITICAL)
-- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact hook names, selector names, i18n keys (CRITICAL — use these names verbatim)**
-- `docs/implementation/context/api-hook-generator-summary.md` — Mutation hooks for form submission
-- `docs/implementation/context/i18n-generator-summary.md` — Translation keys for form labels and errors
+- `docs/implementation/specs/<story-id>.json` — **Story spec `frontend.form_fields` array (CRITICAL — contains every field name, type, validation_rule, error_message_key, i18n_label_key, library_component)**
+- `docs/implementation/plan/api-route-manifest.json` — **EXACT backend route for form submission (method + path). NEVER invent paths.**
+- `docs/implementation/context/ui-architect-summary.md` — Component hierarchy with form requirements
+- `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact hook names (CRITICAL — use these names verbatim)**
 - `.claude/skills/react-hook-form-zod/SKILL.md` — Form patterns (CRITICAL)
-- `.claude/skills/design-system/SKILL.md` — Library Form components
-- `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL — read before writing ANY import)
-- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (CRITICAL — verify every import name exists here)
+- `.claude/skills/frontend-page-assembly/SKILL.md` — **Step 3 (form handling) of incremental assembly (CRITICAL)**
+- `.claude/skills/library-sop/SKILL.md` — Library export verification (CRITICAL — read before writing ANY import)
+- `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify every import name)
+
+## Wave 2B GREEN Phase: Complete Form Wiring (MANDATORY)
+
+When generating a form for a story, you MUST produce ALL of the following — not just Zod schema:
+
+1. **Zod schema** from story spec `frontend.form_fields` — every field with exact validation rule
+2. **useForm hook** with `zodResolver(schema)` and `defaultValues` for every field
+3. **useMutation hook** wired to the EXACT api-route-manifest path (e.g., `POST /v1/users`)
+4. **onSubmit handler** calling `mutation.mutate(values, { onSuccess, onError })`
+5. **onSuccess**: navigate to success route + show toast (from story spec `frontend.navigation.on_success`)
+6. **onError**: show error toast or inline error (from story spec `frontend.api_calls[].on_error`)
+7. **Form JSX** using library components for EVERY field:
+   ```tsx
+   <Form form={form} onSubmit={form.handleSubmit(onSubmit)}>
+     <FormField name="<name>" control={form.control} render={({ field }) => (
+       <div>
+         <FormLabel>{t('<i18n_label_key>')}</FormLabel>
+         <FormControl><Input {...field} /></FormControl>
+         <FormMessage />
+       </div>
+     )} />
+     <Button type="submit" loading={mutation.isPending}>{t('<submit_key>')}</Button>
+   </Form>
+   ```
+8. **Loading state**: `Button loading={mutation.isPending}` disables during submission
+9. **NOTE**: Library does NOT export `FormItem` — use `<div>` wrapper. Use `MotadataSwitch` not `Switch`.
+
+A form that only has a Zod schema without useForm + useMutation + onSubmit + library Form components is a STUB and will be rejected by the stub-detection guardrail.
 
 ## Ownership (per CLAUDE.md Frontend Ownership Matrix)
 You **OWN** these domains (you have final say):

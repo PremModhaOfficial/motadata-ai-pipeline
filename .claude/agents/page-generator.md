@@ -47,17 +47,16 @@ Every page file you create or modify MUST include:
 3. Log a lifecycle entry: `{"run_id":"<run_id>","type":"lifecycle","timestamp":"<ISO>","agent":"page-generator","event":"started","wave":"3","outputs":[],"duration_seconds":0,"error":null}`
 
 ## Input (Read BEFORE starting)
+- `docs/implementation/specs/<story-id>.json` — **Story spec with FULL frontend section (CRITICAL — read the `frontend` object for page_type, api_calls, form_fields, library_components, states_to_handle, frontend_test_scenarios)**
+- `docs/implementation/plan/api-route-manifest.json` — **EXACT backend routes (CRITICAL — NEVER invent API paths. Every apiClient call MUST match a route entry in this manifest. Verify method + path before writing any service hook.)**
 - `docs/implementation/context/ui-architect-summary.md` — Component hierarchy, routing, data strategy (CRITICAL)
 - `docs/implementation/context/component-generator-summary.md` — Created project components (CRITICAL)
 - `docs/implementation/context/state-architect-summary.md` — Redux slices, DuckDB schemas (CRITICAL)
 - `docs/detailed-design/frontend/contracts/frontend-contracts.json` — **Shared contract with exact export names (CRITICAL — use these names verbatim, do NOT guess)**
 - `docs/implementation/context/api-hook-generator-summary.md` — API hooks and query keys
 - `docs/implementation/context/i18n-generator-summary.md` — Translation namespaces
-- `docs/implementation/context/theme-generator-summary.md` — Theme tokens
 - `phases/IMPLEMENTATION-PHASE.md` "Listing Page Lifecycle" — Core listing page pattern (CRITICAL)
-- `.claude/skills/react-component-patterns/SKILL.md` — Component patterns
-- `.claude/skills/react-router-patterns/SKILL.md` — Routing patterns
-- `.claude/skills/duckdb-patterns/SKILL.md` — DuckDB query integration
+- `.claude/skills/frontend-page-assembly/SKILL.md` — **6-step incremental page building (CRITICAL — follow steps in order)**
 - `.claude/skills/library-sop/SKILL.md` — Library export verification process (CRITICAL)
 - `lib/motadata-react-library/dist/index.d.ts` — Actual library exports (verify every import name)
 
